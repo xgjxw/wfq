@@ -46,4 +46,3 @@ config/local.json
 /desktop/node_modules/
 /desktop/.electron/
 /desktop/out/
-web-articles/
