@@ -1,0 +1,860 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight, ArrowUpRight, ImageOff,
+  MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
+  History, Trash2, RotateCw,
+} from 'lucide-react';
+import { Badge, Notice, PageHeading, Platform } from './components';
+import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem } from './domain';
+import { FETCHABLE_PLATFORMS } from './domain';
+import {
+  conclusionText, filterItems, listPriceText, lowLabel, moqText, priceKindLabel,
+  priceText, salesText, shippingText, sortItems, tierTexts, type SortKey,
+} from './resultFormat';
+
+type PlatformCard = ElectronPlatformStatus & { hasExtractor: boolean };
+
+const fallbackPlatforms: PlatformCard[] = [
+  { id: '1688', name: '1688 批发', homeUrl: 'https://www.1688.com/', role: '核心上游工厂 / 一件代发货源', needLogin: true, cookieCount: 0, isReady: false, hasExtractor: true },
+  { id: 'gwdang', name: '购物党', homeUrl: 'https://www.gwdang.com/', role: '公开比价与历史行情（覆盖京东/天猫/拼多多/抖音）', needLogin: false, cookieCount: 0, isReady: false, hasExtractor: true },
+  { id: 'manmanbuy', name: '慢慢买', homeUrl: 'https://www.manmanbuy.com/', role: '全网好价与历史价格走势', needLogin: false, cookieCount: 0, isReady: false, hasExtractor: true },
+  { id: 'taobao', name: '淘宝', homeUrl: 'https://www.taobao.com/', role: '下游零售参考（搜索页直采）', needLogin: true, cookieCount: 0, isReady: false, hasExtractor: true },
+  { id: 'jd', name: '京东', homeUrl: 'https://www.jd.com/', role: '下游零售参考（搜索页直采，风控敏感）', needLogin: true, cookieCount: 0, isReady: false, hasExtractor: true },
+];
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'price-asc', label: '价格从低到高' },
+  { key: 'price-desc', label: '价格从高到低' },
+  { key: 'sales', label: '销量优先' },
+  { key: 'default', label: '原始顺序' },
+];
+
+function fmtTime(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('zh-CN', { hour12: false });
+}
+
+/** 一行商品：图 + 标题 + 价格段 + 标签 */
+function shareText(item: ShapedItem): string {
+  const bits = [priceText(item)];
+  if (item.mall) bits.push(item.mall);
+  if (item.signals && item.signals.length) bits.push(item.signals.join(' '));
+  return `${item.title}
+${bits.join(' · ')}
+${item.url || ''}`;
+}
+
+function ItemRow({
+  item,
+  index,
+  onOpenInApp,
+  onCopy,
+}: {
+  item: ShapedItem;
+  index: number;
+  onOpenInApp: (item: ShapedItem) => void;
+  onCopy: (item: ShapedItem) => void;
+}) {
+  const tiers = tierTexts(item);
+  const meta = [moqText(item), shippingText(item), salesText(item)].filter(Boolean);
+
+  return (
+    <div
+      style={{
+        display: 'flex', gap: 12, padding: '12px 14px', borderTop: index ? '1px solid #f2f3f5' : 'none',
+        alignItems: 'flex-start',
+      }}
+    >
+      <span style={{ width: 22, color: '#b8b9c6', fontSize: 12, textAlign: 'right', paddingTop: 12, flexShrink: 0 }}>
+        {index + 1}
+      </span>
+
+      {item.image ? (
+        <img
+          src={item.image}
+          alt=""
+          referrerPolicy="no-referrer"
+          style={{ width: 48, height: 48, objectFit: 'contain', borderRadius: 6, border: '1px solid #eee', background: '#fff', flexShrink: 0 }}
+        />
+      ) : (
+        <div
+          title="该来源本次未采集图片"
+          style={{ width: 48, height: 48, borderRadius: 6, background: '#f6f6f8', border: '1px dashed #e2e2e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+        >
+          <ImageOff size={16} color="#c2c2cc" />
+        </div>
+      )}
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <a
+          href={item.url || undefined}
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: '#1b1b26', textDecoration: 'none', fontSize: 13.5, lineHeight: 1.5, display: 'block' }}
+        >
+          {item.title}
+        </a>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 5, alignItems: 'center' }}>
+          {item.mall && <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>{item.mall}</span>}
+          {meta.length > 0 && <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>{meta.join(' · ')}</span>}
+          {item.signals.map((s) => (
+            <span key={s} style={{ fontSize: 11, color: '#c2410c', background: '#fff3e8', border: '1px solid #ffe0c7', borderRadius: 999, padding: '1px 7px' }}>
+              {s}
+            </span>
+          ))}
+        </div>
+
+        {tiers.length > 0 && (
+          <div style={{ marginTop: 6, fontSize: 11.5, color: '#6b6c80', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ color: '#8a8b9c' }}>{priceKindLabel(item)}</span>
+            {tiers.map((t, i) => (
+              <span key={i} style={{ background: '#f5f6fa', borderRadius: 4, padding: '1px 6px' }}>{t}</span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 92 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: item.sortPrice === null ? '#a0a1ad' : '#e0305c', lineHeight: 1.2 }}>
+          {priceText(item)}
+        </div>
+        {listPriceText(item) && (
+          <div style={{ fontSize: 11.5, color: '#b8b9c6', textDecoration: 'line-through' }}>{listPriceText(item)}</div>
+        )}
+        {lowLabel(item) && (
+          <div style={{ marginTop: 3 }}>
+            <span style={{ fontSize: 10.5, color: '#fff', background: '#e0305c', borderRadius: 999, padding: '1px 7px' }}>
+              {lowLabel(item)}
+            </span>
+          </div>
+        )}
+        {item.url && (
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 5 }}>
+            <button
+              type="button"
+              onClick={() => onOpenInApp(item)}
+              title="在内置视窗打开，沿用当前登录态，不需要重新登录"
+              style={{
+                fontSize: 11.5, color: '#4b3fd0', background: '#f3f1ff', border: '1px solid #e2ddff',
+                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
+                alignItems: 'center', gap: 3,
+              }}
+            >
+              内置视窗看 <ArrowUpRight size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onCopy(item)}
+              title="复制标题 + 价格 + 链接，可直接分享"
+              style={{
+                fontSize: 11.5, color: '#6b6c80', background: '#fff', border: '1px solid #e4e4ec',
+                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
+                alignItems: 'center', gap: 3,
+              }}
+            >
+              <Copy size={11} /> 复制
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
+  const [platformsList, setPlatformsList] = useState<PlatformCard[]>(fallbackPlatforms);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState(false);
+
+  const [selected, setSelected] = useState<string[]>([...FETCHABLE_PLATFORMS]);
+  const [keyword, setKeyword] = useState('');
+  const [running, setRunning] = useState(false);
+  // 队列状态：排队中/执行中，用于告诉用户「不用再点，等它自己开始」
+  const [queue, setQueue] = useState<{ active: boolean; keyword?: string; elapsedSeconds?: number } | null>(null);
+  const [batch, setBatch] = useState<BatchResult | null>(null);
+
+  // 默认按价格从低到高：用户第一眼要看的就是便宜的
+  const [sortKey, setSortKey] = useState<SortKey>('price-asc');
+  const [pricedOnly, setPricedOnly] = useState(false);
+  const [withImageOnly, setWithImageOnly] = useState(false);
+  const [lowOnly, setLowOnly] = useState(false);
+  // 每平台显示条数：默认 10（全平台混排会被最低价那家垄断）
+  const [topN, setTopN] = useState(10);
+
+  const handleOpenInApp = useCallback(
+    async (item: ShapedItem) => {
+      if (!item.url) return;
+      if (!window.electronAPI?.openInApp) {
+        window.open(item.url, '_blank', 'noreferrer');
+        return;
+      }
+      const res = await window.electronAPI.openInApp(item.platform, item.url);
+      notify(res.message);
+    },
+    [notify]
+  );
+
+  const handleCopy = useCallback(
+    async (item: ShapedItem) => {
+      const text = shareText(item);
+      if (window.electronAPI?.copyText) {
+        const res = await window.electronAPI.copyText(text);
+        notify(res.ok ? '已复制：标题 + 价格 + 链接' : '复制失败');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        notify('已复制：标题 + 价格 + 链接');
+      } catch {
+        notify('复制失败，请手动选择文本');
+      }
+    },
+    [notify]
+  );
+
+  const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyKeyword, setHistoryKeyword] = useState('');
+  const [auditing, setAuditing] = useState(false);
+  const [solving, setSolving] = useState(false);
+  const [fingerprint, setFingerprint] = useState<{
+    platformId: string; probe: Record<string, unknown>; issues: string[];
+    chromium?: string; source?: string; durationMs?: number;
+  } | null>(null);
+
+  const loadStatus = useCallback(async () => {
+    if (!window.electronAPI?.getAllPlatforms) return;
+    setIsDesktop(true);
+    setLoadingStatus(true);
+    try {
+      // hasExtractor 来自核心层，决定能不能参与拉取；Cookie/登录态来自会话。
+      const [rows, meta] = await Promise.all([
+        window.electronAPI.getAllPlatforms(),
+        window.electronAPI.platformList ? window.electronAPI.platformList() : Promise.resolve([]),
+      ]);
+      const extractorIds = new Set(
+        (Array.isArray(meta) ? meta : []).filter((m) => m.hasExtractor).map((m) => m.id)
+      );
+      if (Array.isArray(rows) && rows.length) {
+        setPlatformsList(
+          rows.map((r) => ({
+            ...r,
+            // 核心层没给出 meta 时，退回到本地已知清单
+            hasExtractor: extractorIds.size
+              ? extractorIds.has(r.id)
+              : FETCHABLE_PLATFORMS.includes(r.id as never),
+          }))
+        );
+      }
+    } catch {
+      /* 保留 fallback */
+    } finally {
+      setLoadingStatus(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
+
+  const loadHistory = useCallback(async () => {
+    if (!window.electronAPI?.history) return;
+    try {
+      const rows = await window.electronAPI.history.list({ limit: 30, keyword: historyKeyword.trim() });
+      setHistory(Array.isArray(rows) ? rows : []);
+    } catch {
+      setHistory([]);
+    }
+  }, [historyKeyword]);
+
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
+
+  useEffect(() => {
+    if (!running) { setQueue(null); return; }
+    let alive = true;
+    const tick = async () => {
+      if (!alive || !window.electronAPI?.queueState) return;
+      try {
+        const q = await window.electronAPI.queueState();
+        if (alive) setQueue(q);
+      } catch { /* ignore */ }
+    };
+    void tick();
+    const timer = setInterval(tick, 1000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [running]);
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const handleOpen = async (platformId: string) => {
+    if (!window.electronAPI?.openPlatformWindow) {
+      notify('仅桌面客户端支持');
+      return;
+    }
+    const res = await window.electronAPI.openPlatformWindow(platformId);
+    notify(res.message);
+  };
+
+  const handleFingerprint = async (platformId: string) => {
+    if (!window.electronAPI?.platformFingerprint) {
+      notify('仅桌面客户端支持环境自检');
+      return;
+    }
+    setAuditing(true);
+    try {
+      const res = await window.electronAPI.platformFingerprint(platformId);
+      if (!res.ok) { notify(res.message || '自检失败'); return; }
+      setFingerprint({
+        platformId,
+        probe: (res.probe || {}) as Record<string, unknown>,
+        issues: res.issues || [],
+        chromium: res.chromium,
+        source: res.source,
+        durationMs: res.durationMs,
+      });
+      notify(res.issues?.length ? `自检发现 ${res.issues.length} 处差异` : '自检通过：无 Electron 痕迹');
+    } catch (err: any) {
+      notify(`自检出错：${err.message}`);
+    } finally {
+      setAuditing(false);
+    }
+  };
+
+  const handleGoVerify = async (platform: string, verifyUrl?: string | null) => {
+    if (!verifyUrl || !window.electronAPI?.navigatePlatform) {
+      notify('无法定位验证地址，请点【打开内置视窗】');
+      return;
+    }
+    const res = await window.electronAPI.navigatePlatform(platform, verifyUrl);
+    notify(res.message);
+  };
+
+  const handleSolveSlider = async (platform: string) => {
+    if (!window.electronAPI?.solveSlider) return;
+    setSolving(true);
+    try {
+      const res = await window.electronAPI.solveSlider(platform);
+      notify(res.message);
+    } finally {
+      setSolving(false);
+    }
+  };
+
+  /** 回看某次搜索的完整结果 */
+  const handleOpenHistory = async (entry: SearchHistoryEntry) => {
+    if (!window.electronAPI?.history) return;
+    try {
+      const payload = await window.electronAPI.history.get(entry.id);
+      setBatch(payload);
+      setKeyword(entry.keyword);
+      setHistoryOpen(false);
+      notify(`已回看：${entry.keyword}（${entry.totalCount} 条）`);
+    } catch (err: any) {
+      notify(`读取历史失败：${err.message}`);
+    }
+  };
+
+  /** 一键重搜：沿用当时的平台与关键词 */
+  const handleRefetch = async (entry: SearchHistoryEntry) => {
+    setKeyword(entry.keyword);
+    setSelected(entry.platforms.filter((p) => FETCHABLE_PLATFORMS.includes(p as never)));
+    setHistoryOpen(false);
+    if (!window.electronAPI?.searchPlatforms) return;
+    setRunning(true);
+    setBatch(null);
+    try {
+      const api = entry.mode === 'lowest' ? window.electronAPI.searchLowest : window.electronAPI.searchPlatforms;
+      const res = await api!(entry.platforms, entry.keyword, entry.mode === 'lowest' ? 30 : 15);
+      setBatch(res);
+      notify(`已重搜：${entry.keyword}`);
+      void loadHistory();
+    } catch (err: any) {
+      notify(`重搜失败：${err.message}`);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleDeleteHistory = async (entry: SearchHistoryEntry) => {
+    if (!window.electronAPI?.history) return;
+    await window.electronAPI.history.remove(entry.id);
+    notify('已删除该条历史');
+    void loadHistory();
+  };
+
+  const handleFetch = async (mode: 'all' | 'lowest' = 'all') => {
+    const kw = keyword.trim();
+    if (!kw) { notify('请先输入关键词'); return; }
+    if (!selected.length) { notify('请至少勾选一个平台'); return; }
+
+    const api = mode === 'lowest' ? window.electronAPI?.searchLowest : window.electronAPI?.searchPlatforms;
+    if (!api) { notify('仅桌面客户端支持拉取'); return; }
+
+    setRunning(true);
+    setBatch(null);
+    try {
+      const res = await api(selected, kw, mode === 'lowest' ? 30 : 15);
+      setBatch(res);
+      const okCount = res.results.filter((r) => r.ok).length;
+      const total = res.summary?.totalCount ?? 0;
+      notify(
+        mode === 'lowest'
+          ? `历史新低：${okCount}/${res.results.length} 平台成功，筛出 ${total} 条`
+          : `拉取完成：${okCount}/${res.results.length} 平台成功，共 ${total} 条`
+      );
+      void loadHistory();
+    } catch (err: any) {
+      const message = String(err?.message || '');
+      notify(
+        message.includes('已有任务')
+          ? message
+          : `拉取失败：${message}`
+      );
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const visibleResults = useMemo(() => {
+    if (!batch) return [];
+    const filter = { pricedOnly, withImageOnly, lowOnly };
+    return batch.results.map((row) => {
+      const filtered = sortItems(filterItems(row.shaped || [], filter), sortKey);
+      const shown = topN > 0 ? filtered.slice(0, topN) : filtered;
+      return {
+        ...row,
+        shown,
+        // 被筛掉/截断的总数，界面上要说清楚
+        filteredOut: (row.shaped?.length || 0) - shown.length,
+      };
+    });
+  }, [batch, sortKey, pricedOnly, withImageOnly, lowOnly, topN]);
+
+  const summary = batch?.summary;
+
+  return (
+    <div style={{ padding: '24px 32px' }}>
+      <PageHeading
+        eyebrow="MULTI-SOURCE FETCH"
+        title="多源数据拉取"
+        description="勾平台、输关键词、一次并发拉回。价格、起批量、运费、销量由桌面核心统一解析，界面与命令行口径一致。"
+        action={
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
+            <button className="button secondary small" onClick={() => void handleFingerprint('')} disabled={auditing}>
+              <ShieldCheck size={14} className={auditing ? 'spin' : ''} /> 环境自检
+            </button>
+            <button className="button secondary small" onClick={() => void loadStatus()} disabled={loadingStatus}>
+              <RefreshCw size={14} className={loadingStatus ? 'spin' : ''} /> 刷新状态
+            </button>
+          </div>
+        }
+      />
+
+      {/* ── 平台状态条（紧凑，一行） ── */}
+      <div
+        className="card"
+        style={{
+          padding: '10px 14px', margin: '14px 0 12px',
+          display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+        }}
+      >
+        <span style={{ fontSize: 12.5, color: '#9a9bab', marginRight: 2 }}>平台</span>
+        {platformsList.map((p) => {
+          const tone = p.loggedIn === true ? '#1f7a4d' : p.loggedIn === false ? '#a15200' : '#6b6c80';
+          const bg = p.loggedIn === true ? '#eefaf2' : p.loggedIn === false ? '#fff7e8' : '#f5f6fa';
+          const label = !isDesktop
+            ? '待检测'
+            : p.loggedIn === true
+              ? `已登录 · ${p.cookieCount}`
+              : p.loggedIn === false
+                ? '待登录'
+                : '免登录';
+          return (
+            <span
+              key={p.id}
+              title={`${p.name}｜${p.role}${p.loggedIn === true ? '｜' + (p.loginLabel || '账号') + '已登录' : ''}`}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '3px 8px 3px 4px', borderRadius: 999,
+                background: bg, color: tone, fontSize: 12,
+                border: '1px solid rgba(0,0,0,0.04)',
+              }}
+            >
+              <Platform name={p.id} compact />
+              <span>{p.name}</span>
+              <span style={{ opacity: 0.75 }}>{label}</span>
+              <button
+                type="button"
+                onClick={() => void handleFingerprint(p.id)}
+                disabled={auditing}
+                title="指纹自检（不联网）"
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, color: 'inherit', display: 'inline-flex' }}
+              >
+                <ShieldCheck size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleOpen(p.id)}
+                title="打开内置视窗（登录 / 过验证）"
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, color: 'inherit', display: 'inline-flex' }}
+              >
+                <MonitorCheck size={12} />
+              </button>
+              {!p.hasExtractor && (
+                <span style={{ fontSize: 10.5, color: '#a0a1ad' }}>无提取器</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+
+      {/* ── 指纹自检结果 ── */}
+      {fingerprint && (
+        <div className="card" style={{ padding: 14, marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={15} />
+              <strong style={{ fontSize: 13.5 }}>特征自检 · {fingerprint.platformId || '通用沙箱'}</strong>
+              <span style={{ fontSize: 11.5, color: '#9a9bab' }}>
+                Chromium {fingerprint.chromium}{fingerprint.durationMs ? ` · ${fingerprint.durationMs}ms` : ''}
+              </span>
+            </div>
+            <button className="button ghost small" onClick={() => setFingerprint(null)}>关闭</button>
+          </div>
+          {fingerprint.issues.length === 0 ? (
+            <p style={{ fontSize: 12.5, color: '#1f7a4d', margin: 0 }}>✓ 未发现 Electron 痕迹</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#a15200' }}>
+              {fingerprint.issues.map((i) => <li key={i}>{i}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* ── 拉取控制（主操作区，给足空间） ── */}
+      <div
+        className="card"
+        style={{
+          padding: '22px 24px', marginBottom: 16,
+          background: 'linear-gradient(135deg,#faf9ff 0%,#ffffff 55%)',
+          border: '1px solid #e8e4ff',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <Play size={16} color="#7d6bf5" />
+          <strong style={{ fontSize: 15.5 }}>发起一次拉取</strong>
+          <span style={{ fontSize: 12, color: '#9a9bab' }}>选平台 → 输关键词 → 回车或点按钮</span>
+        </div>
+
+        {/* 第一行：关键词（最大） + 主按钮 */}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void handleFetch()}
+            placeholder="输入商品关键词，例如：饮水机抽水器 / 保温杯 / 冲锋衣"
+            className="input"
+            style={{
+              flex: 1, minWidth: 280, padding: '13px 16px', borderRadius: 10,
+              border: '1.5px solid #dcd6ff', fontSize: 15, background: '#fff',
+              boxShadow: '0 1px 2px rgba(125,107,245,0.06)',
+            }}
+          />
+          <button
+            className="button primary"
+            onClick={() => void handleFetch('all')}
+            disabled={running}
+            style={{ padding: '12px 26px', fontSize: 14.5, borderRadius: 10, whiteSpace: 'nowrap' }}
+          >
+            {running ? <RefreshCw size={16} className="spin" /> : <Play size={16} />}
+            {running
+              ? queue?.active && (queue.elapsedSeconds ?? 0) < 1
+                ? '任务排队中…'
+                : `拉取中…（${queue?.elapsedSeconds ?? 0}s）`
+              : '开始拉取'}
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => void handleFetch('lowest')}
+            disabled={running}
+            title="只保留带历史新低信号的商品（30/60/180天低价、再降价、历史最低）"
+            style={{ padding: '12px 18px', fontSize: 13.5, borderRadius: 10, whiteSpace: 'nowrap' }}
+          >
+            <ArrowDownRight size={15} /> 只看历史新低
+          </button>
+        </div>
+
+        {/* 第二行：平台勾选 */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12.5, color: '#6b6c80' }}>平台</span>
+          {FETCHABLE_PLATFORMS.map((id) => {
+            const on = selected.includes(id);
+            const meta = platformsList.find((p) => p.id === id);
+            return (
+              <label
+                key={id}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '7px 14px', borderRadius: 999, cursor: 'pointer',
+                  fontSize: 13.5, userSelect: 'none',
+                  border: `1.5px solid ${on ? '#7d6bf5' : '#e4e4ec'}`,
+                  background: on ? '#f3f1ff' : '#fff',
+                  color: on ? '#4b3fd0' : '#6b6c80',
+                  fontWeight: on ? 600 : 400,
+                }}
+              >
+                <input type="checkbox" checked={on} onChange={() => toggleSelected(id)} style={{ accentColor: '#7d6bf5', margin: 0 }} />
+                {meta?.name || id}
+              </label>
+            );
+          })}
+          <button
+            type="button"
+            className="button ghost small"
+            onClick={() => setSelected(selected.length === FETCHABLE_PLATFORMS.length ? [] : [...FETCHABLE_PLATFORMS])}
+          >
+            {selected.length === FETCHABLE_PLATFORMS.length ? '全不选' : '全选'}
+          </button>
+          <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>
+            已选 {selected.length} 个 · 不同平台并发，同平台自动排队
+          </span>
+        </div>
+      </div>
+
+      {/* ── 搜索历史 ── */}
+      <div className="card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
+        <button
+          type="button"
+          onClick={() => setHistoryOpen((v) => !v)}
+          style={{
+            width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '13px 18px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <History size={16} color="#6b6c80" />
+            <strong style={{ fontSize: 14.5 }}>最近搜索</strong>
+            <span style={{ fontSize: 12, color: '#9a9bab' }}>
+              {history.length ? `${history.length} 条记录` : '还没有记录'}
+            </span>
+          </div>
+          <span style={{ fontSize: 12, color: '#7d6bf5' }}>{historyOpen ? '收起' : '展开'}</span>
+        </button>
+
+        {historyOpen && (
+          <div style={{ borderTop: '1px solid #f2f3f5', padding: '12px 18px' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+              <input
+                value={historyKeyword}
+                onChange={(e) => setHistoryKeyword(e.target.value)}
+                placeholder="按关键词筛选历史"
+                style={{ flex: 1, padding: '6px 10px', borderRadius: 6, border: '1px solid #e0e0e8', fontSize: 13 }}
+              />
+              <button className="button secondary small" onClick={() => void loadHistory()}>
+                <RefreshCw size={13} /> 刷新
+              </button>
+            </div>
+
+            {history.length === 0 ? (
+              <p style={{ fontSize: 13, color: '#a0a1ad', margin: '8px 0' }}>
+                跑一次拉取就会自动记录，之后可以在这里回看或重搜。
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
+                {history.map((h) => (
+                  <div
+                    key={h.id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px',
+                      border: '1px solid #f0f0f5', borderRadius: 8, background: '#fcfcfe',
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, color: '#1b1b26', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <strong style={{ fontWeight: 600 }}>{h.keyword}</strong>
+                        {h.mode === 'lowest' && (
+                          <span style={{ fontSize: 10.5, color: '#fff', background: '#e0305c', borderRadius: 999, padding: '1px 6px' }}>
+                            历史新低
+                          </span>
+                        )}
+                        <span style={{ fontSize: 11.5, color: '#9a9bab' }}>{h.totalCount} 条</span>
+                        {h.okPlatforms != null && h.platformCount != null && h.okPlatforms < h.platformCount && (
+                          <span style={{ fontSize: 11.5, color: '#c2410c' }}>{h.okPlatforms}/{h.platformCount} 平台成功</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#9a9bab', marginTop: 2 }}>
+                        {new Date(h.observedAt).toLocaleString('zh-CN', { hour12: false })} · {(h.platforms || []).join(' / ')}
+                      </div>
+                    </div>
+                    <button className="button secondary small" onClick={() => void handleOpenHistory(h)}>回看</button>
+                    <button className="button secondary small" onClick={() => void handleRefetch(h)} disabled={running}>
+                      <RotateCw size={12} /> 重搜
+                    </button>
+                    <button
+                      className="button ghost small"
+                      onClick={() => void handleDeleteHistory(h)}
+                      title="删除这条历史"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── 结果 ── */}
+      {batch && (
+        <>
+          {/* 结论条 */}
+          <div
+            className="card"
+            style={{
+              padding: '16px 20px', marginBottom: 14,
+              background: 'linear-gradient(120deg,#f7f5ff 0%,#fff7f8 100%)',
+              border: '1px solid #ece9fb',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 18, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>货源中位</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#1b1b26' }}>
+                    {summary?.sourceMedian != null ? `¥${summary.sourceMedian}` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>零售中位</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#1b1b26' }}>
+                    {summary?.retailMedian != null ? `¥${summary.retailMedian}` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>粗算价差</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: summary?.multiple ? '#e0305c' : '#a0a1ad' }}>
+                    {summary?.multiple ? `${summary.multiple}×` : '—'}
+                  </div>
+                </div>
+                <div style={{ fontSize: 12.5, color: '#5c5d70', maxWidth: 320, lineHeight: 1.6 }}>
+                  {conclusionText(summary)}
+                </div>
+              </div>
+              <div style={{ fontSize: 11.5, color: '#9a9bab', textAlign: 'right', lineHeight: 1.7 }}>
+                <div>{batch.keyword} · {summary?.totalCount ?? 0} 条 · {batch.durationMs ? Math.round(batch.durationMs / 1000) + 's' : '串行'}</div>
+                <div>页面抓取值 {fmtTime(batch.observedAt)}，未核同款，非利润</div>
+              </div>
+            </div>
+          </div>
+
+          {/* 排序筛选 */}
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+            <SlidersHorizontal size={14} color="#8a8b9c" />
+            <select
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid #e0e0e8', fontSize: 13 }}
+            >
+              {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+            <label style={{ fontSize: 12.5, color: '#6b6c80', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <input type="checkbox" checked={pricedOnly} onChange={(e) => setPricedOnly(e.target.checked)} /> 只看有价格的
+            </label>
+            <label style={{ fontSize: 12.5, color: '#6b6c80', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <input type="checkbox" checked={withImageOnly} onChange={(e) => setWithImageOnly(e.target.checked)} /> 只看有图的
+            </label>
+            <label style={{ fontSize: 12.5, color: '#e0305c', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> 只看历史新低
+            </label>
+            <label style={{ fontSize: 12.5, color: '#6b6c80', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              每平台前
+              <select
+                value={topN}
+                onChange={(e) => setTopN(Number(e.target.value))}
+                style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid #e0e0e8', fontSize: 12.5 }}
+              >
+                {[5, 10, 20, 0].map((n) => (
+                  <option key={n} value={n}>{n === 0 ? '全部' : `${n} 条`}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {/* 分平台结果 */}
+          {visibleResults.map((row) => (
+            <div key={row.platform} className="card" style={{ padding: 0, marginBottom: 14, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: '1px solid #f2f3f5' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <Platform name={row.platform} />
+                  <strong style={{ fontSize: 14.5 }}>{row.name || row.platform}</strong>
+                  <Badge tone={row.ok ? 'green' : 'amber'}>
+                    {row.ok ? `${row.shaped?.length || 0} 条` : (row.guard || '失败')}
+                  </Badge>
+                  {row.filteredOut > 0 && (
+                    <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>
+                      显示 {row.shown.length} / {row.shaped?.length || 0} 条
+                    </span>
+                  )}
+                </div>
+                {typeof row.durationMs === 'number' && (
+                  <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>{Math.round(row.durationMs / 1000)}s</span>
+                )}
+              </div>
+
+              {!row.ok ? (
+                <div style={{ padding: '14px 16px' }}>
+                  <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
+                  {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <ShieldAlert size={14} color="#b26a00" />
+                      <span style={{ fontSize: 12.5, color: '#7a4b00' }}>需要你在内置视窗里手动处理一次</span>
+                      <button className="button primary small" onClick={() => void handleGoVerify(row.platform, row.verifyUrl)}>
+                        <ArrowRight size={13} /> 去验证
+                      </button>
+                      <button className="button secondary small" onClick={() => void handleSolveSlider(row.platform)} disabled={solving}>
+                        <RefreshCw size={13} className={solving ? 'spin' : ''} /> 尝试拖滑块
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : row.shown.length === 0 ? (
+                <div style={{ padding: '22px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
+                  当前筛选条件下没有商品
+                </div>
+              ) : (
+                row.shown.map((item, i) => (
+                  <ItemRow
+                    key={`${item.platform}-${item.itemId}`}
+                    item={item}
+                    index={i}
+                    onOpenInApp={handleOpenInApp}
+                    onCopy={handleCopy}
+                  />
+                ))
+              )}
+            </div>
+          ))}
+        </>
+      )}
+
+      {!batch && (
+        <Notice tone="info">
+          勾选平台后输入关键词即可并发拉取。不同平台各有独立会话，互不影响；
+          <strong>同一平台若还没过最小间隔，会自动排队等待（最多 45 秒），无需你再点一次</strong>。
+          排队期间不能提交新查询。
+        </Notice>
+      )}
+
+      {running && (
+        <Notice tone="amber">
+          任务执行中{queue?.keyword ? `：${queue.keyword}` : ''}（已 {queue?.elapsedSeconds ?? 0} 秒）。
+          被限流的平台会自动排队，**不需要重复点击**；排队期间提交新查询会被拒绝。
+        </Notice>
+      )}
+    </div>
+  );
+}

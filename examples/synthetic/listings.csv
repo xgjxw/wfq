@@ -1,0 +1,13 @@
+﻿listing_id,platform,title,specs,price,price_high,effective_price,conditions,shipping,shipping_note,shop_type,url,collected_at,data_kind
+L-CUP-01,taobao,模拟：304不锈钢迷你保温杯 500ml 单只,304不锈钢 500ml 单只,28.80,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-01,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-02,taobao,模拟：304不锈钢保温杯 500ml 单只 便携,304不锈钢 500ml 单只,31.50,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-02,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-03,taobao,模拟：304不锈钢迷你保温杯 500ml 单只 大容量,304不锈钢 500ml 单只,26.00,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-03,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-04,taobao,模拟：304不锈钢保温杯 500ml 单只 需买2件,304不锈钢 500ml 单只,19.90,,,需买2件，需用券,0.00,包邮,白牌店,https://example.invalid/l-cup-04,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-05,taobao,模拟：304不锈钢保温杯 500ml 单只 新客价,304不锈钢 500ml 单只,22.00,,,首单券，限新客,0.00,包邮,白牌店,https://example.invalid/l-cup-05,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-06,taobao,模拟：316不锈钢保温杯 两件套,316不锈钢 500ml 两件套,49.00,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-06,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-07,taobao,模拟：304不锈钢保温杯 500ml 单件,304不锈钢 500ml 单只,24.00,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-07,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-08,taobao,模拟：304不锈钢保温杯 500ml 区间价,304不锈钢 500ml 单只,18.00,40.00,,,0.00,包邮,白牌店,https://example.invalid/l-cup-08,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-09,taobao,模拟：304不锈钢保温杯 500ml 单只 同款,304不锈钢 500ml 单只,30.00,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-09,2026-10-16T10:30:00+08:00,synthetic
+L-CUP-10,taobao,模拟：304不锈钢保温杯 500ml 单只 现货,304不锈钢 500ml 单只,27.00,,,,0.00,包邮,白牌店,https://example.invalid/l-cup-10,2026-10-16T10:30:00+08:00,synthetic
+L-BOX-01,taobao,模拟：桌面收纳盒 PP塑料 单只,PP塑料 单只,12.90,,,,0.00,包邮,白牌店,https://example.invalid/l-box-01,2026-10-16T10:30:00+08:00,synthetic
+L-BOX-02,taobao,模拟：佳帮手桌面收纳盒,PP塑料 单只,39.90,,,,0.00,包邮,品牌店,https://example.invalid/l-box-02,2026-10-16T10:30:00+08:00,synthetic

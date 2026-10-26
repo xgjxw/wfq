@@ -1,0 +1,56 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  isElectron: true,
+
+  // ── 平台与会话 ─────────────────────────────
+  getAllPlatforms: () => ipcRenderer.invoke('get-all-platforms'),
+  getPlatformStatus: (platformId) => ipcRenderer.invoke('get-platform-status', platformId),
+  loginState: () => ipcRenderer.invoke('login-state'),
+  platformList: () => ipcRenderer.invoke('platform-list'),
+  openPlatformWindow: (platformId) => ipcRenderer.invoke('open-platform-window', platformId),
+  navigatePlatform: (platformId, url) => ipcRenderer.invoke('navigate-platform', { platformId, url }),
+  solveSlider: (platformId) => ipcRenderer.invoke('solve-slider', platformId),
+  openInApp: (platformId, url) => ipcRenderer.invoke('open-in-app', { platformId, url }),
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
+  platformFingerprint: (platformId) => ipcRenderer.invoke('platform-fingerprint', platformId),
+  onPlatformStatusChanged: (cb) => {
+    const handler = (_e, platformId) => cb(platformId);
+    ipcRenderer.on('platform-status-changed', handler);
+    return () => ipcRenderer.removeListener('platform-status-changed', handler);
+  },
+
+  // ── 数据拉取 ───────────────────────────────
+  searchPlatform: (platformId, keyword, limit) =>
+    ipcRenderer.invoke('search-platform', { platformId, keyword, limit }),
+  searchPlatforms: (platforms, keyword, limit) =>
+    ipcRenderer.invoke('search-platforms', { platforms, keyword, limit }),
+  searchLowest: (platforms, keyword, limit) =>
+    ipcRenderer.invoke('search-lowest', { platforms, keyword, limit }),
+
+  fetchDetail: (platformId, itemId) => ipcRenderer.invoke('fetch-detail', { platformId, itemId }),
+
+  // ── 任务队列 ───────────────────────────────
+  queueState: () => ipcRenderer.invoke('queue-state'),
+
+  // ── 搜索历史 ───────────────────────────────
+  history: {
+    list: (opts) => ipcRenderer.invoke('history:list', opts),
+    get: (id) => ipcRenderer.invoke('history:get', id),
+    remove: (id) => ipcRenderer.invoke('history:delete', id),
+  },
+
+  // ── 运行日志 ───────────────────────────────
+  logs: {
+    query: (filter) => ipcRenderer.invoke('logs:query', filter),
+    queryDisk: (filter) => ipcRenderer.invoke('logs:query-disk', filter),
+    clear: () => ipcRenderer.invoke('logs:clear'),
+    openFolder: () => ipcRenderer.invoke('logs:open-folder'),
+    path: () => ipcRenderer.invoke('logs:path'),
+    onEntry: (cb) => {
+      const handler = (_e, entry) => cb(entry);
+      ipcRenderer.on('log-entry', handler);
+      return () => ipcRenderer.removeListener('log-entry', handler);
+    },
+  },
+});

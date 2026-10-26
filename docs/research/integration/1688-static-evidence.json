@@ -1,0 +1,324 @@
+[
+  {
+    "file": "static/background/index.js",
+    "term": "onMessageExternal",
+    "count": 1,
+    "snippets": [
+      {
+        "char_offset": 766696,
+        "text": "ommon/const\"),s=e(\"~common/type\"),o=e(\"~common/utils\"),c=e(\"~libs/smartLink/backgroundLib/externalMessage\"),u=e(\"~sidepanel/constants\"),l=e(\"./db\"),f=e(\"./message\"),h=e(\"./smartLinkMaterial\");function d(){chrome.runtime.onMessageExternal.addListener((e,t,r)=>((async()=>{let n={code:404,errMsg:\"\\u672a\\u77e5\\u8bf7\\u6c42\"};try{switch(e.name){case\"install-page-options-button\":n=(0,i.handleOpenOptionsPage)();break;case\"is-extension-installed\":case\"hello-from-procurement-center\":n=await b();break;case\"get-search-history\":n=await g();break;case\"update-search-history\":n=await y(e.payload);break;case\"delete-search-history\":n=await _(e.payload);break;case\"res"
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "imageSearch",
+    "count": 17,
+    "snippets": [
+      {
+        "char_offset": 28940,
+        "text": "ART_LINK\",n[n.WEBSOCKET=3]=\"WEBSOCKET\",n[n.TRACE=4]=\"TRACE\",(i=l||(l={})).WANGWANG_VISIBLE=\"wangwangVisible\",i.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",i.INSERT_DOM_VISIBLE=\"insertDomVisible\",i.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",i.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",i.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",i.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",i.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",i.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",i.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",i.SHOW_PIC_PREVIEW=\"showPicPreview\",i.GOODS_OPERATION_AREA=\"goodsOperationArea\",i.LANGUAGE=\"language\",i.HOVER_POSITION=\"hoverPositi"
+      },
+      {
+        "char_offset": 29448,
+        "text": "lobalEntry\",i.SHOW_PIC_PREVIEW=\"showPicPreview\",i.GOODS_OPERATION_AREA=\"goodsOperationArea\",i.LANGUAGE=\"language\",i.HOVER_POSITION=\"hoverPosition\",i.TRANSLATION_BUBBLE=\"translationBubble\",i.IMAGE_SEARCH_DEFAULT_CHANNEL=\"imageSearchDefaultChannel\",i.SHOW_SEARCH_MEMORY_GLOBAL_ENTRY=\"showSearchMemoryGlobalEntry\",i.AMAZON_CURRENCY=\"amazonCurrency\",i.AMAZON_DETAIL_PANEL_VISIBLE=\"amazonDetailPanelVisible\",i.AMAZON_DETAIL_SALES_TREND_VISIBLE=\"amazonDetailSalesTrendVisible\",i.AMAZON_SEARCH_TOOLBAR_VISIBLE=\"amazonSearchToolbarVisible\",i.AMAZON_SEARCH_PANEL_VISIBLE=\"amazonSearchPanelVisible\",i.TIKTOK_DETAIL_PANEL_VISIBLE=\"tiktokDetailPanelVisible\",i.TIK"
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "newImageSearch",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 885575,
+        "text": "RL(\"popup.html\")&&await new Promise(e=>{chrome.tabs.query({active:!0,currentWindow:!0},async function(t){c=t[0]?.id,e(void 0)})}),c){let e={imgBase64:r,action:t.action,searchMode:n,searchFilterData:i,title:a,price:s};o?.newImageSearch?(0,I.safeExecuteScript)({target:{tabId:c},func:w.executeImageTitleSearchNewDrawer,args:[{visible:!0,type:\"imageSearch\",imageSearch:{imageInfo:e}}]}):(0,I.safeExecuteScript)({target:{tabId:c},func:w.executeDrawerFindGoodsImageSearch,args:[e]})}return{code:0}}let d=await (0,u.getImageSearchResultUrl)(r);return{code:0,data:d}}async function G(e){try{let t=e.tab;if(!t?.id)throw Error(\"NO_ACTIVE_TAB\");if(t.url?.startsWit"
+      },
+      {
+        "char_offset": 2991799,
+        "text": "tension-dynamic-modal/trend-panel?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newDownloadImage\":\"https://pre-air.1688.com/kapp/innovateHub/extension-dynamic-modal/download-image?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newImageSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/imageSearch?__mtop_subdomain__=wapa&amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/titleSearch?amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearchMerchant\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/findMerchant?amug_biz=oneself&amug_fl_src=awakeId_984\""
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "youyuan",
+    "count": 2,
+    "snippets": [
+      {
+        "char_offset": 2971924,
+        "text": "r){},{}],isfDX:[function(e,t,r){var n=e(\"~/api/search-history\"),i=e(\"~/common/utils\"),a=e(\"~common/const\"),s=e(\"~common/keywordsDecode\"),o=e(\"./db\");chrome.webRequest.onCompleted.addListener(d,{urls:[\"https://s.1688.com/youyuan/index.htm*\",\"https://s.1688.com/selloffer/offer_search.htm*\",\"https://h5api.m.1688.com/h5/mtop.1688.pc.plugin.imagesearch.plugin.search/1.1/*\",\"https://h5api.wapa.1688.com/h5/mtop.1688.pc.plugin.imagesearch.plugin.search/1.1/*\",\"https://h5api.m.1688.com/h5/mtop.1688.pc.plugin.textsearch.cbu.search/1.0/*\",\"https://h5api.wapa.1688.com/h5/mtop.1688.pc.plugin.textsearch.cbu.search/1.0/*\",\"https://h5api.m.1688.com/h5/mto"
+      },
+      {
+        "char_offset": 2972789,
+        "text": "tps://pre-air.1688.com\"];async function d(e){if(e?.method?.toUpperCase()===\"OPTIONS\")return;let t=await (0,i.getUUID)();if(e&&e?.url&&e?.initiator){let r=new URL(e?.url||\"\"),n=e?.initiator??\"\";if(r?.pathname?.includes(\"/youyuan/index.htm\")){if(r){let i=r.searchParams.get(\"imageId\")||\"\";if(i){let r=await p(i);if(r){let s={initiator:n,type:\"image\",imageId:i??\"\",keyword:\"\",imageUrl:r,timestamp:Math.trunc(e?.timeStamp??0),uuid:t??\"\"};i!==l||Math.trunc(e?.timeStamp??0)-f>a.OVER_TIME?m(s,\"image\"):(l=i??\"\",f=Math.trunc(e?.timeStamp??0))}}}}else if(r?.pathname?.includes(\"/selloffer/offer_search.htm\")){if(r){let i=(0,s.getDecodeKeyWords)(r.search);"
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "postMessage",
+    "count": 26,
+    "snippets": [
+      {
+        "char_offset": 243529,
+        "text": "016f\",\"close\",\"er\",decodeURIComponent,\"=\",\"essRe\",\"Referer\",\"NOSJteg\",\"&\",\"x\",\"quest\",\"updateDynamicRules\",\"ecl\",\"eNetReq\",\"top\",\"uuid\",\"noi\",\"target\",\"ge\",\"condition\",\"Token creation timestamp is missing.\",\" :dnuof ,\",\"postMessage\",\"\\u01e2\\u01e3\\u01de\\u01e1\\u01d0\\u01d6\\u01d4\",\"metrics\",\"\\xf3\\xe2\\xfb\",122,\"api\"],[0,\"Invalid attempt to spread non-iterable instance.\\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.\",\"undefined\",\"\",\"s\",\"orp\",\"reverse\",1,\"ha\",\"wn\",\"indexOf\",\"charCodeAt\",String,\"toString\",\"constructor\",\"fromCharCode\",58,\"Set\",Array,\"split\",\"areti\",\"join\",\"61\",\"push\",\"length\",\"return\",\"uf\",Object,\"f"
+      },
+      {
+        "char_offset": 763903,
+        "text": "it(\"close-store-new-product-modal\",void 0)}function L(e){window.__1688_EXTENSION?.events?.emit(\"set-goods-selection-state\",e)}function F(){window.__1688_EXTENSION?.events?.emit(\"clear-all-goods-selection\",void 0),window.postMessage({type:\"clear-all-goods-selection-extension\"},\"*\")}n.defineInteropFlag(r),n.export(r,\"executeAiComparisonNewDrawer\",()=>i),n.export(r,\"executeContextMenuScreenshot\",()=>a),n.export(r,\"executeShortcutScreenshot\",()=>s),n.export(r,\"executeOpenDrawerFindGoods\",()=>o),n.export(r,\"executeImageTitleSearchNewDrawer\",()=>c),n.export(r,\"executeTaskCenterNewDrawer\",()=>u),n.export(r,\"executeDrawerFindGoodsImageSearch\",()=>l),n"
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "contentScriptMessageHostWebAppChannelId",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 1220432,
+        "text": "  width: 100%;\n      height: 100%;\n      border: none;\n    }\n  `})}},{\"50b64a551f51b337\":\"1r4hw\"}],lpruY:[function(e,t,r){Object.defineProperty(r,\"__esModule\",{value:!0}),r.contentScriptHostWebAppMessageHandlerFactory=r.contentScriptMessageHostWebAppChannelId=void 0;let n=e(\"c6e99d419858de96\"),i=e(\"12474d5cdcc3bcf6\");r.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let a=[];r.contentScriptHostWebAppMessageHandlerFactory=(e=r.contentScriptMessageHostWebAppChannelId)=>new n.MessageHandler({channelId:e,sendMessage(e){(0,i.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==a.fi"
+      },
+      {
+        "char_offset": 1220533,
+        "text": "ruY:[function(e,t,r){Object.defineProperty(r,\"__esModule\",{value:!0}),r.contentScriptHostWebAppMessageHandlerFactory=r.contentScriptMessageHostWebAppChannelId=void 0;let n=e(\"c6e99d419858de96\"),i=e(\"12474d5cdcc3bcf6\");r.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let a=[];r.contentScriptHostWebAppMessageHandlerFactory=(e=r.contentScriptMessageHostWebAppChannelId)=>new n.MessageHandler({channelId:e,sendMessage(e){(0,i.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==a.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,i.consoleLog)(\"emi"
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "iframe",
+    "count": 19,
+    "snippets": [
+      {
+        "char_offset": 252573,
+        "text": "ateKey\",\"le\",\"o\\x01b\\x10i\\x19m\",\"updateHeartBeatToken\",\"message\",\"mtop\\u6ca1\\u6709mount\",\"m\",\"ata\",\"CLASS\",\"mtop\",\"dialogSize\",\"vi\",\"style\",\"266\",614,\"-ms-transform-origin:0 0\",\"op\",\"position:absolute\",\"innerText\",\"co\",\"iframe\",221,\"j\",986,\"replace\",\"margin-left:\",\"etulosba:noitisop\",\"height:15px\",\"cursor: pointer\",\"margin:auto\",\"src\",\"istene\",\"Listener\",\"ply\",\"Case\",\"SESSION_EXPIRED\",\"in\",100,\"LE\",\"jo\",\"eep\",\"forceAntiCreep\",\"H5Request\",\"etJ\",\"oc\",\"i_d\",\"ata2\",\"https://fourier.taobao.com/ts?ext=200&uuid=\",\"__fyModule\",\"&uabModuleInit=\",135,\"__ncModule\",\"\\u0235\\u027d\\u0270\\u025e\\u027c\\u0277\\u0266\\u027f\\u0276\\u025f\\u027c\\u0272\\u0277\\u022e\""
+      },
+      {
+        "char_offset": 258759,
+        "text": "273\\u0274\\u0273\\u0280\\u0273\\u0280\",\"tpr\",\"logPerformance\",\"po\",\";\",\"Token value is missing.\",\"Token version does not match (expected: \",\", found: \",\").\",244,\"reason\",\"set\",\"storage\",\"parent\",\"update-heartbeat-token-from-iframe\",\"e1\",\"em\",\"\\u66f4\\u65b0token\\u5931\\u8d25: \",\"ext_headers\",\"Encrypt\",\"sm\"],[\"om\",\"teg\",\"\",\"split\",String,\"join\",\"done\",0,\"epytotorp\",!0,\"length\",340,\"gn\",\"e\",\"\\u02e3\\u02d6\\u02e2\\u02da\",\"\\x12s\\x03\",37,\"Arguments\",\"test\",\"710\",\"charCodeAt\",\"fromCharCode\",\"v\",1,\"isArray\",Object,\"d\",\"elbaremune\",\"development\",46,\"reverse\",\"host\",\"ojec\",\"api-log\",2,678,\"n\",\"https://\",\"concat\",\"/track.gif?APIVersion=0.6.0\",\"pen\",\"append\","
+      }
+    ]
+  },
+  {
+    "file": "static/background/index.js",
+    "term": "sidePanel.open",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 895502,
+        "text": "AGES),r=t[g.STORAGE_KEY_PENDING_SIDEPANEL_MESSAGES]||[];return r.push(e),await chrome.storage.local.set({[g.STORAGE_KEY_PENDING_SIDEPANEL_MESSAGES]:r}),{code:0}}async function eR(e){try{let t=e.tab?.id;if(t)await chrome.sidePanel.open({tabId:t});else{let[e]=await chrome.tabs.query({active:!0,currentWindow:!0});e?.id&&await chrome.sidePanel.open({tabId:e.id})}return{code:0}}catch(e){return console.error(\"\\u6253\\u5f00 SidePanel \\u5931\\u8d25:\",e),{code:500,errMsg:e.message}}}function eN(){let e=document.createElement(\"div\"),t=document.createElement(\"img\"),r=document.createElement(\"span\");t.src=\"https://img.alicdn.com/imgextra/i3/O1CN01NBn14x1f9Z2r5m"
+      },
+      {
+        "char_offset": 895614,
+        "text": "AGE_KEY_PENDING_SIDEPANEL_MESSAGES]:r}),{code:0}}async function eR(e){try{let t=e.tab?.id;if(t)await chrome.sidePanel.open({tabId:t});else{let[e]=await chrome.tabs.query({active:!0,currentWindow:!0});e?.id&&await chrome.sidePanel.open({tabId:e.id})}return{code:0}}catch(e){return console.error(\"\\u6253\\u5f00 SidePanel \\u5931\\u8d25:\",e),{code:500,errMsg:e.message}}}function eN(){let e=document.createElement(\"div\"),t=document.createElement(\"img\"),r=document.createElement(\"span\");t.src=\"https://img.alicdn.com/imgextra/i3/O1CN01NBn14x1f9Z2r5mJKj_!!6000000003964-2-tps-48-48.png\",t.style.height=\"18px\",t.style.width=\"18px\",t.style.marginRight=\"12px\",t.ref"
+      }
+    ]
+  },
+  {
+    "file": "sidepanel.96be0ed4.js",
+    "term": "imageSearch",
+    "count": 6,
+    "snippets": [
+      {
+        "char_offset": 319472,
+        "text": "value:!0}),n.HoverPosition=n.OptionsKey=void 0,(o=r||(n.OptionsKey=r={})).WANGWANG_VISIBLE=\"wangwangVisible\",o.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",o.INSERT_DOM_VISIBLE=\"insertDomVisible\",o.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",o.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",o.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",o.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",o.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",o.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",o.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",o.SHOW_PIC_PREVIEW=\"showPicPreview\",o.GOODS_OPERATION_AREA=\"goodsOperationArea\",o.LANGUAGE=\"language\",o.HOVER_POSITION=\"hoverPositi"
+      },
+      {
+        "char_offset": 398082,
+        "text": "ART_LINK\",r[r.WEBSOCKET=3]=\"WEBSOCKET\",r[r.TRACE=4]=\"TRACE\",(a=c||(c={})).WANGWANG_VISIBLE=\"wangwangVisible\",a.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",a.INSERT_DOM_VISIBLE=\"insertDomVisible\",a.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",a.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",a.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",a.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",a.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",a.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",a.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",a.SHOW_PIC_PREVIEW=\"showPicPreview\",a.GOODS_OPERATION_AREA=\"goodsOperationArea\",a.LANGUAGE=\"language\",a.HOVER_POSITION=\"hoverPositi"
+      }
+    ]
+  },
+  {
+    "file": "sidepanel.96be0ed4.js",
+    "term": "newImageSearch",
+    "count": 1,
+    "snippets": [
+      {
+        "char_offset": 409926,
+        "text": "tension-dynamic-modal/trend-panel?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newDownloadImage\":\"https://pre-air.1688.com/kapp/innovateHub/extension-dynamic-modal/download-image?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newImageSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/imageSearch?__mtop_subdomain__=wapa&amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/titleSearch?amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearchMerchant\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/findMerchant?amug_biz=oneself&amug_fl_src=awakeId_984\""
+      }
+    ]
+  },
+  {
+    "file": "sidepanel.96be0ed4.js",
+    "term": "postMessage",
+    "count": 16,
+    "snippets": [
+      {
+        "char_offset": 140526,
+        "text": ";var t=!0;try{t=I(!0,e)}finally{t?s():(T=!1,I=null)}}else T=!1}if(\"function\"==typeof E)s=function(){E(C)};else if(\"undefined\"!=typeof MessageChannel){var k=new MessageChannel,P=k.port2;k.port1.onmessage=C,s=function(){P.postMessage(null)}}else s=function(){y(C,0)};function D(e){I=e,T||(T=!0,s())}function j(e,t){N=y(function(){e(n.unstable_now())},t)}n.unstable_IdlePriority=5,n.unstable_ImmediatePriority=1,n.unstable_LowPriority=4,n.unstable_NormalPriority=3,n.unstable_Profiling=null,n.unstable_UserBlockingPriority=2,n.unstable_cancelCallback=function(e){e.callback=null},n.unstable_continueExecution=function(){v||g||(v=!0,D(w))},n.unstable_forc"
+      },
+      {
+        "char_offset": 147395,
+        "text": "_ENV_SWITCH,{wrapper:e=>e??!0}),[O]=(0,s.useStorage)(l.STORAGE_KEY_OPTIONS,{defaultValue:l.DEFAULT_OPTIONS,wrapper:e=>({...l.DEFAULT_OPTIONS,...e})}),w=(0,o.useMemoizedFn)(e=>{(0,c.consoleLog)(\"emit iframe.contentWindow.postMessage\",e,n.current?.contentWindow),n.current?.contentWindow?.postMessage(e,\"*\")}),T=(0,o.useMemoizedFn)(e=>{if(-1!==d.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"emit window.onmessage\",t,e),e(t.data),t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"after fire messageListener\",e)};d.push({originalListener:e,targetListener:t}),window.addEventListener(\"message\",t)}),I=(0,o"
+      }
+    ]
+  },
+  {
+    "file": "sidepanel.96be0ed4.js",
+    "term": "contentScriptMessageHostWebAppChannelId",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 329395,
+        "text": "width: 100%;\n      height: 100%;\n      border: none;\n    }\n  `})}},{\"50b64a551f51b337\":\"dF4sA\"}],\"21qoz\":[function(e,t,n){Object.defineProperty(n,\"__esModule\",{value:!0}),n.contentScriptHostWebAppMessageHandlerFactory=n.contentScriptMessageHostWebAppChannelId=void 0;let r=e(\"c6e99d419858de96\"),a=e(\"12474d5cdcc3bcf6\");n.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let o=[];n.contentScriptHostWebAppMessageHandlerFactory=(e=n.contentScriptMessageHostWebAppChannelId)=>new r.MessageHandler({channelId:e,sendMessage(e){(0,a.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==o.fi"
+      },
+      {
+        "char_offset": 329496,
+        "text": "oz\":[function(e,t,n){Object.defineProperty(n,\"__esModule\",{value:!0}),n.contentScriptHostWebAppMessageHandlerFactory=n.contentScriptMessageHostWebAppChannelId=void 0;let r=e(\"c6e99d419858de96\"),a=e(\"12474d5cdcc3bcf6\");n.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let o=[];n.contentScriptHostWebAppMessageHandlerFactory=(e=n.contentScriptMessageHostWebAppChannelId)=>new r.MessageHandler({channelId:e,sendMessage(e){(0,a.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==o.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,a.consoleLog)(\"emi"
+      }
+    ]
+  },
+  {
+    "file": "sidepanel.96be0ed4.js",
+    "term": "iframe",
+    "count": 25,
+    "snippets": [
+      {
+        "char_offset": 109658,
+        "text": "===t.stateNode)throw Error(f(166));return iC(t),null}if(e=a7(a6.current),a_(t)){r=t.stateNode,n=t.type;var u=t.memoizedProps;switch(r[rA]=t,r[rR]=u,e=0!=(1&t.mode),n){case\"dialog\":rn(\"cancel\",r),rn(\"close\",r);break;case\"iframe\":case\"object\":case\"embed\":rn(\"load\",r);break;case\"video\":case\"audio\":for(l=0;l<n9.length;l++)rn(n9[l],r);break;case\"source\":rn(\"error\",r);break;case\"img\":case\"image\":case\"link\":rn(\"error\",r),rn(\"load\",r);break;case\"details\":rn(\"toggle\",r);break;case\"input\":Q(r,u),rn(\"invalid\",r);break;case\"select\":r._wrapperState={wasMultiple:!!u.multiple},rn(\"invalid\",r);break;case\"textarea\":es(r,u),rn(\"invalid\",r)}for(var c in eE("
+      },
+      {
+        "char_offset": 111160,
+        "text": "),\"select\"===n&&(c=e,r.multiple?c.multiple=!0:r.size&&(c.size=r.size))):e=c.createElementNS(e,n),e[rA]=t,e[rR]=r,a(e,t,!1,!1),t.stateNode=e;e:{switch(c=eS(n,r),n){case\"dialog\":rn(\"cancel\",e),rn(\"close\",e),l=r;break;case\"iframe\":case\"object\":case\"embed\":rn(\"load\",e),l=r;break;case\"video\":case\"audio\":for(l=0;l<n9.length;l++)rn(n9[l],e);l=r;break;case\"source\":rn(\"error\",e),l=r;break;case\"img\":case\"image\":case\"link\":rn(\"error\",e),rn(\"load\",e),l=r;break;case\"details\":rn(\"toggle\",e),l=r;break;case\"input\":Q(e,r),l=X(e,r),rn(\"invalid\",e);break;case\"option\":default:l=r;break;case\"select\":e._wrapperState={wasMultiple:!!r.multiple},l=W({},r,{value:v"
+      }
+    ]
+  },
+  {
+    "file": "installationChecker.1c3dad9b.js",
+    "term": "imageSearch",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 183413,
+        "text": "value:!0}),r.HoverPosition=r.OptionsKey=void 0,(a=n||(r.OptionsKey=n={})).WANGWANG_VISIBLE=\"wangwangVisible\",a.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",a.INSERT_DOM_VISIBLE=\"insertDomVisible\",a.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",a.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",a.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",a.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",a.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",a.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",a.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",a.SHOW_PIC_PREVIEW=\"showPicPreview\",a.GOODS_OPERATION_AREA=\"goodsOperationArea\",a.LANGUAGE=\"language\",a.HOVER_POSITION=\"hoverPositi"
+      },
+      {
+        "char_offset": 210832,
+        "text": "ART_LINK\",n[n.WEBSOCKET=3]=\"WEBSOCKET\",n[n.TRACE=4]=\"TRACE\",(o=c||(c={})).WANGWANG_VISIBLE=\"wangwangVisible\",o.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",o.INSERT_DOM_VISIBLE=\"insertDomVisible\",o.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",o.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",o.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",o.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",o.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",o.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",o.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",o.SHOW_PIC_PREVIEW=\"showPicPreview\",o.GOODS_OPERATION_AREA=\"goodsOperationArea\",o.LANGUAGE=\"language\",o.HOVER_POSITION=\"hoverPositi"
+      }
+    ]
+  },
+  {
+    "file": "installationChecker.1c3dad9b.js",
+    "term": "postMessage",
+    "count": 7,
+    "snippets": [
+      {
+        "char_offset": 3726,
+        "text": "_ENV_SWITCH,{wrapper:e=>e??!0}),[y]=(0,i.useStorage)(u.STORAGE_KEY_OPTIONS,{defaultValue:u.DEFAULT_OPTIONS,wrapper:e=>({...u.DEFAULT_OPTIONS,...e})}),T=(0,a.useMemoizedFn)(e=>{(0,c.consoleLog)(\"emit iframe.contentWindow.postMessage\",e,r.current?.contentWindow),r.current?.contentWindow?.postMessage(e,\"*\")}),I=(0,a.useMemoizedFn)(e=>{if(-1!==d.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"emit window.onmessage\",t,e),e(t.data),t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"after fire messageListener\",e)};d.push({originalListener:e,targetListener:t}),window.addEventListener(\"message\",t)}),A=(0,a"
+      },
+      {
+        "char_offset": 3793,
+        "text": "OPTIONS,{defaultValue:u.DEFAULT_OPTIONS,wrapper:e=>({...u.DEFAULT_OPTIONS,...e})}),T=(0,a.useMemoizedFn)(e=>{(0,c.consoleLog)(\"emit iframe.contentWindow.postMessage\",e,r.current?.contentWindow),r.current?.contentWindow?.postMessage(e,\"*\")}),I=(0,a.useMemoizedFn)(e=>{if(-1!==d.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"emit window.onmessage\",t,e),e(t.data),t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"after fire messageListener\",e)};d.push({originalListener:e,targetListener:t}),window.addEventListener(\"message\",t)}),A=(0,a.useMemoizedFn)(e=>{let t=d.findIndex(t=>t.originalListener===e);-1"
+      }
+    ]
+  },
+  {
+    "file": "installationChecker.1c3dad9b.js",
+    "term": "contentScriptMessageHostWebAppChannelId",
+    "count": 5,
+    "snippets": [
+      {
+        "char_offset": 1945,
+        "text": "n;let t=document.createElement(\"input\");t.id=i,t.type=\"hidden\",t.name=u,t.value=\"installed\",t.dataset.version=chrome.runtime.getManifest().version,t.dataset.package=a.ENV_PACKAGE,t.dataset.id=chrome.runtime.id,t.dataset.contentScriptMessageHostWebAppChannelId=o.contentScriptMessageHostWebAppChannelId,document.body.append(t)}(),l.disconnect())})});l.observe(document,{childList:!0,subtree:!0})},{\"@ali/pc-plugin-extension-suite\":\"9pOO1\",\"~common/const\":\"bkfUq\",\"@parcel/transformer-js/src/esmodule-helpers.js\":\"fRZO2\"}],\"9pOO1\":[function(e,t,r){var n=this&&this.__createBinding||(Object.create?function(e,t,r,n){void 0===n&&(n=r);var o=Object.getOwnPropertyDescriptor(t,r);(!o||"
+      },
+      {
+        "char_offset": 1987,
+        "text": "id=i,t.type=\"hidden\",t.name=u,t.value=\"installed\",t.dataset.version=chrome.runtime.getManifest().version,t.dataset.package=a.ENV_PACKAGE,t.dataset.id=chrome.runtime.id,t.dataset.contentScriptMessageHostWebAppChannelId=o.contentScriptMessageHostWebAppChannelId,document.body.append(t)}(),l.disconnect())})});l.observe(document,{childList:!0,subtree:!0})},{\"@ali/pc-plugin-extension-suite\":\"9pOO1\",\"~common/const\":\"bkfUq\",\"@parcel/transformer-js/src/esmodule-helpers.js\":\"fRZO2\"}],\"9pOO1\":[function(e,t,r){var n=this&&this.__createBinding||(Object.create?function(e,t,r,n){void 0===n&&(n=r);var o=Object.getOwnPropertyDescriptor(t,r);(!o||(\"get\"in o?!t.__esModule:o.writable||o.con"
+      }
+    ]
+  },
+  {
+    "file": "installationChecker.1c3dad9b.js",
+    "term": "iframe",
+    "count": 14,
+    "snippets": [
+      {
+        "char_offset": 3705,
+        "text": "e)(u.STORAGE_KEY_MTOP_ENV_SWITCH,{wrapper:e=>e??!0}),[y]=(0,i.useStorage)(u.STORAGE_KEY_OPTIONS,{defaultValue:u.DEFAULT_OPTIONS,wrapper:e=>({...u.DEFAULT_OPTIONS,...e})}),T=(0,a.useMemoizedFn)(e=>{(0,c.consoleLog)(\"emit iframe.contentWindow.postMessage\",e,r.current?.contentWindow),r.current?.contentWindow?.postMessage(e,\"*\")}),I=(0,a.useMemoizedFn)(e=>{if(-1!==d.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"emit window.onmessage\",t,e),e(t.data),t?.data?.id&&t?.data?.sign&&(0,c.consoleLog)(\"after fire messageListener\",e)};d.push({originalListener:e,targetListener:t}),window.addEventList"
+      },
+      {
+        "char_offset": 4866,
+        "text": "sionInfo()}}),R=(0,a.useMemoizedFn)(()=>{h.current=`${(0,f.genRandomStr)()}-${p++}`,v(!0),_.current=new s.MessageHandler({channelId:h.current,sendMessage:T,listenMessage:I,offListenMessage:A}),S(!0),_.current.onMessage(\"iframe-app-inited\",N)});(0,o.useEffect)(()=>(R(),()=>{_.current.offMessage(\"iframe-app-inited\",N),_.current.destroy()}),[]),(0,o.useEffect)(()=>{e.appUrl||E(!1)},[e.appUrl]);let D=(0,a.useMemoizedFn)(async()=>((0,c.consoleLog)(\"enter dispatchUpdateExtension\",{extension:await e.getExtensionInfo()}),_.current.postMessage(\"pc-plugin-infra-update-extension\",{extension:await e.getExtensionInfo()}))),w=(0,a.useMemoizedFn)(e=>_.c"
+      }
+    ]
+  },
+  {
+    "file": "FloatingAssistant.d52f9211.js",
+    "term": "imageSearch",
+    "count": 29,
+    "snippets": [
+      {
+        "char_offset": 2689171,
+        "text": "ART_LINK\",a[a.WEBSOCKET=3]=\"WEBSOCKET\",a[a.TRACE=4]=\"TRACE\",(n=u||(u={})).WANGWANG_VISIBLE=\"wangwangVisible\",n.WANGWANG_OPEN_IN_MODAL=\"wangwangOpenInModal\",n.INSERT_DOM_VISIBLE=\"insertDomVisible\",n.IMAGE_SEARCH_VISIBLE=\"imageSearchVisible\",n.SHOW_DRAWER_FIND_GOODS=\"showDrawerFindGoods\",n.SHORTCUT_SCREENSHOT=\"shortcutScreenshot\",n.SHOW_POPOVER_FIND_GOODS=\"showPopoverFindGoods\",n.LIST_SHOW_POPOVER_FIND_GOODS=\"listShowPopoverFindGoods\",n.SHOW_ENTRY_ORDER_INFO=\"showEntryOrderInfo\",n.SHOW_GLOBAL_ENTRY=\"showGlobalEntry\",n.SHOW_PIC_PREVIEW=\"showPicPreview\",n.GOODS_OPERATION_AREA=\"goodsOperationArea\",n.LANGUAGE=\"language\",n.HOVER_POSITION=\"hoverPositi"
+      },
+      {
+        "char_offset": 2689679,
+        "text": "lobalEntry\",n.SHOW_PIC_PREVIEW=\"showPicPreview\",n.GOODS_OPERATION_AREA=\"goodsOperationArea\",n.LANGUAGE=\"language\",n.HOVER_POSITION=\"hoverPosition\",n.TRANSLATION_BUBBLE=\"translationBubble\",n.IMAGE_SEARCH_DEFAULT_CHANNEL=\"imageSearchDefaultChannel\",n.SHOW_SEARCH_MEMORY_GLOBAL_ENTRY=\"showSearchMemoryGlobalEntry\",n.AMAZON_CURRENCY=\"amazonCurrency\",n.AMAZON_DETAIL_PANEL_VISIBLE=\"amazonDetailPanelVisible\",n.AMAZON_DETAIL_SALES_TREND_VISIBLE=\"amazonDetailSalesTrendVisible\",n.AMAZON_SEARCH_TOOLBAR_VISIBLE=\"amazonSearchToolbarVisible\",n.AMAZON_SEARCH_PANEL_VISIBLE=\"amazonSearchPanelVisible\",n.TIKTOK_DETAIL_PANEL_VISIBLE=\"tiktokDetailPanelVisible\",n.TIK"
+      }
+    ]
+  },
+  {
+    "file": "FloatingAssistant.d52f9211.js",
+    "term": "newImageSearch",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 4342587,
+        "text": "tension-dynamic-modal/trend-panel?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newDownloadImage\":\"https://pre-air.1688.com/kapp/innovateHub/extension-dynamic-modal/download-image?amug_biz=oneself&amug_fl_src=awakeId_984\",\"newImageSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/imageSearch?__mtop_subdomain__=wapa&amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearch\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/titleSearch?amug_biz=oneself&amug_fl_src=awakeId_984\",\"wordSearchMerchant\":\"https://pre-air.1688.com/kapp/innovateHub/extension-offer-search/findMerchant?amug_biz=oneself&amug_fl_src=awakeId_984\""
+      },
+      {
+        "char_offset": 4353653,
+        "text": "@parcel/transformer-js/src/esmodule-helpers.js\");a.defineInteropFlag(r),a.export(r,\"registerAiDrawingIframeEntry\",()=>c);var n=e(\"~common/const\"),l=e(\"~common/pageUtils\"),o=e(\"~common/utils\");let i=[\"imageSearchIframe\",\"newImageSearch\",\"downloadImage\",\"batchDownloadImage\",\"titleSearch\",\"wordSearch\"];function c(){let e=e=>{s(e)};return window.addEventListener(\"message\",e),()=>{window.removeEventListener(\"message\",e)}}async function s(e){let t=e.data;if(!t||!t.d||!t.sign||!t.data)return;let r=t.data;if(\"open-ai-drawing-drawer-from-iframe\"!==r.type||(0,l.getIframeMessageSign)(t.d,r)!==t.sign)return;let a=e.origin===window.location.origin;if(!a){let "
+      }
+    ]
+  },
+  {
+    "file": "FloatingAssistant.d52f9211.js",
+    "term": "postMessage",
+    "count": 68,
+    "snippets": [
+      {
+        "char_offset": 141273,
+        "text": ";var t=!0;try{t=E(!0,e)}finally{t?i():(S=!1,E=null)}}else S=!1}if(\"function\"==typeof j)i=function(){j(D)};else if(\"undefined\"!=typeof MessageChannel){var P=new MessageChannel,R=P.port2;P.port1.onmessage=D,i=function(){R.postMessage(null)}}else i=function(){y(D,0)};function A(e){E=e,S||(S=!0,i())}function T(e,t){k=y(function(){e(r.unstable_now())},t)}r.unstable_IdlePriority=5,r.unstable_ImmediatePriority=1,r.unstable_LowPriority=4,r.unstable_NormalPriority=3,r.unstable_Profiling=null,r.unstable_UserBlockingPriority=2,r.unstable_cancelCallback=function(e){e.callback=null},r.unstable_continueExecution=function(){g||h||(g=!0,A(w))},r.unstable_forc"
+      },
+      {
+        "char_offset": 795735,
+        "text": "port(r,\"default\",()=>o);var n=e(\"rc-util/es/raf\"),l=a.interopDefault(n);function o(e){if(\"undefined\"==typeof MessageChannel)(0,l.default)(e);else{var t=new MessageChannel;t.port1.onmessage=function(){return e()},t.port2.postMessage(void 0)}}},{\"rc-util/es/raf\":\"eAeC2\",\"@parcel/transformer-js/src/esmodule-helpers.js\":\"fRZO2\"}],\"3mcAz\":[function(e,t,r){var a=e(\"@parcel/transformer-js/src/esmodule-helpers.js\");a.defineInteropFlag(r);var n=e(\"@babel/runtime/helpers/esm/extends\"),l=a.interopDefault(n),o=e(\"@babel/runtime/helpers/esm/objectWithoutProperties\"),i=a.interopDefault(o),c=e(\"react\"),s=e(\"classnames\"),u=a.interopDefault(s),d=e(\"./Item\"),f="
+      }
+    ]
+  },
+  {
+    "file": "FloatingAssistant.d52f9211.js",
+    "term": "contentScriptMessageHostWebAppChannelId",
+    "count": 3,
+    "snippets": [
+      {
+        "char_offset": 2964014,
+        "text": "width: 100%;\n      height: 100%;\n      border: none;\n    }\n  `})}},{\"50b64a551f51b337\":\"dF4sA\"}],\"21qoz\":[function(e,t,r){Object.defineProperty(r,\"__esModule\",{value:!0}),r.contentScriptHostWebAppMessageHandlerFactory=r.contentScriptMessageHostWebAppChannelId=void 0;let a=e(\"c6e99d419858de96\"),n=e(\"12474d5cdcc3bcf6\");r.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let l=[];r.contentScriptHostWebAppMessageHandlerFactory=(e=r.contentScriptMessageHostWebAppChannelId)=>new a.MessageHandler({channelId:e,sendMessage(e){(0,n.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==l.fi"
+      },
+      {
+        "char_offset": 2964115,
+        "text": "oz\":[function(e,t,r){Object.defineProperty(r,\"__esModule\",{value:!0}),r.contentScriptHostWebAppMessageHandlerFactory=r.contentScriptMessageHostWebAppChannelId=void 0;let a=e(\"c6e99d419858de96\"),n=e(\"12474d5cdcc3bcf6\");r.contentScriptMessageHostWebAppChannelId=`${chrome.runtime.id}-content-script-message-with-host-web-app`;let l=[];r.contentScriptHostWebAppMessageHandlerFactory=(e=r.contentScriptMessageHostWebAppChannelId)=>new a.MessageHandler({channelId:e,sendMessage(e){(0,n.consoleLog)(\"emit window.postMessage\",e),window.postMessage(e,\"*\")},listenMessage(e){if(-1!==l.findIndex(t=>t.originalListener===e))return;let t=t=>{t?.data?.id&&t?.data?.sign&&(0,n.consoleLog)(\"emi"
+      }
+    ]
+  },
+  {
+    "file": "FloatingAssistant.d52f9211.js",
+    "term": "iframe",
+    "count": 145,
+    "snippets": [
+      {
+        "char_offset": 110405,
+        "text": "===t.stateNode)throw Error(d(166));return oI(t),null}if(e=n9(n6.current),nv(t)){a=t.stateNode,r=t.type;var s=t.memoizedProps;switch(a[aI]=t,a[aM]=s,e=0!=(1&t.mode),r){case\"dialog\":ar(\"cancel\",a),ar(\"close\",a);break;case\"iframe\":case\"object\":case\"embed\":ar(\"load\",a);break;case\"video\":case\"audio\":for(c=0;c<r7.length;c++)ar(r7[c],a);break;case\"source\":ar(\"error\",a);break;case\"img\":case\"image\":case\"link\":ar(\"error\",a),ar(\"load\",a);break;case\"details\":ar(\"toggle\",a);break;case\"input\":Q(a,s),ar(\"invalid\",a);break;case\"select\":a._wrapperState={wasMultiple:!!s.multiple},ar(\"invalid\",a);break;case\"textarea\":ei(a,s),ar(\"invalid\",a)}for(var u in ej("
+      },
+      {
+        "char_offset": 111907,
+        "text": "),\"select\"===r&&(u=e,a.multiple?u.multiple=!0:a.size&&(u.size=a.size))):e=u.createElementNS(e,r),e[aI]=t,e[aM]=a,n(e,t,!1,!1),t.stateNode=e;e:{switch(u=eO(r,a),r){case\"dialog\":ar(\"cancel\",e),ar(\"close\",e),c=a;break;case\"iframe\":case\"object\":case\"embed\":ar(\"load\",e),c=a;break;case\"video\":case\"audio\":for(c=0;c<r7.length;c++)ar(r7[c],e);c=a;break;case\"source\":ar(\"error\",e),c=a;break;case\"img\":case\"image\":case\"link\":ar(\"error\",e),ar(\"load\",e),c=a;break;case\"details\":ar(\"toggle\",e),c=a;break;case\"input\":Q(e,a),c=K(e,a),ar(\"invalid\",e);break;case\"option\":default:c=a;break;case\"select\":e._wrapperState={wasMultiple:!!a.multiple},c=W({},a,{value:v"
+      }
+    ]
+  }
+]

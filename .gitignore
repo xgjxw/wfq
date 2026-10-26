@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+config/local.json
+
+# Local data, reports and logs
+/data/
+/output/
+*.log
+
+# 根目录 node_modules（vite/vitest 缓存）
+/node_modules/
+
+# 第三方插件解包产物：体积大、可从 crx 重新解包
+/third_party/1688-purchase-assistant/
+/third_party/*.crx
+
+# 抓取的网页参考资料：保留文本，图片体积大且可重新抓
+/web-articles/
+
+# Editors
+.vscode/
+.idea/
+
+# Frontend build output and generated data
+/frontend/node_modules/
+/frontend/dist/
+/frontend/screenshots/
+/frontend/test-results/
+/frontend/playwright-report/
+# Generated from data/local.sqlite3 by tools/export_frontend_snapshots.py
+/frontend/public/snapshots.json
+/frontend/public/latest-run.json
+/frontend/public/pack-board.json
+/frontend/public/changes.json
+/frontend/public/runs/
+
+# Desktop client (Electron)
+/desktop/node_modules/
+/desktop/.electron/
+/desktop/out/
+web-articles/

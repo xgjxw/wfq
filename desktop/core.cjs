@@ -1,0 +1,684 @@
+/**
+ * 望风起核心层（唯一实现处）
+ *
+ * 规则（重要）：
+ *   1. 所有业务能力都放在这里。**界面（IPC）和 CLI 都只调这一层**，
+ *      不允许任何一方自己再写一份抓取/登录态/审计逻辑。
+ *   2. 这一层不依赖 Electron 的 app 生命周期，只依赖已初始化的 app。
+ *      谁初始化（main.cjs 或 cli.cjs）由入口决定。
+ *   3. 每个能力都返回纯数据结构，方便 CLI 序列化成 JSON、界面直接渲染。
+ *
+ * 入口：
+ *   - desktop/main.cjs   → 桌面界面，通过 IPC 暴露给渲染进程
+ *   - desktop/cli.cjs    → 命令行，直接调用并打印
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const PATHS = require('./paths.cjs');
+const logger = require('./logger.cjs');
+const stealth = require('./stealth.cjs');
+const humanizeMod = require('./humanize.cjs');
+
+const {
+  PLATFORMS,
+  LOGIN_SIGNALS,
+  getSession,
+  getPlatformStatus,
+  getAllPlatformStatuses,
+} = require('./session_manager.cjs');
+
+const {
+  ensureWindow,
+  getWindow,
+  navigateTo,
+  releaseFocus,
+  showToUser,
+  windows,
+} = require('./platform_windows.cjs');
+
+const {
+  searchPlatform,
+  searchMany,
+  detailPlatform,
+  stateOf: searchStateOf,
+  extractors,
+} = require('./crawler_engine.cjs');
+
+const { sandboxProbe } = require('./audit.cjs');
+const priceParse = require('./price_parse.cjs');
+
+// ───────────────────────── 平台与会话 ─────────────────────────
+
+/** 平台清单：哪些已接入提取器、是否公开源 */
+function listPlatforms() {
+  return Object.values(PLATFORMS).map((p) => ({
+    id: p.id,
+    name: p.name,
+    role: p.role,
+    homeUrl: p.homeUrl,
+    needLogin: p.needLogin,
+    hasExtractor: Boolean(extractors[p.id]),
+    loginSignals: LOGIN_SIGNALS[p.id] ? LOGIN_SIGNALS[p.id].any : [],
+  }));
+}
+
+/** 登录态简表 */
+async function loginState() {
+  const list = await getAllPlatformStatuses();
+  return list.map((p) => ({
+    id: p.id,
+    name: p.name,
+    cookieCount: p.cookieCount,
+    loggedIn: p.loggedIn,
+    loginHits: p.loginHits || [],
+    loginLabel: p.loginLabel || '',
+  }));
+}
+
+/** 打开（或聚焦）平台内置视窗，供用户登录 / 过验证 */
+async function openPlatformWindow(platformId, parentWindow = null) {
+  if (!PLATFORMS[platformId]) throw new Error(`未知平台：${platformId}`);
+  await ensureWindow(platformId, parentWindow, { silent: false, focus: true });
+  const st = await getPlatformStatus(platformId);
+  return {
+    ok: true,
+    platform: platformId,
+    name: PLATFORMS[platformId].name,
+    cookieCount: st.cookieCount,
+    loggedIn: st.loggedIn,
+    message: `已打开 ${PLATFORMS[platformId].name} 内置视窗（Cookie ${st.cookieCount} 项）`,
+  };
+}
+
+/**
+ * 在内置视窗里打开一个商品链接。
+ *
+ * 为什么不直接用系统浏览器：系统浏览器没有内置会话的登录态，
+ * 打开淘宝/京东商品页往往要求重新登录。内置视窗用的是 persist:<platform> 分区，
+ * 已经有登录 Cookie，点开就能看。
+ */
+async function openInApp(platformId, url, parentWindow = null) {
+  if (!url || !/^https?:\/\//.test(String(url))) {
+    return { ok: false, message: '链接无效，无法打开' };
+  }
+  try {
+    const { win } = await ensureWindow(platformId, parentWindow, { silent: false, focus: true });
+    await win.loadURL(String(url));
+    win.focus();
+    logger.info('session', 'open-in-app', `在内置视窗打开商品页：${platformId}`, { platform: platformId, detail: { url } });
+    return { ok: true, message: '已在内置视窗打开（沿用当前登录态）', platform: platformId, url };
+  } catch (err) {
+    logger.warn('session', 'open-in-app-fail', `内置视窗打开失败：${err.message}`, { platform: platformId });
+    return { ok: false, message: `打开失败：${err.message}` };
+  }
+}
+
+/** 把内置视窗导航到指定地址（用于「去验证」） */
+async function navigatePlatform(platformId, url, parentWindow = null) {
+  if (!PLATFORMS[platformId]) throw new Error(`未知平台：${platformId}`);
+  return navigateTo(platformId, url, parentWindow);
+}
+
+/** 尝试自动拖动简单滑块（用户主动触发，效果不保证） */
+async function solveSlider(platformId) {
+  const win = getWindow(platformId);
+  if (!win) return { ok: false, message: '该平台的内置视窗尚未打开，请先打开内置视窗' };
+  const res = await humanizeMod.dragSlider(win);
+  logger.info('session', res.ok ? 'slider-done' : 'slider-fail', res.message, {
+    platform: platformId,
+    detail: { sel: res.sel, after: (res.after || '').slice(0, 200) },
+  });
+  return res;
+}
+
+// ───────────────────────── 拉取 ─────────────────────────
+
+/** 单平台拉取 */
+async function fetchPlatform(platformId, keyword, limit = 15) {
+  const res = await searchPlatform(platformId, keyword, limit);
+  const shaped = (res.items || []).map((it) => shapeItem(platformId, it));
+  return {
+    ...res,
+    shaped,
+    summary: summarizePlatform(shaped),
+  };
+}
+
+/**
+ * 多平台并发拉取。
+ * @param {string[]} platforms
+ * @param {string} keyword
+ * @param {number} limit
+ * @param {{serial?: boolean}} opts serial=true 时退化为串行（调试用）
+ */
+async function fetchMany(platforms, keyword, limit = 15, opts = {}) {
+  const list = (platforms && platforms.length ? platforms : Object.keys(extractors)).filter(Boolean);
+  if (!keyword || !String(keyword).trim()) throw new Error('缺少关键词');
+
+  // 内部调用（fetchLowest）不重复占位
+  const internal = opts.internal === true;
+  if (!internal) beginJob('fetch', String(keyword), list);
+  try {
+    return await fetchManyInner(list, keyword, limit, opts);
+  } finally {
+    if (!internal) endJob();
+  }
+}
+
+async function fetchManyInner(list, keyword, limit, opts) {
+  if (opts.serial) {
+    const results = [];
+    for (const p of list) results.push(await searchPlatform(p, keyword, limit));
+    const summary = summarizeBatch(results);
+    return { keyword, platforms: list, durationMs: null, observedAt: new Date().toISOString(), results, summary };
+  }
+  const res = await searchMany({ platforms: list, keyword, limit });
+  const summary = summarizeBatch(res.results || []);
+  let payload = {
+    ...res,
+    platforms: list,
+    keyword,
+    observedAt: new Date().toISOString(),
+    summary,
+  };
+
+  // 排序/截断在记录之前做，历史里存的就是「当时看到的那一份」
+  if (opts.sort || opts.top) {
+    payload = viewBatch(payload, { sort: opts.sort, top: opts.top });
+  }
+
+  // 每次拉取都记入历史（只读回看 + 一键重搜）
+  if (opts.record !== false) payload.historyId = (recordSearch(payload) || {}).id || null;
+  return payload;
+}
+
+/**
+ * 拉取单个商品的确切价（详情页）。
+ * 列表页的价格是「¥0.55 起」这种新人价/约价，核算成本必须用这里的 SKU 价。
+ */
+async function fetchDetail(platformId, itemId) {
+  return detailPlatform(platformId, itemId);
+}
+
+/** 某平台的拉取状态（是否卡在验证、冷却剩余） */
+function fetchState(platformId) {
+  const st = searchStateOf(platformId);
+  return {
+    ...st,
+    elapsedSeconds: st.lastAt ? Math.round((Date.now() - st.lastAt) / 1000) : null,
+    cooldownRemaining: st.cooldownUntil ? Math.max(0, Math.round((st.cooldownUntil - Date.now()) / 1000)) : 0,
+    // 正在排队等待的剩余秒数（>0 表示这个平台马上就要自动开始）
+    queuedRemaining: st.queuedUntil ? Math.max(0, Math.round((st.queuedUntil - Date.now()) / 1000)) : 0,
+  };
+}
+
+// ───────────────────────── 任务队列 ─────────────────────────
+
+/**
+ * 一次只允许一个批次在跑。
+ *
+ * 为什么：被限流的平台会自动排队等待（engine 里最多等 45 秒），
+ * 如果这期间又提交一次，本来要等的间隔会被打乱，还容易叠出密集请求。
+ * 所以这里做硬闸：有任务在跑/排队时，新提交直接拒绝并说明还要等多久。
+ */
+let activeJob = null;
+
+function queueState() {
+  if (!activeJob) return { active: false };
+  return {
+    active: true,
+    kind: activeJob.kind,
+    keyword: activeJob.keyword,
+    platforms: activeJob.platforms,
+    startedAt: new Date(activeJob.startedAt).toISOString(),
+    elapsedSeconds: Math.round((Date.now() - activeJob.startedAt) / 1000),
+  };
+}
+
+function beginJob(kind, keyword, platforms) {
+  if (activeJob) {
+    const seconds = Math.round((Date.now() - activeJob.startedAt) / 1000);
+    const err = new Error(
+      `已有任务在执行或排队中（${activeJob.keyword}，已 ${seconds} 秒）。请等它完成，不要重复提交。`
+    );
+    err.code = 'WFQ_BUSY';
+    err.queue = queueState();
+    throw err;
+  }
+  activeJob = { kind, keyword, platforms, startedAt: Date.now() };
+}
+
+function endJob() {
+  activeJob = null;
+}
+
+// ───────────────────────── 结果结构化与汇总 ─────────────────────────
+
+/** 货源 / 零售 的角色划分：用于「粗算价差」 */
+const SOURCE_PLATFORMS = new Set(['1688']);
+
+/**
+ * 把一个平台返回的原始 item 转成展示用结构。
+ * 界面与 CLI 都渲染这个结构，不再自己拆价格字符串。
+ */
+function shapeItem(platform, item) {
+  const parsed = priceParse.parseItemPrice(item.price_text, {
+    rawListPrice: item.list_price_text,
+    signals: item.price_signal ? [item.price_signal] : [],
+  });
+
+  return {
+    platform,
+    itemId: item.id,
+    title: item.title,
+    url: item.url,
+    image: item.image_url || null,
+    mall: item.mall || null,
+    // 结构化价格（唯一来源）
+    price: parsed.price,
+    priceKind: parsed.price.kind,
+    tiers: parsed.tiers,
+    moq: parsed.moq,
+    shipping: parsed.shipping,
+    sales: parsed.sales,
+    signals: parsed.signals,
+    // 历史新低信号（界面/CLI 的「只看新低」筛选依据）
+    historicalLow: parsed.historicalLow,
+    // 原始串保留，便于核对
+    priceRaw: parsed.raw,
+    // 排序用的可比较值
+    sortPrice: parsed.price.value,
+  };
+}
+
+/** 单个平台的统计 */
+function summarizePlatform(items) {
+  const prices = items.map((it) => it.sortPrice).filter((v) => typeof v === 'number');
+  return {
+    count: items.length,
+    priced: prices.length,
+    min: prices.length ? priceParse.money(Math.min(...prices)) : null,
+    max: prices.length ? priceParse.money(Math.max(...prices)) : null,
+    median: priceParse.median(prices),
+  };
+}
+
+/**
+ * 整个批次的结构：每个平台一份统计，再给一个「货源 vs 零售」的价差。
+ * 只叫「粗算价差」，不叫利润；未核同款必须由界面显式提示。
+ */
+function summarizeBatch(results) {
+  const perPlatform = {};
+  let sourceMedian = null;
+  let retailMedian = null;
+
+  for (const row of results) {
+    const items = (row.items || []).map((it) => shapeItem(row.platform, it));
+    row.shaped = items;
+    perPlatform[row.platform] = {
+      name: row.name || row.platform,
+      ok: Boolean(row.ok),
+      guard: row.guard || null,
+      ...summarizePlatform(items),
+    };
+  }
+
+  const sourceStats = Object.entries(perPlatform).filter(([id]) => SOURCE_PLATFORMS.has(id));
+  const retailStats = Object.entries(perPlatform).filter(([id]) => !SOURCE_PLATFORMS.has(id));
+
+  const medianOf = (entries) => {
+    const vals = entries.map(([, s]) => s.median).filter((v) => typeof v === 'number');
+    return vals.length ? priceParse.median(vals) : null;
+  };
+
+  sourceMedian = medianOf(sourceStats);
+  retailMedian = medianOf(retailStats);
+
+  const multiple =
+    typeof sourceMedian === 'number' && typeof retailMedian === 'number' && sourceMedian > 0
+      ? Number((retailMedian / sourceMedian).toFixed(1))
+      : null;
+
+  const lowCount = results.reduce(
+    (n, row) => n + ((row.shaped || []).filter((it) => it.historicalLow && it.historicalLow.isLow).length),
+    0
+  );
+
+  return {
+    perPlatform,
+    sourceMedian,
+    retailMedian,
+    multiple,
+    pricedCount: Object.values(perPlatform).reduce((n, s) => n + s.priced, 0),
+    totalCount: Object.values(perPlatform).reduce((n, s) => n + s.count, 0),
+    lowCount,
+  };
+}
+
+/**
+ * 「历史新低」视图。
+ *
+ * 不另开榜单页（两家的新低榜是异步加载 / 接口有签名，不稳定），
+ * 而是复用已有的搜索结果：两家的列表卡片本身就带 30天/60天/180天低价、再降价 这类标签。
+ * 这里只做过滤与排序，解析仍在 price_parse。
+ */
+async function fetchLowest(platforms, keyword, limit = 15, opts = {}) {
+  const list = (platforms && platforms.length ? platforms : Object.keys(extractors)).filter(Boolean);
+  beginJob('lowest', String(keyword || ''), list);
+  try {
+    return await fetchLowestInner(list, keyword, limit, opts);
+  } finally {
+    endJob();
+  }
+}
+
+async function fetchLowestInner(list, keyword, limit, opts) {
+  // fetchMany 内部会记录一次，这里先关掉，避免同一批写两条历史
+  const batch = await fetchMany(list, keyword, limit, { record: false, internal: true });
+
+  const kept = [];
+  const droppedCount = {};
+  for (const row of batch.results) {
+    const lows = (row.shaped || []).filter((it) => it.historicalLow && it.historicalLow.isLow);
+    droppedCount[row.platform] = (row.shaped || []).length - lows.length;
+    // 新低天数越大越"稀有"，排在前面；没有天数的次之
+    lows.sort((a, b) => {
+      const da = a.historicalLow.days || 0;
+      const db = b.historicalLow.days || 0;
+      if (db !== da) return db - da;
+      return (a.sortPrice || Infinity) - (b.sortPrice || Infinity);
+    });
+    kept.push({ ...row, shaped: lows, items: lows, filteredOut: droppedCount[row.platform] });
+    // 统计也要跟着变成过滤后的口径，否则界面/CLI 会显示"10 条"却只列 1 行
+    if (batch.summary && batch.summary.perPlatform[row.platform]) {
+      const stat = batch.summary.perPlatform[row.platform];
+      const prices = lows.map((it) => it.sortPrice).filter((v) => typeof v === 'number');
+      batch.summary.perPlatform[row.platform] = {
+        ...stat,
+        count: lows.length,
+        priced: prices.length,
+        min: prices.length ? Math.min(...prices) : null,
+        max: prices.length ? Math.max(...prices) : null,
+        median: priceParse.median(prices),
+      };
+    }
+  }
+
+  const payload = {
+    ...batch,
+    mode: 'lowest',
+    results: kept,
+    summary: {
+      ...batch.summary,
+      totalCount: kept.reduce((n, r) => n + r.shaped.length, 0),
+      lowCount: kept.reduce((n, r) => n + r.shaped.length, 0),
+      droppedCount,
+    },
+  };
+}
+
+/**
+ * 视图变换：按平台分别排序 + 只取前 N 条。
+ *
+ * 为什么要有这个：全平台混排 TOP10 会被最低价的那家垄断
+ * （抽水器那次 10 条里 8 条都是 1688 的手动压水器），
+ * 看不到其它平台在什么价位。所以默认按平台各自取 TOP N。
+ */
+function viewBatch(batch, opts = {}) {
+  const sort = opts.sort || 'default';
+  const top = Number(opts.top) > 0 ? Number(opts.top) : 0;
+
+  const cmp = (a, b) => {
+    if (sort === 'price-asc') return (a.sortPrice ?? Infinity) - (b.sortPrice ?? Infinity);
+    if (sort === 'price-desc') {
+      const av = a.sortPrice ?? -Infinity;
+      const bv = b.sortPrice ?? -Infinity;
+      return bv - av;
+    }
+    if (sort === 'sales') return (b.sales?.count || 0) - (a.sales?.count || 0);
+    return 0;
+  };
+
+  const results = (batch.results || []).map((row) => {
+    let list = (row.shaped || []).slice();
+    if (sort !== 'default') {
+      // 无价格的始终排在最后
+      const priced = list.filter((it) => typeof it.sortPrice === 'number');
+      const unpriced = list.filter((it) => typeof it.sortPrice !== 'number');
+      priced.sort(cmp);
+      list = sort === 'price-desc' ? [...priced, ...unpriced] : [...priced, ...unpriced];
+    }
+    const totalBefore = list.length;
+    if (top > 0) list = list.slice(0, top);
+    return {
+      ...row,
+      shaped: list,
+      items: list,
+      shownCount: list.length,
+      totalBefore,
+    };
+  });
+
+  // 统计跟着视图走
+  const perPlatform = {};
+  for (const row of results) {
+    const prices = row.shaped.map((it) => it.sortPrice).filter((v) => typeof v === 'number');
+    perPlatform[row.platform] = {
+      ...(batch.summary?.perPlatform?.[row.platform] || {}),
+      name: row.name || row.platform,
+      ok: Boolean(row.ok),
+      count: row.shaped.length,
+      priced: prices.length,
+      min: prices.length ? Number(Math.min(...prices).toFixed(2)) : null,
+      max: prices.length ? Number(Math.max(...prices).toFixed(2)) : null,
+      median: priceParse.median(prices),
+    };
+  }
+
+  const shownCount = results.reduce((n, r) => n + r.shaped.length, 0);
+  const fetchedCount = results.reduce((n, r) => n + (r.totalBefore || 0), 0);
+
+  return {
+    ...batch,
+    view: { sort, top },
+    results,
+    summary: {
+      ...(batch.summary || {}),
+      perPlatform,
+      // 视图内实际展示的条数；原始抓取条数单独放在 fetchedCount
+      totalCount: shownCount,
+      fetchedCount,
+    },
+  };
+}
+
+// ───────────────────────── 搜索历史 ─────────────────────────
+
+const SEARCH_DIR = path.join(PATHS.ROOT, 'data', 'searches');
+const SEARCH_INDEX = path.join(SEARCH_DIR, 'index.json');
+const SEARCH_KEEP = 200; // 索引最多保留多少条
+
+function ensureSearchDir() {
+  fs.mkdirSync(SEARCH_DIR, { recursive: true });
+}
+
+function readSearchIndex() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SEARCH_INDEX, 'utf8'));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSearchIndex(rows) {
+  ensureSearchDir();
+  fs.writeFileSync(SEARCH_INDEX, JSON.stringify(rows.slice(0, SEARCH_KEEP), null, 2), 'utf8');
+}
+
+/** 从关键词生成一个可读的文件 id */
+function searchId(observedAt, keyword) {
+  const stamp = String(observedAt || new Date().toISOString()).replace(/[:.]/g, '-').slice(0, 19);
+  const kw = String(keyword || '').replace(/[^\w一-龥-]+/g, '_').slice(0, 24) || 'search';
+  return `${stamp}_${kw}`;
+}
+
+/**
+ * 记录一次搜索。完整结果落盘，索引只存轻量元信息，
+ * 这样界面能「回看」历史，也能一键重搜。
+ */
+function recordSearch(payload) {
+  try {
+    const id = searchId(payload.observedAt, payload.keyword);
+    const entry = {
+      id,
+      keyword: payload.keyword,
+      platforms: payload.platforms || [],
+      mode: payload.mode || 'all',
+      observedAt: payload.observedAt || new Date().toISOString(),
+      durationMs: payload.durationMs || null,
+      totalCount: payload.summary ? payload.summary.totalCount : 0,
+      lowCount: payload.summary ? payload.summary.lowCount || 0 : 0,
+      okPlatforms: (payload.results || []).filter((r) => r.ok).length,
+      platformCount: (payload.results || []).length,
+    };
+
+    ensureSearchDir();
+    fs.writeFileSync(path.join(SEARCH_DIR, `${id}.json`), JSON.stringify(payload, null, 2), 'utf8');
+
+    const rows = readSearchIndex().filter((r) => r.id !== id);
+    rows.unshift(entry);
+    writeSearchIndex(rows);
+
+    logger.debug('app', 'search-recorded', `已记录搜索：${entry.keyword}`, { detail: entry });
+    return entry;
+  } catch (err) {
+    logger.warn('app', 'search-record-fail', `记录搜索失败：${err.message}`);
+    return null;
+  }
+}
+
+/** 历史列表（最新在前） */
+function listSearches(opts = {}) {
+  const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 50;
+  const keyword = String(opts.keyword || '').trim();
+  let rows = readSearchIndex();
+  if (keyword) rows = rows.filter((r) => String(r.keyword || '').includes(keyword));
+  return rows.slice(0, limit);
+}
+
+/** 读取某次搜索的完整结果 */
+function getSearch(id) {
+  const safe = String(id || '').replace(/[^\w一-龥.-]/g, '');
+  if (!safe) throw new Error('缺少历史 id');
+  const file = path.join(SEARCH_DIR, `${safe}.json`);
+  if (!fs.existsSync(file)) throw new Error(`历史不存在：${safe}`);
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+/** 删除一条历史（同时删索引与明细） */
+function deleteSearch(id) {
+  const safe = String(id || '').replace(/[^\w一-龥.-]/g, '');
+  if (!safe) throw new Error('缺少历史 id');
+  const rows = readSearchIndex().filter((r) => r.id !== safe);
+  writeSearchIndex(rows);
+  try {
+    const file = path.join(SEARCH_DIR, `${safe}.json`);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  } catch {
+    /* ignore */
+  }
+  return { ok: true, id: safe };
+}
+
+// ───────────────────────── 环境 ─────────────────────────
+
+/** 指纹自检（隔离沙箱，不联网） */
+async function envAudit(platformId = null) {
+  return sandboxProbe(platformId || null);
+}
+
+// ───────────────────────── 日志 ─────────────────────────
+
+const logs = {
+  query: (filter) => logger.query(filter || {}),
+  queryDisk: (filter) => logger.queryDisk(filter || {}),
+  clear: () => {
+    const removed = logger.clear();
+    logger.info('app', 'logs-cleared', `清空内存日志 ${removed} 条`);
+    return { ok: true, removed };
+  },
+  path: () => ({ dir: logger.logDir, file: logger.logFile() }),
+  /** 确保日志目录存在并返回路径（供界面打开目录） */
+  ensureDir: () => {
+    fs.mkdirSync(logger.logDir, { recursive: true });
+    return logger.logDir;
+  },
+};
+
+// ───────────────────────── 生命周期 ─────────────────────────
+
+/** 必须在 app ready 之前调用 */
+function applyAppSwitches() {
+  stealth.applyAppSwitches();
+}
+
+function chromiumVersion() {
+  return stealth.chromiumVersion();
+}
+
+/** 关闭所有平台视窗（CLI 退出前必须调，否则进程不退出） */
+function closeAllWindows() {
+  for (const win of windows.values()) {
+    try {
+      if (win && !win.isDestroyed()) win.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+  windows.clear();
+}
+
+module.exports = {
+  // 平台与会话
+  listPlatforms,
+  loginState,
+  getPlatformStatus,
+  getAllPlatformStatuses,
+  openPlatformWindow,
+  navigatePlatform,
+  openInApp,
+  solveSlider,
+  // 拉取
+  fetchPlatform,
+  fetchMany,
+  fetchLowest,
+  fetchDetail,
+  viewBatch,
+  fetchState,
+  // 结构化
+  shapeItem,
+  summarizeBatch,
+  summarizePlatform,
+  parseItemPrice: priceParse.parseItemPrice,
+  // 环境
+  envAudit,
+  chromiumVersion,
+  // 队列
+  queueState,
+  // 搜索历史
+  recordSearch,
+  listSearches,
+  getSearch,
+  deleteSearch,
+  // 日志
+  logs,
+  // 生命周期
+  applyAppSwitches,
+  closeAllWindows,
+  // 内部（仅供入口做窗口父级、焦点回收等）
+  internals: { PLATFORMS, LOGIN_SIGNALS, getSession, ensureWindow, getWindow, releaseFocus, showToUser },
+};

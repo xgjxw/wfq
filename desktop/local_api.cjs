@@ -1,0 +1,210 @@
+/**
+ * 本机 RPC（唯一会话所有者的对外出口）
+ *
+ * 问题：桌面客户端运行时持有 Chromium 的 Cookie 库（LevelDB 独占锁）。
+ * 如果 CLI 另起一个 Electron 进程去读，会拿到空快照或直接失败。
+ *
+ * 方案：客户端启动时在 127.0.0.1 起一个只监听本机的 HTTP 服务，
+ * 把端口与随机 token 写到 data/local_api.json。
+ * CLI 与 Python 优先走这个服务；服务不在（客户端没开）时才自己起进程。
+ *
+ * 安全：
+ *   - 只监听 127.0.0.1
+ *   - 必须带 token（防本机其他程序误调）
+ *   - 只暴露 core 的只读/拉取能力，不提供任意代码执行
+ */
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PATHS = require('./paths.cjs');
+const logger = require('./logger.cjs');
+
+const PORT_FILE = path.join(PATHS.ROOT, 'data', 'local_api.json');
+
+let server = null;
+let token = null;
+let port = null;
+
+/**
+ * 允许通过 RPC 调用的动作。
+ * 新增能力时在这里登记，CLI 与 Python 就能直接复用。
+ */
+function buildHandlers(core) {
+  return {
+    ping: async () => ({ ok: true, chromium: core.chromiumVersion() }),
+    'platform-list': async () => core.listPlatforms(),
+    'login-state': async () => core.loginState(),
+    'env-audit': async ({ platform } = {}) => core.envAudit(platform || null),
+    fetch: async ({ platforms, keyword, limit, serial, sort, top } = {}) =>
+      core.fetchMany(platforms || [], keyword, limit || 15, { serial: Boolean(serial), sort, top }),
+    lowest: async ({ platforms, keyword, limit, sort, top } = {}) =>
+      core.fetchLowest(platforms || [], keyword, limit || 15, { sort, top }),
+    'fetch-state': async ({ platform } = {}) => core.fetchState(platform),
+    detail: async ({ platform, itemId } = {}) => core.fetchDetail(platform, itemId),
+    'queue-state': async () => core.queueState(),
+    'history-list': async ({ limit, keyword } = {}) => core.listSearches({ limit, keyword }),
+    'history-get': async ({ id } = {}) => core.getSearch(id),
+    'history-delete': async ({ id } = {}) => core.deleteSearch(id),
+    logs: async ({ level, platform, limit } = {}) =>
+      core.logs.query({ level: level || '', platform: platform || '', limit: limit || 100 }),
+    'logs-path': async () => core.logs.path(),
+  };
+}
+
+function readJsonBody(req, limitBytes = 1024 * 256) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limitBytes) {
+        reject(new Error('请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+      } catch (err) {
+        reject(new Error(`请求体不是合法 JSON：${err.message}`));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+/**
+ * 启动本机 RPC。
+ * @param {object} core 核心层
+ * @returns {Promise<{port:number, token:string, file:string}>}
+ */
+async function start(core) {
+  if (server) return { port, token, file: PORT_FILE };
+
+  token = crypto.randomBytes(16).toString('hex');
+  const handlers = buildHandlers(core);
+
+  server = http.createServer(async (req, res) => {
+    const send = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(obj));
+    };
+
+    if (req.method !== 'POST' || req.url !== '/rpc') return send(404, { ok: false, error: 'not found' });
+    if (req.headers['x-wfq-token'] !== token) return send(401, { ok: false, error: 'unauthorized' });
+
+    try {
+      const body = await readJsonBody(req);
+      const action = String(body.action || '');
+      const handler = handlers[action];
+      if (!handler) return send(400, { ok: false, error: `未知动作：${action}` });
+
+      const startedAt = Date.now();
+      const result = await handler(body.params || {});
+      logger.debug('ipc', 'rpc', `本机 RPC：${action}`, {
+        durationMs: Date.now() - startedAt,
+        detail: { action },
+      });
+      send(200, { ok: true, result });
+    } catch (err) {
+      logger.warn('ipc', 'rpc-fail', `本机 RPC 失败：${err.message}`, { detail: { url: req.url } });
+      send(500, { ok: false, error: err.message });
+    }
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  port = server.address().port;
+  fs.mkdirSync(path.dirname(PORT_FILE), { recursive: true });
+  fs.writeFileSync(PORT_FILE, JSON.stringify({ port, token, pid: process.pid }, null, 2), 'utf8');
+  logger.info('ipc', 'rpc-start', `本机 RPC 已启动：127.0.0.1:${port}`, { detail: { file: PORT_FILE } });
+
+  return { port, token, file: PORT_FILE };
+}
+
+function stop() {
+  try {
+    if (server) server.close();
+  } catch {
+    /* ignore */
+  }
+  server = null;
+  try {
+    if (fs.existsSync(PORT_FILE)) fs.unlinkSync(PORT_FILE);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 读取已运行实例的端口与 token（CLI / Python 用） */
+function readEndpoint() {
+  try {
+    if (!fs.existsSync(PORT_FILE)) return null;
+    const data = JSON.parse(fs.readFileSync(PORT_FILE, 'utf8'));
+    if (!data || !data.port || !data.token) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** 通过 RPC 调用已运行实例 */
+async function call(action, params = {}, timeoutMs = 180000) {
+  const ep = readEndpoint();
+  if (!ep) throw new Error('本机 RPC 未运行（桌面客户端可能没开）');
+
+  const body = JSON.stringify({ action, params });
+  const startedAt = Date.now();
+
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: ep.port,
+        path: '/rpc',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WFQ-Token': ep.token, 'Content-Length': Buffer.byteLength(body) },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          try {
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (!payload.ok) return reject(new Error(payload.error || 'RPC 调用失败'));
+            resolve(payload.result);
+          } catch (err) {
+            reject(new Error(`RPC 响应不是合法 JSON：${err.message}`));
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error(`RPC 超时（${Math.round((Date.now() - startedAt) / 1000)}s）`));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+/** 探测是否有可用实例 */
+async function isAvailable(timeoutMs = 800) {
+  try {
+    await call('ping', {}, timeoutMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { start, stop, call, isAvailable, readEndpoint, PORT_FILE };

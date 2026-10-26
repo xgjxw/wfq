@@ -1,0 +1,262 @@
+/**
+ * 前端数据契约
+ *
+ * 只保留两个页面用到的东西：平台工作台 + 运行日志。
+ * 商品价格等结构由桌面核心（desktop/price_parse.cjs + core.cjs）解析后下发，
+ * 这里**只做类型声明，不重复解析逻辑**。
+ */
+
+export type Page = 'platforms' | 'logs';
+
+// ───────────────────────── 平台与会话 ─────────────────────────
+
+export interface ElectronPlatformStatus {
+  id: string;
+  name: string;
+  homeUrl: string;
+  role: string;
+  needLogin: boolean;
+  cookieCount: number;
+  isReady: boolean;
+  loggedIn?: boolean | null;
+  loginHits?: string[];
+  loginLabel?: string;
+}
+
+// ───────────────────────── 结构化商品 ─────────────────────────
+
+export type PriceKind = 'fixed' | 'ranged' | 'tiered' | 'unknown';
+
+export interface ShapedPrice {
+  value: number | null;
+  high: number | null;
+  list: number | null;
+  kind: PriceKind;
+}
+
+export interface PriceTier {
+  minQty: number | null;
+  maxQty: number | null;
+  unit: string | null;
+  price: number;
+}
+
+export interface ShapedItem {
+  platform: string;
+  itemId: string;
+  title: string;
+  url: string | null;
+  image: string | null;
+  mall: string | null;
+  price: ShapedPrice;
+  priceKind: PriceKind;
+  tiers: PriceTier[];
+  moq: { minQty: number; unit: string | null } | null;
+  shipping: { value: number; included: boolean } | null;
+  sales: { count: number; text: string } | null;
+  signals: string[];
+  /** 历史新低信号（30/60/180 天低价、再降价、历史最低…） */
+  historicalLow?: { isLow: boolean; kind: string | null; label: string | null; days: number | null };
+  priceRaw: string;
+  sortPrice: number | null;
+}
+
+export interface PlatformStat {
+  name: string;
+  ok: boolean;
+  guard: string | null;
+  count: number;
+  priced: number;
+  min: number | null;
+  max: number | null;
+  median: number | null;
+}
+
+export interface BatchSummary {
+  perPlatform: Record<string, PlatformStat>;
+  sourceMedian: number | null;
+  retailMedian: number | null;
+  multiple: number | null;
+  pricedCount: number;
+  totalCount: number;
+  lowCount?: number;
+  droppedCount?: Record<string, number>;
+}
+
+// ───────────────────────── 拉取结果 ─────────────────────────
+
+export interface ElectronSearchResult {
+  ok: boolean;
+  platform: string;
+  name?: string;
+  keyword?: string;
+  message?: string;
+  guard?: string;
+  needsVerification?: boolean;
+  needsLogin?: boolean;
+  verifyUrl?: string | null;
+  retryAfterSeconds?: number;
+  durationMs?: number;
+  total?: number;
+  finalUrl?: string;
+  /** 结构化后的商品（core 下发） */
+  shaped?: ShapedItem[];
+  /** 兼容字段：原始 item，界面只在没有 shaped 时兜底 */
+  items?: Array<{
+    id: string;
+    title: string;
+    url: string;
+    price_text: string;
+    list_price_text?: string;
+    price_signal?: string;
+    mall?: string;
+    image_url?: string;
+  }>;
+}
+
+export interface BatchResult {
+  keyword: string;
+  platforms: string[];
+  mode?: string;
+  durationMs: number | null;
+  observedAt?: string;
+  results: ElectronSearchResult[];
+  summary?: BatchSummary;
+  view?: { sort?: string; top?: number };
+}
+
+// ───────────────────────── 日志 ─────────────────────────
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+/** 一条搜索历史（轻量元信息） */
+export interface SearchHistoryEntry {
+  id: string;
+  keyword: string;
+  platforms: string[];
+  mode: string;
+  observedAt: string;
+  durationMs: number | null;
+  totalCount: number;
+  lowCount?: number;
+  okPlatforms?: number;
+  platformCount?: number;
+}
+
+export interface LogEntry {
+  ts: string;
+  level: LogLevel;
+  scope: string;
+  platform: string | null;
+  action: string;
+  message: string;
+  detail: unknown;
+  durationMs: number | null;
+}
+
+export interface LogFilter {
+  level?: string;
+  scope?: string;
+  platform?: string;
+  limit?: number;
+}
+
+// ───────────────────────── 平台展示元数据 ─────────────────────────
+
+export const platforms: Record<string, { label: string; short: string; color: string; bg: string }> = {
+  '1688': { label: '1688', short: '1688', color: '#d96a23', bg: '#fff0e3' },
+  gwdang: { label: '购物党', short: '党', color: '#e03024', bg: '#ffeceb' },
+  manmanbuy: { label: '慢慢买', short: '慢', color: '#397fc6', bg: '#eaf3ff' },
+  taobao: { label: '淘宝', short: '淘', color: '#ed642b', bg: '#fff0e8' },
+  jd: { label: '京东', short: '京', color: '#dc4e58', bg: '#fff0f1' },
+  other: { label: '其他', short: '?', color: '#7a7a8c', bg: '#f2f2f6' },
+};
+
+/** 有提取器、可拉取的平台（与 desktop/extractors 保持一致） */
+export const FETCHABLE_PLATFORMS = ['1688', 'taobao', 'jd', 'gwdang', 'manmanbuy'] as const;
+
+// ───────────────────────── Electron 桥 ─────────────────────────
+
+declare global {
+  interface Window {
+    electronAPI?: {
+      isElectron: boolean;
+      getAllPlatforms: () => Promise<ElectronPlatformStatus[]>;
+      getPlatformStatus: (platformId: string) => Promise<ElectronPlatformStatus>;
+      platformList?: () => Promise<
+        Array<{
+          id: string;
+          name: string;
+          role: string;
+          homeUrl: string;
+          needLogin: boolean;
+          hasExtractor: boolean;
+          loginSignals: string[];
+        }>
+      >;
+      loginState?: () => Promise<
+        Array<{
+          id: string;
+          name: string;
+          cookieCount: number;
+          loggedIn: boolean | null;
+          loginHits: string[];
+          loginLabel: string;
+        }>
+      >;
+      openPlatformWindow: (platformId: string) => Promise<{ ok: boolean; message: string }>;
+      navigatePlatform?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
+      platformFingerprint?: (platformId?: string) => Promise<{
+        ok: boolean;
+        message?: string;
+        source?: string;
+        probe?: Record<string, unknown>;
+        issues?: string[];
+        chromium?: string;
+        durationMs?: number;
+      }>;
+      solveSlider?: (platformId: string) => Promise<{ ok: boolean; message: string; after?: string }>;
+      openInApp?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
+      copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;
+      searchPlatform: (platformId: string, keyword: string, limit: number) => Promise<ElectronSearchResult>;
+      searchPlatforms?: (
+        platforms: string[],
+        keyword: string,
+        limit: number
+      ) => Promise<BatchResult>;
+      searchLowest?: (
+        platforms: string[],
+        keyword: string,
+        limit: number
+      ) => Promise<BatchResult>;
+      setView?: (sort: string, top: number) => Promise<{ ok: boolean }>;
+      searchState?: (platformId: string) => Promise<{
+        lastAt: number;
+        needsVerification: boolean;
+        verifyUrl: string | null;
+        elapsedSeconds: number | null;
+      }>;
+      queueState?: () => Promise<{
+        active: boolean;
+        kind?: string;
+        keyword?: string;
+        platforms?: string[];
+        startedAt?: string;
+        elapsedSeconds?: number;
+      }>;
+      history?: {
+        list: (opts?: { limit?: number; keyword?: string }) => Promise<SearchHistoryEntry[]>;
+        get: (id: string) => Promise<BatchResult>;
+        remove: (id: string) => Promise<{ ok: boolean; id: string }>;
+      };
+      logs?: {
+        query: (filter: LogFilter) => Promise<LogEntry[]>;
+        queryDisk: (filter: LogFilter) => Promise<LogEntry[]>;
+        clear: () => Promise<{ ok: boolean; removed: number }>;
+        openFolder: () => Promise<{ ok: boolean; path?: string; message?: string }>;
+        path: () => Promise<{ dir: string; file: string }>;
+        onEntry: (cb: (entry: LogEntry) => void) => () => void;
+      };
+    };
+  }
+}

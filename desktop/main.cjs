@@ -1,0 +1,251 @@
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+
+// 统一 userData：CLI 与界面必须看到同一套 Cookie（详见 paths.cjs 注释）
+const PATHS = require('./paths.cjs');
+app.setPath('userData', PATHS.USER_DATA);
+
+const stealth = require('./stealth.cjs');
+
+// 必须在 app ready 之前：去掉 --enable-automation，关闭 AutomationControlled
+stealth.applyAppSwitches();
+
+const logger = require('./logger.cjs');
+const { windows } = require('./platform_windows.cjs');
+const localApi = require('./local_api.cjs');
+
+let mainWindow = null;
+
+process.on('uncaughtException', (err) => {
+  logger.error('app', 'uncaught-exception', err.message, { detail: { stack: String(err.stack).slice(0, 800) } });
+});
+process.on('unhandledRejection', (reason) => {
+  logger.error('app', 'unhandled-rejection', String(reason), { detail: { reason: String(reason).slice(0, 800) } });
+});
+
+function checkDevServer(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, (res) => resolve(res.statusCode === 200));
+    req.on('error', () => resolve(false));
+    req.setTimeout(1000, () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function pushLogToRenderer(entry) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('log-entry', entry);
+  }
+}
+
+async function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 700,
+    title: '望风起 · 电商多源选品工作台',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      webSecurity: false,
+    },
+  });
+
+  const devUrl = 'http://127.0.0.1:5173';
+  const isDevRunning = await checkDevServer(devUrl);
+  const distPath = path.resolve(__dirname, '../frontend/dist/index.html');
+
+  if (isDevRunning) {
+    logger.info('app', 'load-dev', `连接 Vite 开发服务 ${devUrl}`);
+    await mainWindow.loadURL(devUrl);
+  } else if (fs.existsSync(distPath)) {
+    logger.info('app', 'load-dist', `加载构建产物 ${distPath}`);
+    await mainWindow.loadFile(distPath);
+  } else {
+    logger.warn('app', 'load-missing', '未找到前端构建产物，显示构建提示页');
+    await mainWindow.loadURL(
+      'data:text/html;charset=utf-8,' +
+        encodeURIComponent(
+          `<div style="font-family:sans-serif;padding:40px;line-height:1.6;">
+            <h2>望风起工作台</h2>
+            <p>前端静态资源未构建。请在终端执行：</p>
+            <pre style="background:#f4f4f4;padding:12px;border-radius:4px;">cd D:/望风起/frontend && npm run build</pre>
+          </div>`
+        )
+    );
+  }
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    logger.info('app', 'ui-ready', '工作台界面已就绪');
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    for (const win of windows.values()) {
+      if (win && !win.isDestroyed()) win.close();
+    }
+  });
+}
+
+// ---------------- IPC ----------------
+//
+// 这里只做「参数搬运 + 广播」，**所有业务逻辑都在 core.cjs**。
+// CLI（desktop/cli.cjs）调用的是同一个 core，所以界面与命令行不存在两份实现。
+// 新增能力时：先加到 core.cjs，再在此处加一层薄包装（如需界面交互），
+// 同时在 cli.cjs 加对应子命令 —— 界面能做的 CLI 必须也能做。
+
+const core = require('./core.cjs');
+
+ipcMain.handle('get-all-platforms', async () => core.getAllPlatformStatuses());
+ipcMain.handle('get-platform-status', async (_e, platformId) => core.getPlatformStatus(platformId));
+
+/** 平台清单（含是否已接提取器） */
+ipcMain.handle('platform-list', async () => core.listPlatforms());
+
+/** 登录态总览（主进程读，避免外部进程拿不到 Cookie 锁） */
+ipcMain.handle('login-state', async () => {
+  const summary = await core.loginState();
+  logger.info('session', 'login-state', '刷新平台登录态', {
+    detail: summary.map((s) => `${s.name}:${s.cookieCount}/${s.loggedIn === null ? '-' : s.loggedIn ? '已登录' : '未登录'}`),
+  });
+  return summary;
+});
+
+ipcMain.handle('open-platform-window', async (_e, platformId) => {
+  try {
+    return await core.openPlatformWindow(platformId, mainWindow);
+  } catch (err) {
+    logger.error('session', 'open-window-fail', err.message, { platform: platformId });
+    return { ok: false, message: err.message };
+  }
+});
+
+/** 把窗口带到某个地址（主要用于「去完成验证」） */
+ipcMain.handle('navigate-platform', async (_e, { platformId, url }) => {
+  try {
+    return await core.navigatePlatform(platformId, url, mainWindow);
+  } catch (err) {
+    return { ok: false, message: err.message };
+  }
+});
+
+/** 在内置视窗打开商品页（沿用登录态，不要求重新登录） */
+ipcMain.handle('open-in-app', async (_e, { platformId, url }) => core.openInApp(platformId, url, mainWindow));
+
+/** 复制文本到系统剪贴板（分享用） */
+ipcMain.handle('copy-text', async (_e, text) => {
+  const { clipboard } = require('electron');
+  clipboard.writeText(String(text == null ? '' : text));
+  return { ok: true, length: String(text || '').length };
+});
+
+/** 内置浏览器自检：自己起沙箱跑，不需要用户先开窗口 */
+ipcMain.handle('platform-fingerprint', async (_e, platformId) => core.envAudit(platformId || null));
+
+/** 单平台拉取 */
+ipcMain.handle('search-platform', async (_e, { platformId, keyword, limit }) => {
+  const res = await core.fetchPlatform(platformId, keyword, limit);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('platform-status-changed', platformId);
+  }
+  return res;
+});
+
+/** 多平台并发拉取（不同平台各自一个窗口，可真正同时跑） */
+ipcMain.handle('search-platforms', async (_e, { platforms, keyword, limit }) => {
+  const res = await core.fetchMany(platforms, keyword, limit);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    for (const p of res.platforms) mainWindow.webContents.send('platform-status-changed', p);
+  }
+  return res;
+});
+
+/** 只看历史新低 */
+ipcMain.handle('search-lowest', async (_e, { platforms, keyword, limit }) => {
+  const res = await core.fetchLowest(platforms, keyword, limit);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    for (const p of res.platforms) mainWindow.webContents.send('platform-status-changed', p);
+  }
+  return res;
+});
+
+/** 拉取状态：是否卡在验证、冷却剩余 */
+ipcMain.handle('search-state', async (_e, platformId) => core.fetchState(platformId));
+
+/** 尝试自动拖动简单滑块（用户主动触发，效果不保证） */
+ipcMain.handle('solve-slider', async (_e, platformId) => core.solveSlider(platformId));
+
+// ── 商品详情（确切价） ──
+ipcMain.handle('fetch-detail', async (_e, { platformId, itemId }) => core.fetchDetail(platformId, itemId));
+
+// ── 任务队列 ──
+ipcMain.handle('queue-state', async () => core.queueState());
+
+// ── 搜索历史 ──
+ipcMain.handle('history:list', async (_e, opts) => core.listSearches(opts || {}));
+ipcMain.handle('history:get', async (_e, id) => core.getSearch(id));
+ipcMain.handle('history:delete', async (_e, id) => core.deleteSearch(id));
+
+ipcMain.handle('logs:query', async (_e, filter) => core.logs.query(filter));
+ipcMain.handle('logs:query-disk', async (_e, filter) => core.logs.queryDisk(filter));
+ipcMain.handle('logs:clear', async () => core.logs.clear());
+ipcMain.handle('logs:path', async () => core.logs.path());
+
+ipcMain.handle('logs:open-folder', async () => {
+  try {
+    const dir = core.logs.ensureDir();
+    await shell.openPath(dir);
+    logger.info('app', 'logs-open-folder', `打开日志目录 ${dir}`);
+    return { ok: true, path: dir };
+  } catch (err) {
+    logger.error('app', 'logs-open-folder-fail', err.message);
+    return { ok: false, message: err.message };
+  }
+});
+
+// ---------------- 启动 ----------------
+
+logger.subscribe(pushLogToRenderer);
+
+app.whenReady().then(async () => {
+  logger.info('app', 'boot', `望风起桌面客户端启动`, {
+    detail: {
+      electron: process.versions.electron,
+      chromium: stealth.chromiumVersion(),
+      logDir: logger.logDir,
+      pid: process.pid,
+    },
+  });
+
+  // 本机 RPC：CLI 与 Python 通过它拿到同一份会话，不再另起进程抢 Cookie 库
+  try {
+    const ep = await localApi.start(core);
+    logger.info('ipc', 'rpc-ready', `CLI / Python 可接入：127.0.0.1:${ep.port}`);
+  } catch (err) {
+    logger.error('ipc', 'rpc-start-fail', `本机 RPC 启动失败：${err.message}`);
+  }
+
+  createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+  });
+});
+
+app.on('before-quit', () => {
+  try {
+    localApi.stop();
+  } catch {
+    /* ignore */
+  }
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

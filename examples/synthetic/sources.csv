@@ -1,0 +1,5 @@
+﻿source_id,title,specs,price,price_high,dropship,moq,shipping,stock_status,url,seller,collected_at,data_kind
+S-CUP-01,模拟：304不锈钢迷你保温杯,304不锈钢 500ml 单只,6.50,,是,1件起批,5.00,有货,https://example.invalid/s-cup-01,模拟供应商甲,2026-10-16T10:00:00+08:00,synthetic
+S-CUP-02,模拟：316不锈钢保温杯套装,316不锈钢 500ml 两件套,9.80,12.00,是,2件起批,5.00,有货,https://example.invalid/s-cup-02,模拟供应商乙,2026-10-16T10:00:00+08:00,synthetic
+S-CUP-03,模拟：便携口袋胶囊杯,304不锈钢 300ml 单只,3.20,,否,50件起批,,需确认,https://example.invalid/s-cup-03,模拟供应商丙,2026-10-16T10:00:00+08:00,synthetic
+S-BOX-04,模拟：桌面收纳盒,PP塑料 单只,2.80,7.60,是,1件起批,4.00,有货,https://example.invalid/s-box-04,模拟供应商丁,2026-10-16T10:00:00+08:00,synthetic

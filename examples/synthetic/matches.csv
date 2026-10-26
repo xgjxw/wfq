@@ -1,0 +1,6 @@
+﻿source_id,listing_platform,listing_id,status,reason,confirmed_at
+S-CUP-01,taobao,L-CUP-01,confirmed,人工核对：304/500ml/单只一致,2026-10-16T12:00:00+08:00
+S-CUP-01,taobao,L-CUP-02,confirmed,人工核对：同规格不同店,2026-10-16T12:05:00+08:00
+S-CUP-01,taobao,L-CUP-03,confirmed,人工核对：同规格低价侧,2026-10-16T12:06:00+08:00
+S-CUP-01,taobao,L-CUP-09,pending,图片相似但未核克重,2026-10-16T12:07:00+08:00
+S-BOX-04,taobao,L-BOX-02,rejected,品牌款，非白牌同款,2026-10-16T12:10:00+08:00

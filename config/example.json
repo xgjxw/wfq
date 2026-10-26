@@ -1,0 +1,140 @@
+{
+  "currency": "CNY",
+  "note": "演示用假设，不是平台真实费率，也不是行业平均值。改这里就能重算。",
+  "assumptions": {
+    "platform_fee_rate": 0.06,
+    "packaging_cost": 1.0,
+    "after_sales_reserve_rate": 0.07,
+    "other_variable_cost": 1.5,
+    "target_contribution": 5.0,
+    "default_shipping_cost": 5.0,
+    "reship_cost": 6.0
+  },
+  "automation_policy": {
+    "note": "默认禁止对已触发风控的平台做自动化访问。改这里可调整，但不建议恢复京东直连。",
+    "default_min_interval_seconds": 20,
+    "platforms": {
+      "jd": {
+        "automation": "blocked",
+        "reason": "2026-10-16 实测：CDP 自动化驱动已登录会话后京东返空并触发安全验证，账号会话失效。",
+        "price_via": [
+          "manmanbuy",
+          "smzdm"
+        ]
+      },
+      "taobao": {
+        "automation": "allowed",
+        "min_interval_seconds": 20,
+        "price_via": [
+          "manmanbuy"
+        ]
+      },
+      "1688": {
+        "automation": "allowed",
+        "min_interval_seconds": 15
+      },
+      "smzdm": {
+        "automation": "allowed",
+        "min_interval_seconds": 10
+      },
+      "manmanbuy": {
+        "automation": "allowed",
+        "min_interval_seconds": 15
+      },
+      "gwdang": {
+        "automation": "allowed",
+        "min_interval_seconds": 20
+      },
+      "pdd": {
+        "automation": "manual_only",
+        "reason": "拼多多风控严格，已从多源接入计划中剔除；如需数据请用离线 CSV 导入。"
+      }
+    }
+  },
+  "platform_roles": {
+    "note": "任何平台都可以是货源或出货口。source_mode 决定采购与履约成本结构。",
+    "1688": {
+      "source_mode": "wholesale",
+      "label": "批发/工厂",
+      "dropship_eligible": true,
+      "cost_note": "采购价为代发或批发报价，供应商可直发。"
+    },
+    "taobao": {
+      "source_mode": "retail",
+      "label": "零售",
+      "dropship_eligible": false,
+      "cost_note": "采购价为买家实付价（含券），需自持库存后转寄。"
+    },
+    "jd": {
+      "source_mode": "retail",
+      "label": "零售",
+      "dropship_eligible": false,
+      "cost_note": "采购价为买家实付价（含券），需自持库存后转寄。价格经公开查价源间接取得。"
+    },
+    "manmanbuy": {
+      "source_mode": "retail",
+      "label": "公开查价站（多商城聚合）",
+      "dropship_eligible": false,
+      "cost_note": "聚合 京东商城/天猫 等公开价格与历史价格信号，不接触任何平台账号。"
+    },
+    "gwdang": {
+      "source_mode": "retail",
+      "label": "公开比价站（多商城聚合）",
+      "dropship_eligible": false,
+      "cost_note": "聚合 淘宝/京东/拼多多/抖音商城 等公开价格与价格曲线，不接触任何平台账号。"
+    }
+  },
+  "candidates": [
+    {
+      "key": "male-cotton-set",
+      "offer_id": "950173756011",
+      "label": "男士纯棉保暖套装（半高领 181-200g/㎡）",
+      "seller": "龙港市立岱服饰厂",
+      "origin": "浙江温州",
+      "price_text": "¥14.90-42.90",
+      "moq_text": "1套起批",
+      "sales_text": "已售6200+套",
+      "purchase_low": 14.9,
+      "purchase_high": 42.9,
+      "shipping_cost": 5.5,
+      "downstream_low": 59.0,
+      "downstream_high": 94.9,
+      "downstream_note": "淘宝白牌同规格区间；品牌款 ¥50-120",
+      "sell_price": 59.0
+    },
+    {
+      "key": "female-cotton-set",
+      "offer_id": "749042040141",
+      "label": "女士精梳棉保暖套装（圆领 181-200g/㎡）",
+      "seller": "绍兴洛书服饰有限公司",
+      "origin": "浙江绍兴",
+      "price_text": "¥17.00-37.00",
+      "moq_text": "1套起批",
+      "sales_text": "销量偏低",
+      "purchase_low": 17.0,
+      "purchase_high": 37.0,
+      "shipping_cost": 5.0,
+      "downstream_low": 26.22,
+      "downstream_high": 77.8,
+      "downstream_note": "淘宝白牌同规格区间；品牌款 ¥51.3-234",
+      "sell_price": 49.9
+    },
+    {
+      "key": "female-heat-set",
+      "offer_id": "744252690004",
+      "label": "女款发热肌底衣套装（锦纶 251-300g/㎡）",
+      "seller": "汕头雅铭儿服饰有限公司",
+      "origin": "广东汕头",
+      "price_text": "¥5.19-12.48",
+      "moq_text": "2件起批",
+      "sales_text": "全网销量低",
+      "purchase_low": 5.19,
+      "purchase_high": 12.48,
+      "shipping_cost": 4.5,
+      "downstream_low": 8.05,
+      "downstream_high": 44.98,
+      "downstream_note": "淘宝同关键词已出现 ¥8.05 白牌款",
+      "sell_price": 28.8
+    }
+  ]
+}
