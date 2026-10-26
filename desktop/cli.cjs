@@ -35,7 +35,7 @@ const render = require('./cli_render.cjs');
 
 const argv = process.argv.slice(2);
 
-const VALUE_FLAGS = new Set(['keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id']);
+const VALUE_FLAGS = new Set(['keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -91,6 +91,14 @@ async function invokeLocal(core, action, params = {}) {
         platform: params.platform || '',
         limit: params.limit || 100,
       });
+    case 'compare':
+      return core.compareProducts({
+        platforms: params.platforms || [],
+        keyword: params.keyword,
+        limit: params.limit,
+        detailTop: params.detailTop,
+        assumptions: params.assumptions,
+      });
     case 'history-list':
       return core.listSearches({ limit: params.limit, keyword: params.keyword });
     case 'history-get':
@@ -113,6 +121,7 @@ function usage() {
     '  npx electron cli.cjs audit [--platform 1688] [--verbose]',
     '  npx electron cli.cjs fetch --keyword 保温杯 [--platforms 1688,gwdang] [--limit 15]',
     '      --sort price-asc|price-desc|sales|default   --top 10   （按平台各自排序，默认价格升序）',
+    '  npx electron cli.cjs compare --keyword 抽水器 [--platforms …] [--detail-top 3] [--format text|table|share|md|json]',
     '  npx electron cli.cjs lowest --keyword 保温杯 [--platforms 1688,gwdang]',
     '  npx electron cli.cjs history [--limit 30] [--keyword 保温杯]',
     '  npx electron cli.cjs show --id <历史id> [--refetch] [--lowest]',
@@ -272,6 +281,33 @@ app.whenReady().then(async () => {
       } else {
         emitPayload(payload);
       }
+    } else if (cmd === 'compare') {
+      const keyword = flag('keyword');
+      if (!keyword || keyword === true) throw new Error('缺少 --keyword');
+      const raw = flag('platforms');
+      const platforms = raw && raw !== true ? String(raw).split(',').map((x) => x.trim()).filter(Boolean) : [];
+      const limit = Number(flag('limit', 20)) || 20;
+      const detailTop = Number(flag('detail-top', 3)) || 3;
+      const format = String(flag('format', 'text'));
+
+      const payload = await call('compare', { platforms, keyword: String(keyword), limit, detailTop });
+
+      const color = !has('no-color') && !process.env.NO_COLOR && process.stdout.isTTY === true;
+      const output = render.render(payload, { format, color });
+      const savePath = flag('save');
+      if (savePath && savePath !== true) {
+        require('fs').writeFileSync(String(savePath), output, 'utf8');
+        process.stderr.write('已保存到 ' + savePath + '\n');
+      }
+      process.stdout.write(output + '\n');
+
+      // 退出码：0 有推荐 / 2 只有可行 / 3 全没空间 / 4 没归到同款组
+      const sm = payload.summary || {};
+      if (!sm.groupCount) process.exitCode = 4;
+      else if (sm.recommendedCount > 0) process.exitCode = 0;
+      else if (sm.possibleCount > 0) process.exitCode = 2;
+      else process.exitCode = 3;
+      return;
     } else if (cmd === 'state') {
       const platformId = flag('platform');
       if (!platformId || platformId === true) throw new Error('缺少 --platform');

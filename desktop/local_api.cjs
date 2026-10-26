@@ -45,6 +45,8 @@ function buildHandlers(core) {
       core.fetchLowest(platforms || [], keyword, limit || 15, { sort, top }),
     'fetch-state': async ({ platform } = {}) => core.fetchState(platform),
     detail: async ({ platform, itemId } = {}) => core.fetchDetail(platform, itemId),
+    compare: async ({ platforms, keyword, limit, detailTop, assumptions } = {}) =>
+      core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions }),
     'queue-state': async () => core.queueState(),
     'history-list': async ({ limit, keyword } = {}) => core.listSearches({ limit, keyword }),
     'history-get': async ({ id } = {}) => core.getSearch(id),

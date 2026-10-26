@@ -739,6 +739,183 @@ function renderShare(payload) {
 
 
 
+// ───────────────────────── 比价渲染 ─────────────────────────
+
+const CONFIDENCE_LABEL = { strong: 'strong ✓', weak: 'weak ~', conflict: 'conflict ✗' };
+const VERDICT_LABEL = { recommended: '★推荐', possible: '可行', no_margin: '没空间' };
+const PLATFORM_LABEL = {
+  '1688': '1688', taobao: '淘宝', jd: '京东', gwdang: '购物党', manmanbuy: '慢慢买', pdd: '拼多多', douyin: '抖店',
+};
+
+function platformName(id) {
+  return PLATFORM_LABEL[id] || id;
+}
+
+function renderCompareText(payload, painter) {
+  const out = [];
+  const s = payload.summary || {};
+  out.push(
+    `${painter.bold(payload.keyword || '')}  ·  ${s.groupCount || 0} 个同款组  ·  ` +
+      `${s.recommendedCount || 0} 组有上架空间  ·  ${payload.durationMs ? Math.round(payload.durationMs / 1000) + 's' : ''}`
+  );
+  if (payload.observedAt) {
+    out.push(painter.grey(`ⓘ 页面抓取值 ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
+  }
+  out.push(painter.grey('ⓘ 货源＝1688 详情 SKU 价；零售＝列表价；未核同款，非利润'));
+
+  for (const group of payload.groups || []) {
+    out.push('');
+    const conf = CONFIDENCE_LABEL[group.level] || group.level;
+    const head = `组 ${group.groupId.replace('g', '')}  ${truncate(group.title, 40)}      ${conf}`;
+    out.push(painter.bold(head));
+    if (group.reasons && group.reasons.length) {
+      out.push(painter.grey(`  ${group.reasons.slice(0, 2).join(' · ')}`));
+    }
+
+    // 货源（可能多档，最多显示 3 档）
+    const shownSources = (group.sources || []).slice(0, 3);
+    for (const [i, src] of shownSources.entries()) {
+      const bits = [`¥${src.price}`];
+      if (src.moq != null) bits.push(`起批 ${src.moq} 件`);
+      if (src.stock != null) bits.push(`库存 ${fmtCount(src.stock)}`);
+      if (src.shipping != null) bits.push(`运费 ¥${src.shipping}`);
+      const label = i === 0 ? '  货源' : '       ';
+      out.push(`${label}  ${bits.join('   ')}${src.specName ? '   ' + truncate(src.specName, 22) : ''}`);
+    }
+
+    if ((group.sources || []).length > 3) {
+      out.push(painter.grey(`         …另有 ${group.sources.length - 3} 个档位，最低 ¥${group.sources[0].price}`));
+    }
+
+    if (group.cost) {
+      const c = group.cost;
+      const formula = `${c.purchase} + ${c.shipping} + ${c.packaging} + ${c.afterSales} = ¥${c.total}`;
+      out.push(`  成本   ${formula}${c.shippingKnown ? '' : '（运费未知，用默认值）'}`);
+    }
+
+    if (group.level === 'conflict' || !group.plans || !group.plans.length) {
+      out.push(painter.grey('  不参与推荐（没有可对照的零售价）'));
+      continue;
+    }
+
+    const [best, ...rest] = group.plans;
+    if (best.verdict !== 'no_margin') {
+      out.push(
+        `  ${painter.green('★ 最优上架')}  ${platformName(best.platform)}  ¥${best.listPrice}   ` +
+          `佣金 ${(best.feeRate * 100).toFixed(0)}% ¥${best.fee} → 单件贡献 ${painter.bold('¥' + best.contribution)}`
+      );
+      const room = best.listPrice - best.targetPrice;
+      out.push(
+        painter.grey(
+          `            保本价 ¥${best.breakeven}  ·  达目标贡献只需 ¥${best.targetPrice}` +
+            (room > 0 ? `  ·  市场价高出 ¥${room.toFixed(2)}` : '')
+        )
+      );
+    }
+
+    for (const plan of rest) {
+      const tag = plan.verdict === 'no_margin' ? '不建议' : '备选  ';
+      const color = plan.verdict === 'no_margin' ? painter.grey : (x) => x;
+      out.push(
+        '  ' + color(`${tag}  ${platformName(plan.platform)}  ¥${plan.listPrice}   → 贡献 ¥${plan.contribution}`) +
+          (plan.verdict === 'no_margin' ? painter.grey(`（保本 ¥${plan.breakeven}）`) : '')
+      );
+    }
+
+    // 零售对照
+    const byPlatform = new Map();
+    for (const r of group.retails || []) {
+      if (!byPlatform.has(r.platform)) byPlatform.set(r.platform, []);
+      byPlatform.get(r.platform).push(r.price);
+    }
+    const parts = [...byPlatform].map(([p, prices]) => `${platformName(p)} ¥${prices.join(' / ¥')}`);
+    if (parts.length) out.push(painter.grey(`  零售对照  ${parts.join(' · ')}`));
+  }
+
+  if (!(payload.groups || []).length) {
+    out.push('');
+    out.push(painter.yellow('没有能归组的商品。可能原因：品类跨度大、或只有单个平台有货。'));
+  }
+
+  out.push('');
+  for (const caveat of payload.caveats || []) out.push(painter.grey(`— ${caveat}`));
+  return out.join('\n');
+}
+
+function fmtCount(n) {
+  if (typeof n !== 'number') return '—';
+  if (n >= 10000) return `${(n / 10000).toFixed(1).replace(/\.0$/, '')} 万`;
+  return String(n);
+}
+
+function renderCompareTable(payload, painter) {
+  const columns = [
+    { key: 'idx', title: '组', align: 'right', maxWidth: 3 },
+    { key: 'conf', title: '置信度', maxWidth: 10 },
+    { key: 'source', title: '货源价', align: 'right', maxWidth: 9 },
+    { key: 'cost', title: '成本', align: 'right', maxWidth: 9 },
+    { key: 'platform', title: '推荐平台', maxWidth: 8 },
+    { key: 'list', title: '建议上架价', align: 'right', maxWidth: 11 },
+    { key: 'contrib', title: '预计贡献', align: 'right', maxWidth: 10 },
+    { key: 'alt', title: '备选', maxWidth: 26 },
+  ];
+  const rows = (payload.groups || []).map((g) => {
+    const best = (g.plans || [])[0];
+    const rest = (g.plans || []).slice(1).filter((p) => p.verdict !== 'no_margin');
+    return {
+      idx: g.groupId.replace('g', ''),
+      conf: g.level,
+      source: `¥${g.sources[0].price}`,
+      cost: g.cost ? `¥${g.cost.total}` : '—',
+      platform: best && best.verdict !== 'no_margin' ? platformName(best.platform) : '—',
+      list: best && best.verdict !== 'no_margin' ? `¥${best.listPrice}` : '—',
+      contrib: best && best.verdict !== 'no_margin' ? `¥${best.contribution}` : '—',
+      alt: rest.map((p) => `${platformName(p.platform)} ¥${p.listPrice} (¥${p.contribution})`).join(' · ') || '—',
+    };
+  });
+  return renderTable(columns, rows, painter);
+}
+
+function renderCompareShare(payload) {
+  const out = [];
+  out.push(`# ${payload.keyword} 比价` + (payload.observedAt ? `（${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}）` : ''));
+  out.push('');
+  let index = 0;
+  for (const group of payload.groups || []) {
+    if (group.level === 'conflict') continue;
+    const best = (group.plans || [])[0];
+    if (!best || best.verdict === 'no_margin') continue;
+    index += 1;
+    out.push(`## ${index}. ${group.title}  ★ 推荐上架`);
+    const src = group.sources[0];
+    out.push(`货源：1688 ¥${src.price}` + (src.moq != null ? `（起批 ${src.moq} 件` : '（') +
+      (src.stock != null ? `，库存 ${fmtCount(src.stock)}` : '') + (src.shipping != null ? `，运费 ¥${src.shipping}）` : '）'));
+    if (group.cost) {
+      out.push(`到手成本：¥${group.cost.total}（含包装 ${group.cost.packaging}、售后计提 ${group.cost.afterSales}）`);
+    }
+    out.push(
+      `建议上架：${platformName(best.platform)} ¥${best.listPrice}` +
+        `（佣金 ${(best.feeRate * 100).toFixed(0)}% → 单件贡献 ¥${best.contribution}）`
+    );
+    const byPlatform = new Map();
+    for (const r of group.retails || []) {
+      if (!byPlatform.has(r.platform)) byPlatform.set(r.platform, []);
+      byPlatform.get(r.platform).push(r.price);
+    }
+    if (byPlatform.size) {
+      out.push('零售对照：' + [...byPlatform].map(([p, ps]) => `${platformName(p)} ¥${ps.join(' / ¥')}`).join(' · '));
+    }
+    out.push('结论：有价差，可小批量试卖（未核同款）');
+    out.push('');
+  }
+  if (!index) {
+    out.push('这批没有可推荐的上架方案。');
+    out.push('');
+  }
+  out.push('— 货源价来自 1688 详情 SKU；零售价为列表页值；佣金为假设值，非实际费率');
+  return out.join('\n');
+}
+
 function renderJson(payload) {
 
   return JSON.stringify(payload, null, 2);
@@ -767,7 +944,13 @@ function render(payload, opts = {}) {
 
   if (format === 'md') return renderMarkdown(payload);
 
-  if (format === 'share') return renderShare(payload);
+  if (format === 'share') {
+    return payload.groups ? renderCompareShare(payload) : renderShare(payload);
+  }
+  if (payload.groups) {
+    if (format === 'table') return renderCompareTable(payload, painter);
+    return renderCompareText(payload, painter);
+  }
 
   if (format === 'table') {
 

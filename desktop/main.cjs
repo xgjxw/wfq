@@ -181,6 +181,9 @@ ipcMain.handle('search-state', async (_e, platformId) => core.fetchState(platfor
 /** 尝试自动拖动简单滑块（用户主动触发，效果不保证） */
 ipcMain.handle('solve-slider', async (_e, platformId) => core.solveSlider(platformId));
 
+// ── 智能比价 ──
+ipcMain.handle('compare', async (_e, opts) => core.compareProducts(opts || {}));
+
 // ── 商品详情（确切价） ──
 ipcMain.handle('fetch-detail', async (_e, { platformId, itemId }) => core.fetchDetail(platformId, itemId));
 

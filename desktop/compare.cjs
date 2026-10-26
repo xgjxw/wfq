@@ -1,0 +1,448 @@
+/**
+ * 智能比价（唯一实现处）
+ *
+ * 三件事：
+ *   1. 商品对应：把跨平台的「同一个商品」聚合成分组（同款组）
+ *   2. 成本核算：货源 SKU 价 + 运费 + 包装 + 售后 → 到手成本
+ *   3. 最优方案：对每个零售平台算「上架价 → 单件贡献」，挑最优
+ *
+ * 口径约定（很关键，界面与 CLI 都按这套说）：
+ *   - 货源价用 1688 详情页的 **SKU 确切价**，不是列表页的「¥0.55 起」（新人价/约价）
+ *   - 零售价用**列表价**（不是详情 SKU 价），输出里必须标注这个不对称
+ *   - 「单件贡献」= 上架价 − 平台佣金 − 到手成本，**不叫利润**
+ *   - 费率是**假设值**，不是平台实际费率
+ *   - 同款只能「分组」，不能自动产生 confirmed；结论里必须写「未核同款」
+ */
+'use strict';
+
+const priceParse = require('./price_parse.cjs');
+
+// ───────────────────────── 默认假设（界面上可改） ─────────────────────────
+
+const DEFAULT_ASSUMPTIONS = {
+  // 平台佣金率（含支付通道费口径），**假设值，非平台实际费率**
+  feeRates: {
+    taobao: 0.06,
+    jd: 0.08,
+    pdd: 0.01,
+    douyin: 0.05,
+    gwdang: 0.06,      // 购物党是聚合源，实际归属看卡片上的 mall
+    manmanbuy: 0.06,
+  },
+  packaging: 1.0,        // 每件包装成本
+  afterSalesRate: 0.07,  // 售后计提（按到手成本计）
+  shippingPerUnit: 5.0,  // 发货运费（按件）
+  targetContribution: 5.0, // 目标单件贡献
+};
+
+// 货源平台判定：这些平台当「进货渠道」
+const SOURCE_PLATFORMS = new Set(['1688']);
+
+// ───────────────────────── 规格抽取（同款判定） ─────────────────────────
+
+const CATEGORY_RULES = [
+  ['抽水器', /抽水器|抽水泵|压水器|吸水器|取水器/],
+  ['保温杯', /保温杯|保温壶|焖烧/],
+  ['水杯', /水杯|杯子|水壶|太空杯/],
+  ['服装', /衣|裤|外套|冲锋衣|夹克|裙/],
+  ['玩具', /玩具|积木|公仔|拼图/],
+  ['收纳', /收纳|置物|整理箱/],
+];
+
+const MATERIAL_RULES = [
+  ['316不锈钢', /316l?|316/],
+  ['304不锈钢', /304/],
+  ['不锈钢', /不锈钢|钢/],
+  ['塑料', /塑料|pp|abs/i],
+  ['硅胶', /硅胶/],
+  ['钛', /纯钛|钛/],
+];
+
+/** 从标题里抽体积/容量：500ml / 2L / 1.5升 */
+function extractCapacity(text) {
+  const t = String(text || '');
+  let m = t.match(/(\d+(?:\.\d+)?)\s*(ml|毫升)/i);
+  if (m) return Math.round(Number(m[1]));
+  m = t.match(/(\d+(?:\.\d+)?)\s*(l|升)/i);
+  if (m) return Math.round(Number(m[1]) * 1000);
+  return null;
+}
+
+/** 件数：2个装 / 10支 / 一套 */
+function extractPack(text) {
+  const t = String(text || '');
+  const m = t.match(/(\d+)\s*(个|只|支|件|片|双|条|袋|盒|套)\s*(装|包)?/);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+/** 从标题抽取规格，用于同款判定 */
+function extractProductSpecs(title) {
+  const text = String(title || '');
+  let category = null;
+  for (const [name, re] of CATEGORY_RULES) {
+    if (re.test(text)) { category = name; break; }
+  }
+  let material = null;
+  for (const [name, re] of MATERIAL_RULES) {
+    if (re.test(text)) { material = name; break; }
+  }
+  return {
+    category,
+    material,
+    capacityMl: extractCapacity(text),
+    pack: extractPack(text),
+  };
+}
+
+/** 标题归一化：去掉营销词、标点，用于相似度 */
+const NOISE_WORDS = [
+  '包邮', '新品', '爆款', '热销', '特价', '现货', '批发', '厂家', '定制', '代发',
+  '一件代发', '支持', '首发', '限时', '促销', '正品', '官方', '旗舰店', '同款',
+];
+
+function normalizeTitle(title) {
+  let text = String(title || '').toLowerCase();
+  for (const word of NOISE_WORDS) text = text.split(word).join('');
+  return text.replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+/** 字符二元组集合，用于 Dice 相似度 */
+function bigrams(text) {
+  const set = new Set();
+  const chars = [...text];
+  for (let i = 0; i < chars.length - 1; i++) set.add(chars[i] + chars[i + 1]);
+  return set;
+}
+
+function diceSimilarity(a, b) {
+  const sa = bigrams(a);
+  const sb = bigrams(b);
+  if (!sa.size || !sb.size) return 0;
+  let hit = 0;
+  for (const g of sa) if (sb.has(g)) hit += 1;
+  return (2 * hit) / (sa.size + sb.size);
+}
+
+// ───────────────────────── 同款分组 ─────────────────────────
+
+/**
+ * 两个商品是否可能是同一个。
+ * 返回 { level: 'strong' | 'weak' | 'conflict', reasons: [] }
+ *
+ * 判定只用「标题能抽出来的硬规格」：类目、件数、容量、材质。
+ * 永远不产生 confirmed —— 那只能人工给。
+ */
+function judgeSame(specA, specB, titleSim) {
+  const reasons = [];
+
+  if (specA.category && specB.category && specA.category !== specB.category) {
+    return { level: 'conflict', reasons: [`类目冲突（${specA.category} vs ${specB.category}）`] };
+  }
+  if (specA.pack && specB.pack && specA.pack !== specB.pack) {
+    return { level: 'conflict', reasons: [`件数冲突（${specA.pack} vs ${specB.pack}）`] };
+  }
+
+  let hits = 0;
+  let checks = 0;
+
+  if (specA.category && specB.category) { checks += 1; hits += 1; reasons.push(`类目一致（${specA.category}）`); }
+  if (specA.pack && specB.pack) { checks += 1; hits += 1; reasons.push(`件数一致（${specA.pack}）`); }
+
+  if (specA.capacityMl && specB.capacityMl) {
+    checks += 1;
+    const diff = Math.abs(specA.capacityMl - specB.capacityMl) / Math.max(specA.capacityMl, specB.capacityMl);
+    if (diff <= 0.05) { hits += 1; reasons.push(`容量一致（${specA.capacityMl}ml）`); }
+    else return { level: 'conflict', reasons: [`容量冲突（${specA.capacityMl} vs ${specB.capacityMl}ml）`] };
+  }
+
+  if (specA.material && specB.material) {
+    checks += 1;
+    if (specA.material === specB.material) { hits += 1; reasons.push(`材质一致（${specA.material}）`); }
+    else return { level: 'conflict', reasons: [`材质冲突（${specA.material} vs ${specB.material}）`] };
+  }
+
+  const strongText = titleSim >= 0.55;
+  if (strongText) reasons.push(`标题相似度 ${(titleSim * 100).toFixed(0)}%`);
+
+  if (checks > 0 && hits === checks && strongText) return { level: 'strong', reasons };
+  if (hits >= 1 || strongText) return { level: 'weak', reasons };
+  return { level: 'conflict', reasons: ['规格与标题都对不上'] };
+}
+
+/**
+ * 把货源与零售候选聚成同款组。
+ *
+ * 两步：
+ *   1. **货源先聚类**：同一个商品的多个 SKU（基础款/升级款）是不同档位，
+ *      应该共用一组零售对照，而不是各成一组去抢。按标题相似度聚。
+ *   2. **零售再归类**：每条零售只归到最相似的货源组，避免重复统计。
+ *
+ * 成本以组内**最便宜的 SKU** 为基准（真实进货会挑便宜的档），
+ * 但所有档位都列出来，便于人工挑规格。
+ *
+ * @param {Array} sources 货源条目（含 specName / price / url）
+ * @param {Array} retails 零售条目
+ */
+function groupBySameProduct(sources, retails) {
+  // ── 第 1 步：货源聚类（同商品不同档 → 一组） ──
+  const sourceGroups = [];
+  for (const src of sources) {
+    const norm = normalizeTitle(`${src.title} ${src.specName || ''}`);
+    const spec = extractProductSpecs(`${src.title} ${src.specName || ''}`);
+
+    let target = null;
+    for (const group of sourceGroups) {
+      // 同一 offer 的不同 SKU = 同商品不同档，必须归组
+      const sameOffer = group.offerId && src.offerId && group.offerId === src.offerId;
+      if (sameOffer) {
+        target = { group, sim: 1 };
+        break;
+      }
+      // 不同 offer：要求标题高度相似 + 规格不冲突，否则各自成组。
+      // 门槛故意收紧 —— 之前 18 个不同商品被并成一组，比价完全失真。
+      const sim = diceSimilarity(group.normTitle, norm);
+      if (sim < 0.62) continue;
+      const verdict = judgeSame(group.specs, spec, sim);
+      if (verdict.level === 'strong') {
+        if (!target || sim > target.sim) target = { group, sim };
+      }
+    }
+
+    if (target) {
+      target.group.sources.push(src);
+      target.group.normTitle = target.group.normTitle.length >= norm.length ? target.group.normTitle : norm;
+    } else {
+      sourceGroups.push({
+        title: src.title,
+        normTitle: norm,
+        specs: spec,
+        offerId: src.offerId || src.itemId || null,
+        sources: [src],
+        retails: [],
+      });
+    }
+  }
+
+  const groups = sourceGroups.map((group, index) => {
+    // 组内按价格升序，最便宜的排第一（成本和推荐都以它为准）
+    group.sources.sort((a, b) => a.price - b.price);
+    return {
+      groupId: `g${index + 1}`,
+      title: group.title,
+      specs: group.specs,
+      normTitle: group.normTitle,
+      sources: group.sources,
+      retails: [],
+      level: 'strong',
+      reasons: [],
+    };
+  });
+
+  if (!groups.length) return [];
+
+  // ── 第 2 步：零售归类 ──
+  // 一条零售可以进多个货源组：它们本来就是同一类商品的不同档位/不同 offer，
+  // 只允许「唯一归属」会让大多数组拿不到对照，价格带样本太少。
+  // 冲突（类目/件数/容量/材质对不上）的不进组。
+  for (const retail of retails) {
+    const retailSpecs = extractProductSpecs(retail.title);
+    const retailNorm = normalizeTitle(retail.title);
+
+    for (const group of groups) {
+      const sim = diceSimilarity(group.normTitle, retailNorm);
+      const verdict = judgeSame(group.specs, retailSpecs, sim);
+      if (verdict.level === 'conflict') continue;
+      group.retails.push({ ...retail, matchLevel: verdict.level, matchReasons: verdict.reasons });
+    }
+  }
+
+  // 组置信度：看「有多少条是 strong 匹配」
+  for (const group of groups) {
+    const strongHits = group.retails.filter((r) => r.matchLevel === 'strong').length;
+    if (!group.retails.length) {
+      group.level = 'weak';
+      group.reasons = ['没有匹配到零售对照'];
+    } else if (strongHits > 0) {
+      group.level = 'strong';
+      group.reasons = group.retails.find((r) => r.matchLevel === 'strong').matchReasons || [];
+    } else {
+      group.level = 'weak';
+      group.reasons = ['只有弱匹配的零售对照'];
+    }
+  }
+
+  return groups;
+}
+
+// ───────────────────────── 成本核算与方案 ─────────────────────────
+
+function round2(value) {
+  return Number(Number(value).toFixed(2));
+}
+
+/**
+ * 单件成本：货源价 + 运费 + 包装 + 售后计提
+ * 售后按到手成本比例计提（不含平台佣金，那是售价侧的）。
+ */
+function computeCost(source, assumptions) {
+  const purchase = Number(source.price) || 0;
+  const shipping = source.shipping != null ? Number(source.shipping) : assumptions.shippingPerUnit;
+  const packaging = assumptions.packaging;
+  const subtotal = purchase + shipping + packaging;
+  const afterSales = round2(subtotal * assumptions.afterSalesRate);
+  return {
+    purchase: round2(purchase),
+    shipping: round2(shipping),
+    packaging: round2(packaging),
+    afterSales,
+    total: round2(subtotal + afterSales),
+    shippingKnown: source.shipping != null,
+  };
+}
+
+/**
+ * 某个零售平台上架方案。
+ * @param {string} platform
+ * @param {number} listPrice 该平台同款零售价的代表值（中位数）
+ */
+function computePlan(platform, listPrice, cost, assumptions) {
+  const feeRate = assumptions.feeRates[platform];
+  if (feeRate == null) return null;
+
+  const fee = round2(listPrice * feeRate);
+  const contribution = round2(listPrice - fee - cost.total);
+  // 保本价：覆盖成本与佣金的最低售价
+  const breakeven = round2(cost.total / (1 - feeRate));
+  // 目标价：保本价 + 目标单件贡献放大
+  const targetPrice = round2((cost.total + assumptions.targetContribution) / (1 - feeRate));
+
+  let verdict = 'no_margin';
+  let note = '';
+  if (contribution >= assumptions.targetContribution) {
+    verdict = 'recommended';
+    note = `贡献 ¥${contribution} ≥ 目标 ¥${assumptions.targetContribution}`;
+  } else if (contribution > 0) {
+    verdict = 'possible';
+    note = `贡献 ¥${contribution}，低于目标 ¥${assumptions.targetContribution}`;
+  } else {
+    note = `贡献 ¥${contribution}，零售价 ¥${listPrice} 低于保本价 ¥${breakeven}`;
+  }
+
+  return {
+    platform,
+    listPrice: round2(listPrice),
+    feeRate,
+    fee,
+    contribution,
+    breakeven,
+    targetPrice,
+    verdict,
+    note,
+  };
+}
+
+/** 价格中位数（忽略非数字） */
+function median(values) {
+  return priceParse.median(values);
+}
+
+/**
+ * 对一组同款做完整核算：成本 + 各平台方案 + 最优方案。
+ */
+function analyzeGroup(group, assumptions) {
+  const source = group.sources[0];
+  const cost = computeCost(source, assumptions);
+
+  // 每个零售平台取该平台同款价格的**中位数**作为代表售价
+  const byPlatform = new Map();
+  for (const retail of group.retails) {
+    if (typeof retail.price !== 'number' || retail.price <= 0) continue;
+    if (!byPlatform.has(retail.platform)) byPlatform.set(retail.platform, []);
+    byPlatform.get(retail.platform).push(retail.price);
+  }
+
+  const plans = [];
+  for (const [platform, prices] of byPlatform) {
+    const plan = computePlan(platform, median(prices), cost, assumptions);
+    if (plan) plans.push(plan);
+  }
+  plans.sort((a, b) => b.contribution - a.contribution);
+
+  const best = plans.length
+    ? { platform: plans[0].platform, listPrice: plans[0].listPrice, contribution: plans[0].contribution }
+    : null;
+
+  return { ...group, cost, plans, best };
+}
+
+// ───────────────────────── 主入口 ─────────────────────────
+
+/**
+ * 把「货源 + 零售」的原始抓取结果做成比价报告。
+ *
+ * @param {object} input
+ * @param {string} input.keyword
+ * @param {Array} input.sources  [{ platform, itemId, title, specName, price, moq, stock, shipping, url }]
+ * @param {Array} input.retails [{ platform, itemId, title, price, url, mall }]
+ * @param {object} [input.assumptions]
+ */
+function compare({ keyword, sources = [], retails = [], assumptions = {}, observedAt = null }) {
+  const merged = { ...DEFAULT_ASSUMPTIONS, ...assumptions, feeRates: { ...DEFAULT_ASSUMPTIONS.feeRates, ...(assumptions.feeRates || {}) } };
+
+  const usableSources = sources.filter((s) => typeof s.price === 'number' && s.price > 0);
+  const usableRetails = retails.filter((r) => typeof r.price === 'number' && r.price > 0);
+
+  const groups = groupBySameProduct(usableSources, usableRetails).map((g) => analyzeGroup(g, merged));
+
+  // 排序：有推荐的在前，其次按最优贡献降序
+  groups.sort((a, b) => {
+    const rank = (g) => (g.plans.some((p) => p.verdict === 'recommended') ? 0 : g.plans.length ? 1 : 2);
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    return (b.best ? b.best.contribution : -Infinity) - (a.best ? a.best.contribution : -Infinity);
+  });
+
+  const sourcePrices = usableSources.map((s) => s.price);
+  const retailPrices = usableRetails.map((r) => r.price);
+
+  return {
+    keyword,
+    observedAt: observedAt || new Date().toISOString(),
+    assumptions: merged,
+    groups,
+    summary: {
+      groupCount: groups.length,
+      strongCount: groups.filter((g) => g.level === 'strong').length,
+      conflictCount: groups.filter((g) => g.level === 'conflict').length,
+      recommendedCount: groups.filter((g) => g.plans.some((p) => p.verdict === 'recommended')).length,
+      possibleCount: groups.filter((g) => g.plans.some((p) => p.verdict === 'possible')).length,
+      sourceCount: usableSources.length,
+      retailCount: usableRetails.length,
+      sourceMedian: median(sourcePrices),
+      retailMedian: median(retailPrices),
+    },
+    // 口径声明，界面与 CLI 必须原样带出
+    caveats: [
+      '货源价为 1688 详情页 SKU 确切价；诱导价（新人价/首件到手价）已排除',
+      '零售价为列表页价格，未落到 SKU',
+      '零售对照含同类的不同档位，价格带仅供区间参考，不代表真同款报价',
+      '未核同款：分组是标题+规格的粗筛，不是同款判定',
+      '费率为假设值，非平台实际费率',
+      '单件贡献 = 上架价 − 平台佣金 − 到手成本，不是净利润',
+    ],
+  };
+}
+
+module.exports = {
+  DEFAULT_ASSUMPTIONS,
+  SOURCE_PLATFORMS,
+  computeCost,
+  computePlan,
+  groupBySameProduct,
+  judgeSame,
+  extractProductSpecs,
+  normalizeTitle,
+  diceSimilarity,
+  analyzeGroup,
+  compare,
+};

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('search-lowest', { platforms, keyword, limit }),
 
   fetchDetail: (platformId, itemId) => ipcRenderer.invoke('fetch-detail', { platformId, itemId }),
+  compare: (opts) => ipcRenderer.invoke('compare', opts),
 
   // ── 任务队列 ───────────────────────────────
   queueState: () => ipcRenderer.invoke('queue-state'),

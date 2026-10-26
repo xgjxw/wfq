@@ -49,6 +49,7 @@ const {
 
 const { sandboxProbe } = require('./audit.cjs');
 const priceParse = require('./price_parse.cjs');
+const compareLib = require('./compare.cjs');
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -594,6 +595,109 @@ function deleteSearch(id) {
   return { ok: true, id: safe };
 }
 
+// ───────────────────────── 智能比价 ─────────────────────────
+
+/**
+ * 智能比价：拉一次列表，货源（1688）逐条取详情拿确切 SKU 价，再聚合同款、核算成本、给上架方案。
+ *
+ * @param {object} opts
+ * @param {string} opts.keyword
+ * @param {string[]} [opts.platforms]
+ * @param {number} [opts.limit]      每平台列表条数
+ * @param {number} [opts.detailTop]  对最便宜的 N 个 1688 货源取详情（每多一个约 +20 秒）
+ * @param {object} [opts.assumptions] 覆盖默认假设
+ */
+async function compareProducts(opts = {}) {
+  const keyword = String(opts.keyword || '').trim();
+  if (!keyword) throw new Error('缺少关键词');
+
+  const platforms = (opts.platforms && opts.platforms.length ? opts.platforms : Object.keys(extractors)).filter(Boolean);
+  const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 20;
+  const detailTop = Number(opts.detailTop) > 0 ? Number(opts.detailTop) : 3;
+
+  // 1) 列表拉取（不写搜索历史，避免把比价当普通搜索记录）
+  const batch = await fetchMany(platforms, keyword, limit, { record: false, sort: 'price-asc' });
+
+  const sources = [];
+  const retails = [];
+  for (const row of batch.results) {
+    for (const item of row.shaped || []) {
+      const entry = {
+        platform: item.platform,
+        itemId: item.itemId,
+        title: item.title,
+        price: item.sortPrice,
+        url: item.url,
+        mall: item.mall,
+        shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
+        moq: item.moq ? item.moq.minQty : null,
+      };
+      if (compareLib.SOURCE_PLATFORMS.has(item.platform)) sources.push(entry);
+      else retails.push(entry);
+    }
+  }
+
+  // 2) 货源取详情（确切 SKU 价）；列表价只是「约价」
+  sources.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const detailed = [];
+  const detailStats = { requested: 0, ok: 0, fallback: 0 };
+
+  for (const source of sources.slice(0, detailTop)) {
+    detailStats.requested += 1;
+    let detail = null;
+    try {
+      detail = await fetchDetail(source.platform, source.itemId);
+    } catch (err) {
+      logger.warn('compare', 'detail-failed', `详情拉取异常：${err.message}`, { platform: source.platform });
+    }
+
+    if (detail && detail.ok && Array.isArray(detail.skus) && detail.skus.length) {
+      detailStats.ok += 1;
+      for (const sku of detail.skus) {
+        detailed.push({
+          ...source,
+          offerId: detail.offerId || source.itemId,
+          specName: sku.spec,
+          price: sku.price,
+          stock: sku.stock,
+          moq: detail.moq != null ? detail.moq : source.moq,
+          priceSource: 'detail-sku',
+        });
+      }
+    } else {
+      detailStats.fallback += 1;
+      detailed.push({ ...source, specName: '', priceSource: 'list-approx' });
+    }
+  }
+
+  // 3) 剩余货源用列表价（标注为约价）
+  for (const source of sources.slice(detailTop)) {
+    detailed.push({ ...source, specName: '', priceSource: 'list-approx' });
+  }
+
+  const report = compareLib.compare({
+    keyword,
+    sources: detailed,
+    retails,
+    assumptions: opts.assumptions || {},
+    observedAt: batch.observedAt,
+  });
+
+  report.durationMs = (batch.durationMs || 0) + 0;
+  report.detailStats = detailStats;
+  report.platforms = platforms;
+  logger.info('compare', 'compare-done', `比价完成：${report.summary.groupCount} 组`, {
+    detail: {
+      keyword,
+      groups: report.summary.groupCount,
+      recommended: report.summary.recommendedCount,
+      detailOk: detailStats.ok,
+      detailFallback: detailStats.fallback,
+    },
+  });
+  return report;
+}
+
 // ───────────────────────── 环境 ─────────────────────────
 
 /** 指纹自检（隔离沙箱，不联网） */
@@ -657,6 +761,7 @@ module.exports = {
   fetchMany,
   fetchLowest,
   fetchDetail,
+  compareProducts,
   viewBatch,
   fetchState,
   // 结构化
