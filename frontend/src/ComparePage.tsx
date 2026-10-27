@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight, ChevronDown, ChevronRight, Copy, Info, Play, RefreshCw,
+  ArrowUpRight, ChevronDown, ChevronRight, Copy, History, Info, Play, RefreshCw,
   Settings2, ShieldAlert, Sparkles, X,
 } from 'lucide-react';
 import { Badge, PageHeading, Platform } from './components';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
-import type { CompareAssumptions, CompareGroup, ComparePlan, CompareReport } from './domain';
+import type { CompareAssumptions, CompareGroup, ComparePlan, CompareReport, SearchHistoryEntry } from './domain';
 
 /**
  * 智能比价页
@@ -85,10 +85,16 @@ function AssumptionPanel({
 
       <div style={{ marginTop: 14 }}>
         <div style={{ fontSize: 11.5, color: '#6b6c80', marginBottom: 6 }}>平台佣金率（%）</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {Object.entries(value.feeRates).map(([id, rate]) => (
-            <label key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-              <Platform name={id} compact />
+            <label
+              key={id}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 9px',
+                borderRadius: 8, border: '1px solid #e6e7ee', background: '#fff', fontSize: 12,
+              }}
+            >
+              <span style={{ color: platformMeta[id]?.color || '#7a7a8c' }}>{platformMeta[id]?.label || id}</span>
               <input
                 type="number"
                 step={0.5}
@@ -96,9 +102,9 @@ function AssumptionPanel({
                 onChange={(e) =>
                   onChange({ ...value, feeRates: { ...value.feeRates, [id]: Number(e.target.value) / 100 } })
                 }
-                style={{ width: 62, padding: '5px 8px', borderRadius: 7, border: '1px solid #ddd9f5', fontSize: 12.5 }}
+                style={{ width: 52, padding: '3px 6px', borderRadius: 6, border: '1px solid #e6e7ee', fontSize: 12.5, textAlign: 'right' }}
               />
-              %
+              <span style={{ color: '#9a9bab' }}>%</span>
             </label>
           ))}
         </div>
@@ -292,6 +298,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   const [progress, setProgress] = useState('');
   const [report, setReport] = useState<CompareReport | null>(null);
   const [error, setError] = useState('');
+  const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearTimer = useCallback(() => {
@@ -316,13 +325,24 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
     return () => clearInterval(poll);
   }, [running]);
 
+  const loadHistory = useCallback(async () => {
+    try {
+      const rows = await window.electronAPI?.history?.list({ limit: 20 });
+      setHistory(Array.isArray(rows) ? rows : []);
+    } catch {
+      setHistory([]);
+    }
+  }, []);
+
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
+
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (historyId?: string) => {
     const kw = keyword.trim();
-    if (!kw) { notify('请先输入关键词'); return; }
-    if (!selected.length) { notify('至少选一个平台'); return; }
+    if (!kw && !historyId) { notify('请先输入关键词，或从最近搜索里挑一条'); return; }
+    if (!historyId && !selected.length) { notify('至少选一个平台'); return; }
     if (!window.electronAPI?.compare) { notify('桌面核心不可用：请用客户端打开本页'); return; }
 
     setRunning(true);
@@ -331,11 +351,12 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
     setElapsed(0);
     try {
       const result = await window.electronAPI.compare({
-        keyword: kw,
+        keyword: kw || undefined,
         platforms: selected,
         limit,
         detailTop,
         assumptions,
+        historyId: historyId || null,
       });
       setReport(result as CompareReport);
       if (!result.groups?.length) {
@@ -491,6 +512,60 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         )}
       </div>
 
+      {/* 最近搜索：直接复用工作台抓过的快照，不用重新拉 */}
+      <div className="card" style={{ padding: 0, marginBottom: 16, overflow: 'hidden' }}>
+        <button
+          className="button ghost"
+          onClick={() => { setRecentOpen((v) => !v); if (!recentOpen) void loadHistory(); }}
+          style={{ width: '100%', justifyContent: 'flex-start', gap: 8, padding: '12px 16px', borderRadius: 0, fontSize: 13 }}
+        >
+          <History size={15} color="#7d6bf5" />
+          <strong style={{ fontSize: 13.5 }}>最近搜索</strong>
+          <span style={{ fontSize: 11.5, color: '#9a9bab', fontWeight: 400 }}>
+            复用工作台抓过的快照，不重新拉列表（货源详情仍会核对）
+          </span>
+          <span style={{ marginLeft: 'auto', color: '#b8b9c6' }}>
+            {recentOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          </span>
+        </button>
+
+        {recentOpen && (
+          <div style={{ borderTop: '1px solid #f2f3f5' }}>
+            {history.length === 0 ? (
+              <div style={{ padding: '14px 16px', fontSize: 12.5, color: '#9a9bab' }}>
+                还没有搜索记录。去「平台工作台」拉一次，或在上方直接比价。
+              </div>
+            ) : (
+              history.map((h, i) => (
+                <div
+                  key={h.id}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px',
+                    borderTop: i ? '1px solid #f7f7fa' : 'none', fontSize: 12.5,
+                  }}
+                >
+                  <span style={{ minWidth: 132, color: '#9a9bab', fontSize: 11.5 }}>
+                    {new Date(h.observedAt).toLocaleString('zh-CN', { hour12: false })}
+                  </span>
+                  <span style={{ fontWeight: 600, minWidth: 110 }}>{h.keyword}</span>
+                  <span style={{ color: '#8a8b9c', fontSize: 11.5 }}>
+                    {(h.platforms || []).length} 平台 · {h.totalCount} 条
+                  </span>
+                  <button
+                    className="button secondary small"
+                    style={{ marginLeft: 'auto', fontSize: 11.5 }}
+                    disabled={running}
+                    onClick={() => { setRecentOpen(false); void run(h.id); }}
+                  >
+                    <Play size={12} /> 用这份比价
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       {error && (
         <div className="card" style={{ padding: 16, marginBottom: 14, border: '1px solid #f5c6c2', background: '#fdf3f2' }}>
           <strong style={{ color: '#b3261e', fontSize: 13 }}>比价失败</strong>
@@ -518,7 +593,8 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
               )}
               {report.observedAt && (
                 <span style={{ marginLeft: 'auto', fontSize: 11.5, color: '#9a9bab' }}>
-                  页面抓取值 {new Date(report.observedAt).toLocaleString('zh-CN', { hour12: false })}
+                  {report.fromHistory ? '历史快照 ' : '页面抓取值 '}
+                  {new Date(report.observedAt).toLocaleString('zh-CN', { hour12: false })}
                 </span>
               )}
             </div>

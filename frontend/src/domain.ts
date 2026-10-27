@@ -251,6 +251,8 @@ export interface CompareReport {
   sourceCount?: number;
   retailCount?: number;
   timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number };
+  /** 来自哪条搜索历史（非空表示没重新拉列表） */
+  fromHistory?: string | null;
 }
 
 // ───────────────────────── 日志 ─────────────────────────
@@ -297,6 +299,8 @@ export const platforms: Record<string, { label: string; short: string; color: st
   manmanbuy: { label: '慢慢买', short: '慢', color: '#397fc6', bg: '#eaf3ff' },
   taobao: { label: '淘宝', short: '淘', color: '#ed642b', bg: '#fff0e8' },
   jd: { label: '京东', short: '京', color: '#dc4e58', bg: '#fff0f1' },
+  pdd: { label: '拼多多', short: '拼', color: '#e02e24', bg: '#ffeceb' },
+  douyin: { label: '抖店', short: '抖', color: '#161823', bg: '#efeff3' },
   other: { label: '其他', short: '?', color: '#7a7a8c', bg: '#f2f2f6' },
 };
 
@@ -346,11 +350,12 @@ declare global {
       solveSlider?: (platformId: string) => Promise<{ ok: boolean; message: string; after?: string }>;
       openInApp?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
       compare?: (opts: {
-        keyword: string;
-        platforms: string[];
+        keyword?: string;
+        platforms?: string[];
         limit?: number;
         detailTop?: number;
         assumptions?: Partial<CompareAssumptions>;
+        historyId?: string | null;
       }) => Promise<CompareReport>;
       compareProgress?: () => Promise<{ phase?: string; message?: string; at?: number } | null>;
       copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;

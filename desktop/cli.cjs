@@ -377,8 +377,12 @@ app.whenReady().then(async () => {
         emitPayload(payload);
       }
     } else if (cmd === 'compare') {
-      const keyword = flag('keyword');
-      if (!keyword || keyword === true) throw new Error('缺少 --keyword');
+      const rawKeyword = flag('keyword');
+      const historyFlag = flag('id') && flag('id') !== true ? String(flag('id')) : null;
+      if ((!rawKeyword || rawKeyword === true) && !historyFlag) {
+        throw new Error('缺少 --keyword（或用 --id <历史记录> 复用一次搜索）');
+      }
+      const keyword = rawKeyword && rawKeyword !== true ? rawKeyword : historyFlag;
       const raw = flag('platforms');
       const platforms = raw && raw !== true ? String(raw).split(',').map((x) => x.trim()).filter(Boolean) : [];
       const limit = Number(flag('limit', 20)) || 20;
@@ -403,7 +407,13 @@ app.whenReady().then(async () => {
 
       let payload;
       try {
-        payload = await call('compare', { platforms, keyword: String(keyword), limit, detailTop });
+        payload = await call('compare', {
+          platforms,
+          keyword: String(keyword),
+          limit,
+          detailTop,
+          historyId: historyFlag,
+        });
       } finally {
         if (progressTimer) clearInterval(progressTimer);
       }

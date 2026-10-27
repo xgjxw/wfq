@@ -1484,7 +1484,11 @@ def cmd_platform(action: str, platform: str | None = None,
                 return 2
             # 渲染（分组卡片/成本公式/方案推荐）只在 cli_render.cjs 里实现一份，
             # Python 侧透传，避免两套排版不一致。
-            args = ["compare", "--keyword", keyword]
+            args = ["compare"]
+            if history_id:
+                args += ["--id", history_id]
+            if keyword:
+                args += ["--keyword", keyword]
             if platforms:
                 args += ["--platforms", platforms]
             if limit:
@@ -1665,7 +1669,8 @@ def main(argv: list[str] | None = None) -> int:
 
     pf_compare = platform_sub.add_parser(
         "compare", help="智能比价：同款分组 + 到手成本 + 上架方案（货源用 1688 详情 SKU 价）")
-    pf_compare.add_argument("--keyword", required=True)
+    pf_compare.add_argument("--keyword", default=None, help="商品关键词（用 --id 复用历史时可省）")
+    pf_compare.add_argument("--id", default=None, help="复用某次搜索历史的快照，不重新拉列表")
     pf_compare.add_argument("--platforms", default="1688,taobao,jd,gwdang",
                             help="默认四个主力平台（慢慢买价格噪声多，按需加）")
     pf_compare.add_argument("--limit", type=int, default=12, help="每平台列表条数")

@@ -672,14 +672,35 @@ async function compareProducts(opts = {}) {
 
   // 1) 列表拉取
   const t0 = Date.now();
-  onProgress({ phase: 'list', message: `正在拉取 ${platforms.length} 个平台的列表…` });
-  const batch = await fetchMany(platforms, keyword, limit, { record: false, sort: 'price-asc' });
-  const listMs = Date.now() - t0;
+  let batch;
+  let listMs = 0;
+  let fromHistory = null;
+
+  if (opts.historyId) {
+    // 复用搜索历史：跳过列表拉取，不用等 4 个平台的限频间隔。
+    // 货源详情仍然可能要抓（走 6 小时缓存），所以成本核算不会因此失真。
+    onProgress({ phase: 'history', message: `复用搜索历史 ${opts.historyId}（不重新拉列表）…` });
+    const snap = getSearch(String(opts.historyId));
+    batch = {
+      keyword: snap.keyword || keyword,
+      results: snap.results || [],
+      observedAt: snap.observedAt || new Date().toISOString(),
+      durationMs: snap.durationMs || 0,
+    };
+    fromHistory = String(opts.historyId);
+    onProgress({ phase: 'list', message: `已载入历史快照（${(snap.results || []).length} 个平台）` });
+  } else {
+    onProgress({ phase: 'list', message: `正在拉取 ${platforms.length} 个平台的列表…` });
+    batch = await fetchMany(platforms, keyword, limit, { record: false, sort: 'price-asc' });
+    listMs = Date.now() - t0;
+  }
 
   const sources = [];
   const retails = [];
   for (const row of batch.results) {
-    for (const item of row.shaped || []) {
+    // 历史快照理论上已带 shaped；极老的数据可能只有 items，这里补齐
+    const shaped = row.shaped && row.shaped.length ? row.shaped : (row.items || []).map(shapeItem);
+    for (const item of shaped) {
       const entry = {
         platform: item.platform,
         itemId: item.itemId,
@@ -779,7 +800,8 @@ async function compareProducts(opts = {}) {
   onProgress({ phase: 'compare', message: '正在聚合同款并核算成本…' });
 
   const report = compareLib.compare({
-    keyword,
+    // 用历史快照时，标题沿用快照里的关键词（命令行可能只给了 --id）
+    keyword: (batch && batch.keyword) || keyword,
     sources: detailed,
     retails,
     assumptions: opts.assumptions || {},
@@ -813,7 +835,8 @@ async function compareProducts(opts = {}) {
   // 兼容旧字段：以前这里是「列表耗时」，容易误读成总耗时
   report.durationMs = report.timing.totalMs;
   report.detailStats = detailStats;
-  report.platforms = platforms;
+  report.platforms = fromHistory ? (batch.results || []).map((r) => r.platform) : platforms;
+  report.fromHistory = fromHistory;
   logger.info('compare', 'compare-done', `比价完成：${report.summary.groupCount} 组`, {
     detail: {
       keyword,

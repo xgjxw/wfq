@@ -769,7 +769,14 @@ function renderCompareText(payload, painter) {
       (timeBits ? `  ·  ${timeBits}` : '')
   );
   if (payload.observedAt) {
-    out.push(painter.grey(`ⓘ 页面抓取值 ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
+    const stamp = new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false });
+    out.push(
+      painter.grey(
+        payload.fromHistory
+          ? `ⓘ 数据来自搜索历史（${stamp}），未重新拉列表；货源详情仍会核对`
+          : `ⓘ 页面抓取值 ${stamp}`
+      )
+    );
   }
   out.push(painter.grey('ⓘ 货源＝1688 详情 SKU 价；零售＝列表价；未核同款，非利润'));
 
