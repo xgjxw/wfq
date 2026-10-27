@@ -524,6 +524,16 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
             {running ? <RefreshCw size={15} className="spin" /> : <Play size={15} />}
             {running ? `拉取中…（${elapsed}s）` : '拉取候选'}
           </button>
+          <button
+            className="button secondary"
+            onClick={() => { setRecentOpen((v) => !v); if (!recentOpen) void loadHistory(); }}
+            title="复用工作台抓过的快照，不重新拉列表"
+            style={{ padding: '11px 16px', fontSize: 13, borderRadius: 10, whiteSpace: 'nowrap' }}
+          >
+            <History size={14} /> 最近搜索
+            {history.length > 0 && <span style={{ marginLeft: 4, color: '#9a9bab' }}>{history.length}</span>}
+            {recentOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
@@ -577,35 +587,48 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           </span>
         </div>
 
-        {running && <div style={{ marginTop: 10, fontSize: 12, color: '#7d6bf5' }}>{progress || '正在拉取…'}</div>}
-      </div>
-
-      {/* 最近搜索 */}
-      <div className="card" style={{ padding: 0, marginBottom: 14, overflow: 'hidden' }}>
-        <button className="button ghost" onClick={() => { setRecentOpen((v) => !v); if (!recentOpen) void loadHistory(); }}
-          style={{ width: '100%', justifyContent: 'flex-start', gap: 8, padding: '11px 16px', borderRadius: 0, fontSize: 12.5 }}>
-          <History size={14} color="#7d6bf5" />
-          <strong style={{ fontSize: 13 }}>最近搜索</strong>
-          <span style={{ fontSize: 11.5, color: '#9a9bab', fontWeight: 400 }}>复用工作台抓过的快照，不重新拉列表</span>
-          <span style={{ marginLeft: 'auto', color: '#b8b9c6' }}>{recentOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
-        </button>
         {recentOpen && (
-          <div style={{ borderTop: '1px solid #f2f3f5' }}>
+          <div style={{ marginTop: 12, borderTop: '1px solid #eee9ff', paddingTop: 10 }}>
+            <div style={{ fontSize: 11.5, color: '#9a9bab', marginBottom: 6 }}>
+              复用工作台抓过的快照（不重新拉列表，货源详情仍会核对）
+            </div>
             {history.length === 0 ? (
-              <div style={{ padding: '12px 16px', fontSize: 12, color: '#9a9bab' }}>还没有搜索记录。</div>
-            ) : history.map((h, i) => (
-              <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', borderTop: i ? '1px solid #f7f7fa' : 'none', fontSize: 12 }}>
-                <span style={{ minWidth: 128, color: '#9a9bab', fontSize: 11 }}>{new Date(h.observedAt).toLocaleString('zh-CN', { hour12: false })}</span>
-                <span style={{ fontWeight: 600, minWidth: 100 }}>{h.keyword}</span>
-                <span style={{ color: '#8a8b9c', fontSize: 11 }}>{(h.platforms || []).length} 平台 · {h.totalCount} 条</span>
-                <button className="button secondary small" style={{ marginLeft: 'auto', fontSize: 11 }} disabled={running}
-                  onClick={() => { setRecentOpen(false); void collect(h.id); }}>
-                  <Play size={11} /> 拉这份
-                </button>
+              <div style={{ fontSize: 12, color: '#9a9bab', padding: '6px 0' }}>还没有搜索记录。</div>
+            ) : (
+              <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                {history.map((h) => (
+                  <div
+                    key={h.id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, padding: '7px 8px',
+                      fontSize: 12, borderRadius: 7,
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#f7f5ff'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <span style={{ minWidth: 126, color: '#9a9bab', fontSize: 11 }}>
+                      {new Date(h.observedAt).toLocaleString('zh-CN', { hour12: false })}
+                    </span>
+                    <span style={{ fontWeight: 600, minWidth: 96 }}>{h.keyword}</span>
+                    <span style={{ color: '#8a8b9c', fontSize: 11 }}>
+                      {(h.platforms || []).length} 平台 · {h.totalCount} 条
+                    </span>
+                    <button
+                      className="button secondary small"
+                      style={{ marginLeft: 'auto', fontSize: 11 }}
+                      disabled={running}
+                      onClick={() => { setRecentOpen(false); void collect(h.id); }}
+                    >
+                      <Play size={11} /> 拉这份
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
+
+        {running && <div style={{ marginTop: 10, fontSize: 12, color: '#7d6bf5' }}>{progress || '正在拉取…'}</div>}
       </div>
 
       {error && (
