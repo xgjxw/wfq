@@ -91,6 +91,59 @@ assert.ok(report.caveats.some((x) => x.includes('未核同款')));
 assert.ok(report.caveats.some((x) => x.includes('假设值')));
 assert.ok(report.caveats.some((x) => x.includes('SKU')));
 
+
+// ── 三档报价：价格带很宽时不能用中位数当结论 ──
+{
+  const band = c.priceBand([2.77, 15.7, 99]);
+  assert.strictEqual(band.n, 3);
+  assert.ok(band.p25 < band.median && band.median < band.p75, '三档必须递增');
+  assert.strictEqual(band.low, 2.77);
+  assert.strictEqual(band.high, 99);
+  assert.ok(band.spread > 2, '倍差要算出来');
+
+  const single = c.priceBand([10]);
+  assert.strictEqual(single.p25, 10);
+  assert.strictEqual(single.spread, 1, '单条数据倍差为 1');
+
+  // 价格带 ¥2.77~99 的同款组：判定必须用 P25，不能拿 P75 说话
+  const spreadReport = c.compare({
+    keyword: '抽水器',
+    sources: [{ platform: '1688', itemId: 'A1', title: '桶装水抽水器 手动压水器', price: 1.55, shipping: 3, moq: 1 }],
+    retails: [
+      { platform: 'gwdang', itemId: 'G1', title: '桶装水抽水器 手压式', price: 2.77 },
+      { platform: 'gwdang', itemId: 'G2', title: '桶装水抽水器 手压式', price: 15.7 },
+      { platform: 'gwdang', itemId: 'G3', title: '桶装水抽水器 手压式', price: 99 },
+    ],
+    assumptions: { feeRates: { gwdang: 0.06 }, shippingPerUnit: 3, targetContribution: 5 },
+  });
+  const p = spreadReport.groups[0].plans[0];
+  assert.ok(p.scenarios.conservative && p.scenarios.neutral && p.scenarios.optimistic, '三档情景都要给');
+  assert.strictEqual(p.contribution, p.scenarios.conservative.contribution, 'headline 用保守档');
+  assert.ok(p.optimisticContribution > p.conservativeContribution, '乐观应高于保守');
+  assert.notStrictEqual(p.verdict, 'recommended', '价格带这么宽不该判 recommended');
+  // 保守价 9.23 已低于保本 6.32? 不，9.23 > 6.32，所以可能是 possible；但绝不能是 recommended
+  assert.ok(['possible', 'no_margin'].includes(p.verdict), '宽价格带只能 possible 或 no_margin');
+}
+
+// ── 保守口径统计 ──
+{
+  const rep = c.compare({
+    keyword: 'x',
+    sources: [{ platform: '1688', itemId: 'A', title: '保温杯 500ml 不锈钢', price: 10, shipping: 5, moq: 1 }],
+    retails: [
+      { platform: 'taobao', itemId: 'T1', title: '保温杯 500ml 不锈钢', price: 11 },
+      { platform: 'taobao', itemId: 'T2', title: '保温杯 500ml 不锈钢', price: 12 },
+    ],
+    assumptions: { feeRates: { taobao: 0.06 }, shippingPerUnit: 5, targetContribution: 5 },
+  });
+  assert.ok(rep.summary.conservativePositiveCount != null, '必须有保守口径统计');
+  const plan = rep.groups[0].plans[0];
+  assert.ok(plan.conservativeContribution <= plan.neutralContribution, '保守 ≤ 中性');
+  assert.ok(plan.neutralContribution <= plan.optimisticContribution, '中性 ≤ 乐观');
+}
+
+console.log('三档报价用例通过');
+
 console.log('compare 自检全部通过');
 console.log('组数:', report.groups.length, '| 推荐组:', report.summary.recommendedCount);
 report.groups.forEach((g) => {

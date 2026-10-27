@@ -342,6 +342,108 @@ function computePlan(platform, listPrice, cost, assumptions) {
   };
 }
 
+/** 分位数（线性插值）；传入的数组必须已升序 */
+function percentile(sorted, q) {
+  if (!sorted.length) return null;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * q;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+/**
+ * 一个平台上「同款零售价」的分布刻画。
+ *
+ * 为什么不用单一中位数：同组里往往混着不同档位的商品
+ * （手动压水器 ¥2.77 与电动带显示屏 ¥99 会被归到一起），
+ * 中位数被高价档拉高，算出来的贡献虚高、推荐平台全挤到同一个。
+ * 所以给三个位置：P25（保守）/ 中位（中性）/ P75（乐观），判定只用 P25。
+ */
+function priceBand(prices) {
+  const sorted = prices.filter((p) => typeof p === 'number' && p > 0).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const p25 = round2(percentile(sorted, 0.25));
+  const med = round2(percentile(sorted, 0.5));
+  const p75 = round2(percentile(sorted, 0.75));
+  return {
+    n: sorted.length,
+    low: round2(sorted[0]),
+    high: round2(sorted[sorted.length - 1]),
+    p25,
+    median: med,
+    p75,
+    // 倍差 > 2 说明这一组里档位很杂，报价参考价值要打折
+    spread: p25 > 0 ? round2(p75 / p25) : null,
+  };
+}
+
+/**
+ * 某个零售平台的上架方案（三档情景）。
+ */
+function computePlan(platform, bandOrPrice, cost, assumptions) {
+  const feeRate = assumptions.feeRates[platform];
+  if (feeRate == null) return null;
+
+  // 兼容传单个价格：退化成「三档相同」，调用方做单点测算时不用自己造 band
+  const band =
+    typeof bandOrPrice === 'number'
+      ? (() => {
+          const v = round2(bandOrPrice);
+          return { n: 1, low: v, high: v, p25: v, median: v, p75: v, spread: 1 };
+        })()
+      : bandOrPrice;
+  if (!band) return null;
+
+  const scenario = (price, label) => {
+    const fee = round2(price * feeRate);
+    return { label, price: round2(price), fee, contribution: round2(price - fee - cost.total) };
+  };
+
+  const conservative = scenario(band.p25, '保守');
+  const neutral = scenario(band.median, '中性');
+  const optimistic = scenario(band.p75, '乐观');
+
+  // 保本价：覆盖成本与佣金的最低售价
+  const breakeven = round2(cost.total / (1 - feeRate));
+  // 目标价：保本价 + 目标单件贡献
+  const targetPrice = round2((cost.total + assumptions.targetContribution) / (1 - feeRate));
+
+  // 判定一律用最保守的 P25：宁可漏掉机会，也不要把「靠运气」说成「能做」
+  const contribution = conservative.contribution;
+  let verdict = 'no_margin';
+  let note = '';
+  if (contribution >= assumptions.targetContribution) {
+    verdict = 'recommended';
+    note = `保守情景（P25 ¥${band.p25}）贡献 ¥${contribution} ≥ 目标 ¥${assumptions.targetContribution}`;
+  } else if (contribution > 0) {
+    verdict = 'possible';
+    note = `保守情景贡献 ¥${contribution}，低于目标 ¥${assumptions.targetContribution}`;
+  } else {
+    note = `保守情景 ¥${band.p25} 已低于保本价 ¥${breakeven}`;
+  }
+
+  return {
+    platform,
+    band,
+    feeRate,
+    scenarios: { conservative, neutral, optimistic },
+    // 兼容旧字段：headline 用保守档，避免下游把乐观数字当结论
+    listPrice: conservative.price,
+    medianPrice: band.median,
+    fee: conservative.fee,
+    contribution,
+    conservativeContribution: conservative.contribution,
+    neutralContribution: neutral.contribution,
+    optimisticContribution: optimistic.contribution,
+    breakeven,
+    targetPrice,
+    verdict,
+    note,
+  };
+}
+
 /** 价格中位数（忽略非数字） */
 function median(values) {
   return priceParse.median(values);
@@ -354,7 +456,6 @@ function analyzeGroup(group, assumptions) {
   const source = group.sources[0];
   const cost = computeCost(source, assumptions);
 
-  // 每个零售平台取该平台同款价格的**中位数**作为代表售价
   const byPlatform = new Map();
   for (const retail of group.retails) {
     if (typeof retail.price !== 'number' || retail.price <= 0) continue;
@@ -364,14 +465,16 @@ function analyzeGroup(group, assumptions) {
 
   const plans = [];
   for (const [platform, prices] of byPlatform) {
-    const plan = computePlan(platform, median(prices), cost, assumptions);
+    const plan = computePlan(platform, priceBand(prices), cost, assumptions);
     if (plan) plans.push(plan);
   }
-  plans.sort((a, b) => b.contribution - a.contribution);
 
-  const best = plans.length
-    ? { platform: plans[0].platform, listPrice: plans[0].listPrice, contribution: plans[0].contribution }
-    : null;
+  // 排序看保守贡献：这是「最差情况还能不能做」
+  plans.sort((a, b) => b.conservativeContribution - a.conservativeContribution);
+
+  // best 直接指向完整方案对象（渲染层要用 scenarios/band/breakeven/verdict，
+  // 之前裁剪成摘要导致「Cannot read properties of undefined」）
+  const best = plans.length ? plans[0] : null;
 
   return { ...group, cost, plans, best };
 }
@@ -415,6 +518,10 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
       strongCount: groups.filter((g) => g.level === 'strong').length,
       conflictCount: groups.filter((g) => g.level === 'conflict').length,
       recommendedCount: groups.filter((g) => g.plans.some((p) => p.verdict === 'recommended')).length,
+      // 保守口径（P25）下仍有正贡献的组数 —— 比 recommendedCount 更接近「真的能做」
+      conservativePositiveCount: groups.filter((g) =>
+        g.plans.some((p) => p.conservativeContribution > 0)
+      ).length,
       possibleCount: groups.filter((g) => g.plans.some((p) => p.verdict === 'possible')).length,
       sourceCount: usableSources.length,
       retailCount: usableRetails.length,
@@ -427,6 +534,7 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
       '零售价为列表页的「到手价」，可能含立减/淘金币/券，非人人可得；原价另行标注',
       '零售价为列表页价格，未落到 SKU',
       '零售对照含同类的不同档位，价格带仅供区间参考，不代表真同款报价',
+      '每个平台给 P25 / 中位 / P75 三档报价，判定只用最保守的 P25；倍差越大说明同组档位越杂',
       '未核同款：分组是标题+规格的粗筛，不是同款判定',
       '费率为假设值，非平台实际费率',
       '单件贡献 = 上架价 − 平台佣金 − 到手成本，不是净利润',
@@ -439,6 +547,8 @@ module.exports = {
   SOURCE_PLATFORMS,
   computeCost,
   computePlan,
+  priceBand,
+  percentile,
   groupBySameProduct,
   judgeSame,
   extractProductSpecs,

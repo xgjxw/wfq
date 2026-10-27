@@ -759,9 +759,14 @@ function renderCompareText(payload, painter) {
   const timeBits = t.totalMs != null
     ? `总耗时 ${secs(t.totalMs)}（列表 ${secs(t.listMs)} + 详情 ${secs(t.detailMs)}${t.detailCached ? `，${t.detailCached} 个命中缓存` : ''}）`
     : payload.durationMs ? `总耗时 ${secs(payload.durationMs)}` : '';
+  // 用保守口径报「有空间」，否则会出现「0 组有上架空间」下面却列着勉强可做的方案
+  const roomy = s.conservativePositiveCount != null ? s.conservativePositiveCount : s.recommendedCount || 0;
+  const strict = s.recommendedCount || 0;
   out.push(
     `${painter.bold(payload.keyword || '')}  ·  ${s.groupCount || 0} 个同款组  ·  ` +
-      `${s.recommendedCount || 0} 组有上架空间` + (timeBits ? `  ·  ${timeBits}` : '')
+      `保守口径下 ${roomy} 组有空间` +
+      (roomy > strict ? painter.grey(`（其中 ${strict} 组达到目标贡献）`) : '') +
+      (timeBits ? `  ·  ${timeBits}` : '')
   );
   if (payload.observedAt) {
     out.push(painter.grey(`ⓘ 页面抓取值 ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
@@ -820,37 +825,59 @@ function renderCompareText(payload, painter) {
     }
 
     const [best, ...rest] = group.plans;
-    if (best.verdict !== 'no_margin') {
+
+    // 三档情景：保守(P25) / 中性(中位) / 乐观(P75)。判定只认保守档。
+    const scenarioLine = (plan) => {
+      const c = plan.scenarios.conservative;
+      const n = plan.scenarios.neutral;
+      const o = plan.scenarios.optimistic;
+      const fmt = (sc, tag) =>
+        `${tag} ¥${String(sc.price).padEnd(7)} 佣金 ¥${String(sc.fee).padEnd(6)} → 单件贡献 ${sc.contribution >= 0 ? '' : '-'}¥${Math.abs(sc.contribution)}`;
+      return [fmt(c, '保守'), fmt(n, '中性'), fmt(o, '乐观')];
+    };
+
+    if (best && best.verdict !== 'no_margin') {
+      const tag = best.verdict === 'recommended' ? '★ 推荐平台' : '△ 勉强可做';
+      const color = best.verdict === 'recommended' ? painter.green : painter.yellow;
       out.push(
-        `  ${painter.green('★ 推荐平台')}  ${platformName(best.platform)}  对标零售 ¥${best.listPrice}   ` +
-          `佣金 ${(best.feeRate * 100).toFixed(0)}% ¥${best.fee} → 单件贡献 ${painter.bold('¥' + best.contribution)}`
+        `  ${color(tag)}  ${platformName(best.platform)}   保本价 ¥${best.breakeven}  ·  达目标贡献需 ¥${best.targetPrice}`
       );
-      const room = best.listPrice - best.targetPrice;
-      out.push(
-        painter.grey(
-          `            保本价 ¥${best.breakeven}  ·  达目标贡献只需 ¥${best.targetPrice}` +
-            (room > 0 ? `  ·  市场价高出 ¥${room.toFixed(2)}` : '')
-        )
-      );
+      for (const line of scenarioLine(best)) out.push(painter.grey(`      ${line}`));
+      if (best.band.spread && best.band.spread >= 2) {
+        out.push(
+          painter.grey(
+            `      ⚠ 该平台价格带 ${best.band.low}~${best.band.high}（P75/P25 = ${best.band.spread}×），档位很杂`
+          )
+        );
+      }
     }
 
     for (const plan of rest) {
-      const tag = plan.verdict === 'no_margin' ? '不建议' : '备选  ';
-      const color = plan.verdict === 'no_margin' ? painter.grey : (x) => x;
-      out.push(
-        '  ' + color(`${tag}  ${platformName(plan.platform)}  ¥${plan.listPrice}   → 贡献 ¥${plan.contribution}`) +
-          (plan.verdict === 'no_margin' ? painter.grey(`（保本 ¥${plan.breakeven}）`) : '')
-      );
+      if (plan.verdict === 'no_margin') {
+        out.push(
+          painter.grey(
+            `     不建议  ${platformName(plan.platform)}  保守 ¥${plan.scenarios.conservative.price} 低于保本 ¥${plan.breakeven}` +
+              `（乐观 ¥${plan.scenarios.optimistic.price} 才有 ¥${plan.optimisticContribution}）`
+          )
+        );
+      } else {
+        out.push(
+          `     备选    ${platformName(plan.platform)}  保守 ¥${plan.scenarios.conservative.price} → 贡献 ¥${plan.conservativeContribution}` +
+            painter.grey(`  保本 ¥${plan.breakeven}`)
+        );
+      }
     }
 
-    // 零售对照
-    const byPlatform = new Map();
-    for (const r of group.retails || []) {
-      if (!byPlatform.has(r.platform)) byPlatform.set(r.platform, []);
-      byPlatform.get(r.platform).push(r.price);
+    // 零售对照：给出三档位置，而不是一串数让人自己猜
+    const bandParts = (group.plans || []).map(
+      (plan) =>
+        `${platformName(plan.platform)} ${plan.band.p25} / ${plan.band.median} / ${plan.band.p75}` +
+        `（${plan.band.n} 条）`
+    );
+    if (bandParts.length) {
+      out.push(painter.grey(`  零售分位  ${bandParts.join('  ·  ')}`));
+      out.push(painter.grey('            格式：P25 / 中位 / P75'));
     }
-    const parts = [...byPlatform].map(([p, prices]) => `${platformName(p)} ¥${prices.join(' / ¥')}`);
-    if (parts.length) out.push(painter.grey(`  零售对照  ${parts.join(' · ')}`));
 
     // 有划线原价时单独提示，避免把「到手价」当标价
     const withList = (group.retails || []).filter((r) => r.listPrice && r.listPrice > (r.price || 0));
@@ -895,8 +922,9 @@ function renderCompareTable(payload, painter) {
     { key: 'source', title: '货源价', align: 'right', maxWidth: 9 },
     { key: 'cost', title: '成本', align: 'right', maxWidth: 9 },
     { key: 'platform', title: '推荐平台', maxWidth: 8 },
-    { key: 'list', title: '零售对标价', align: 'right', maxWidth: 11 },
-    { key: 'contrib', title: '预计贡献', align: 'right', maxWidth: 10 },
+    { key: 'band', title: '零售区间', align: 'right', maxWidth: 15 },
+    { key: 'conservative', title: '保守贡献', align: 'right', maxWidth: 10 },
+    { key: 'optimistic', title: '乐观贡献', align: 'right', maxWidth: 10 },
     { key: 'alt', title: '备选', maxWidth: 26 },
   ];
   const rows = (payload.groups || []).map((g) => {
@@ -908,9 +936,14 @@ function renderCompareTable(payload, painter) {
       source: `¥${g.sources[0].price}`,
       cost: g.cost ? `¥${g.cost.total}` : '—',
       platform: best && best.verdict !== 'no_margin' ? platformName(best.platform) : '—',
-      list: best && best.verdict !== 'no_margin' ? `¥${best.listPrice}` : '—',
-      contrib: best && best.verdict !== 'no_margin' ? `¥${best.contribution}` : '—',
-      alt: rest.map((p) => `${platformName(p.platform)} ¥${p.listPrice} (¥${p.contribution})`).join(' · ') || '—',
+      band: best ? `${best.band.p25}~${best.band.p75}` : '—',
+      conservative: best ? `¥${best.conservativeContribution}` : '—',
+      optimistic: best ? `¥${best.optimisticContribution}` : '—',
+      alt:
+        rest
+          .filter((p) => p.verdict !== 'no_margin')
+          .map((p) => `${platformName(p.platform)} 保守 ¥${p.conservativeContribution}`)
+          .join(' · ') || '—',
     };
   });
   return renderTable(columns, rows, painter);
@@ -934,17 +967,15 @@ function renderCompareShare(payload) {
       out.push(`到手成本：¥${group.cost.total}（含包装 ${group.cost.packaging}、售后计提 ${group.cost.afterSales}）`);
     }
     out.push(
-      `建议上架：${platformName(best.platform)} ¥${best.listPrice}` +
-        `（佣金 ${(best.feeRate * 100).toFixed(0)}% → 单件贡献 ¥${best.contribution}）`
+      `推荐平台：${platformName(best.platform)}（佣金 ${(best.feeRate * 100).toFixed(0)}%）` +
+        `  保守 ¥${best.scenarios.conservative.price} → 单件贡献 ¥${best.conservativeContribution}` +
+        `  · 乐观 ¥${best.scenarios.optimistic.price} → ¥${best.optimisticContribution}`
     );
-    const byPlatform = new Map();
-    for (const r of group.retails || []) {
-      if (!byPlatform.has(r.platform)) byPlatform.set(r.platform, []);
-      byPlatform.get(r.platform).push(r.price);
-    }
-    if (byPlatform.size) {
-      out.push('零售对照：' + [...byPlatform].map(([p, ps]) => `${platformName(p)} ¥${ps.join(' / ¥')}`).join(' · '));
-    }
+    out.push(`保本价 ¥${best.breakeven}，达目标贡献需 ¥${best.targetPrice}`);
+    const bands = (group.plans || []).map(
+      (p) => `${platformName(p.platform)} ${p.band.p25}/${p.band.median}/${p.band.p75}`
+    );
+    if (bands.length) out.push('零售分位（P25/中位/P75）：' + bands.join('  ·  '));
     out.push('结论：有价差，可小批量试卖（未核同款）');
     out.push('');
   }
