@@ -505,6 +505,7 @@ declare global {
       saveMatches?: (pairs: unknown[]) => Promise<{ saved: number; skipped: number; keys: string[] }>;
       listMatches?: () => Promise<{ store: Record<string, unknown>; stats: { total: number; confirmed: number; rejected: number; path: string } }>;
       removeMatch?: (pair: unknown) => Promise<{ removed: boolean; key: string }>;
+      listSources?: () => Promise<{ items: Array<{ platform: string; itemId: string; title: string; url?: string }>; stats: { total: number; path: string } }>;
       collect?: (opts: {
         keyword?: string;
         platforms?: string[];
@@ -523,7 +524,6 @@ declare global {
       }) => Promise<ConfirmedReport>;
       markSource?: (item: CompareCandidate, note?: string) => Promise<{ ok: boolean; key: string }>;
       unmarkSource?: (platform: string, itemId: string) => Promise<{ removed: boolean; removedPairs: number }>;
-      listSources?: () => Promise<{ items: Array<{ platform: string; itemId: string; title: string }>; stats: { total: number; path: string } }>;
       compare?: (opts: {
         keyword?: string;
         platforms?: string[];

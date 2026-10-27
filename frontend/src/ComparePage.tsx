@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, ChevronDown, ChevronRight, Copy, History, ImageOff, Info, Link2, Play,
+  ArrowRight, ChevronDown, ChevronRight, Copy, Database, History, ImageOff, Info, Link2, Play,
   RefreshCw, Settings2, ShieldAlert, Star, X,
 } from 'lucide-react';
 import { PageHeading, Platform } from './components';
 import { MatchBoard } from './MatchBoard';
+import { MatchManager } from './MatchManager';
 import type { MatchPair } from './MatchBoard';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
 import type {
@@ -331,6 +332,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   const [collected, setCollected] = useState<CollectResult | null>(null);
   const [report, setReport] = useState<ConfirmedReport | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
   const [marked, setMarked] = useState<Array<{ platform: string; itemId: string; title: string }>>([]);
   const [pairCount, setPairCount] = useState(0);
   const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
@@ -515,6 +517,13 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="button secondary small" onClick={() => setShowAssumptions((v) => !v)}>
               <Settings2 size={15} /> 假设值
+            </button>
+            <button
+              className="button secondary small"
+              onClick={() => setManagerOpen((v) => !v)}
+              title="查看 / 撤销已确认的同款与货源标记"
+            >
+              <Database size={15} /> 确认库{marked.length || pairCount ? ` ${pairCount}` : ''}
             </button>
             <button className="button secondary small" onClick={() => void copyShare()} disabled={!report}>
               <Copy size={15} /> 复制分享
@@ -715,6 +724,13 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
             </div>
           )}
         </div>
+      )}
+
+      {managerOpen && (
+        <MatchManager
+          onChanged={() => void loadManual()}
+          onClose={() => setManagerOpen(false)}
+        />
       )}
 
       {boardOpen && collected && (
