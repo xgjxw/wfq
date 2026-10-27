@@ -221,6 +221,8 @@ ipcMain.handle('match-list', async () => ({ store: matchStore.load(), stats: mat
 ipcMain.handle('match-remove', async (_e, pair) => matchStore.removePair(pair.sourcePlatform, pair.sourceItemId, pair.targetPlatform, pair.targetItemId));
 
 /** 应用信息：前端据此判断「构建产物比核心新」时提示重启 */
+ipcMain.handle('window-diag', async () => core.diagnoseWindowState());
+
 ipcMain.handle('app-info', async () => {
   let distMtime = null;
   try {

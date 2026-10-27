@@ -53,6 +53,8 @@ function buildHandlers(core) {
       core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions, historyId, mode }),
     'queue-state': async () => core.queueState(),
     'compare-progress': async () => core.compareProgressState(),
+    'window-diag': async () => core.diagnoseWindowState(),
+    'open-platform': async ({ platform } = {}) => core.openPlatformWindow(platform, null),
     // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──
     collect: async (params = {}) => core.collectCandidates(params),
     'compare-confirmed': async (params = {}) => core.compareConfirmed(params),

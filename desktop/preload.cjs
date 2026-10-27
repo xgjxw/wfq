@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   compare: (opts) => ipcRenderer.invoke('compare', opts),
   compareProgress: () => ipcRenderer.invoke('compare-progress'),
   appInfo: () => ipcRenderer.invoke('app-info'),
+  windowDiag: () => ipcRenderer.invoke('window-diag'),
   relaunchApp: (page) => ipcRenderer.invoke('app-relaunch', page),
   collect: (opts) => ipcRenderer.invoke('collect', opts),
   compareConfirmed: (opts) => ipcRenderer.invoke('compare-confirmed', opts),

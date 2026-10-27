@@ -36,6 +36,7 @@ const {
   navigateTo,
   releaseFocus,
   showToUser,
+  diagnoseWindows,
   windows,
 } = require('./platform_windows.cjs');
 
@@ -88,6 +89,21 @@ async function loginState() {
 async function openPlatformWindow(platformId, parentWindow = null) {
   if (!PLATFORMS[platformId]) throw new Error(`未知平台：${platformId}`);
   await ensureWindow(platformId, parentWindow, { silent: false, focus: true });
+
+  // 正在被验证拦着就直接开到验证页：用户点这个按钮的目的就是去过验证，
+  // 开个首页让他自己再搜一次是多余的
+  const searchState = fetchState(platformId);
+  let landedOn = null;
+  if (searchState && searchState.needsVerification && searchState.verifyUrl) {
+    try {
+      await navigateTo(platformId, searchState.verifyUrl, parentWindow);
+      landedOn = searchState.verifyUrl;
+      logger.info('session', 'open-verify', `直接打开验证页：${platformId}`, { platform: platformId });
+    } catch {
+      /* 打不开验证页就停在首页 */
+    }
+  }
+
   const st = await getPlatformStatus(platformId);
   return {
     ok: true,
@@ -95,7 +111,10 @@ async function openPlatformWindow(platformId, parentWindow = null) {
     name: PLATFORMS[platformId].name,
     cookieCount: st.cookieCount,
     loggedIn: st.loggedIn,
-    message: `已打开 ${PLATFORMS[platformId].name} 内置视窗（Cookie ${st.cookieCount} 项）`,
+    message: landedOn
+      ? `已打开 ${PLATFORMS[platformId].name} 验证页，滑过验证后回到比价页点「重新拉取」`
+      : `已打开 ${PLATFORMS[platformId].name} 内置视窗（Cookie ${st.cookieCount} 项）`,
+    landedOn,
   };
 }
 
@@ -1087,6 +1106,13 @@ async function compareConfirmed(opts = {}) {
   return report;
 }
 
+// ───────────────────────── 窗口诊断 ─────────────────────────
+
+/** 各平台内置视窗的可见/聚焦/坐标状态（排查「点了没反应」用） */
+function diagnoseWindowState() {
+  return { windows: diagnoseWindows(), screens: require('electron').screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea })) };
+}
+
 // ───────────────────────── 智能比价 ─────────────────────────
 
 /**
@@ -1417,6 +1443,7 @@ module.exports = {
   resolveRealPlatform,
   urlResolve,
   compareConfirmed,
+  diagnoseWindowState,
   compareProgressState,
   viewBatch,
   fetchState,

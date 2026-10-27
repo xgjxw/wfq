@@ -76,13 +76,10 @@ async function ensureWindow(platformId, parentWindow = null, opts = {}) {
       modes.set(platformId, nextMode);
     }
     if (opts.focus) {
-      // 用户主动要看：把已隐藏的窗口重新显示并激活
-      try {
-        if (!existing.isVisible()) existing.show();
-        existing.focus();
-      } catch {
-        /* ignore */
-      }
+      // 用户主动要看：真正显示 + 置顶 + 进任务栏。
+      // 只用 focus() 不够 —— 主窗口最大化时子窗口会被压在后面，看起来「点了没反应」。
+      bringToFront(platformId, existing);
+      guardVisible(platformId);
     } else {
       // 后台拉取：只保证可见且不激活
       try {
@@ -150,9 +147,16 @@ async function ensureWindow(platformId, parentWindow = null, opts = {}) {
     modes.delete(platformId);
   });
 
-  // 可见但不激活：用户可以继续在原来的窗口里打字
+  // 后台拉取：可见但不激活（用户可以继续在原来的窗口里打字）
+  // 用户主动查看：必须真正 show() —— showInactive 不把窗口提到前台，
+  // 主窗口最大化时会把它压在后面，表现为「点了没反应」
   try {
-    win.showInactive();
+    if (focused) {
+      bringToFront(platformId, win);
+      guardVisible(platformId);
+    } else {
+      win.showInactive();
+    }
   } catch {
     /* ignore */
   }
@@ -185,7 +189,7 @@ async function ensureWindow(platformId, parentWindow = null, opts = {}) {
   }
   try {
     humanizeMod.focusWindow(win); // 只保证可见 + 不透明，不抢焦点
-    if (focused) win.focus();
+    if (focused) bringToFront(platformId, win);
     await new Promise((r) => setTimeout(r, 600));
     const act = await humanizeMod.humanize(win, { moves: 14, scrolls: 2, clicks: 0 });
     behavior = await humanizeMod.readBehaviorSignals(win);
@@ -242,6 +246,8 @@ function hideWindow(platformId) {
   if (!win || win.isDestroyed()) return;
   if (modes.get(platformId) === 'visible') return; // 用户主动打开的窗口保持可见
   try {
+    clearGuard(platformId);
+    win.setAlwaysOnTop(false);
     win.hide();
   } catch {
     /* ignore */
@@ -279,14 +285,129 @@ function releaseFocus(platformId) {
 }
 
 /** 把窗口真正显示给用户（用户点「打开内置视窗」时） */
+/**
+ * 把窗口真正拿到用户面前。
+ *
+ * 为什么不能只用 show() + focus()：Windows 上非前台进程调 focus() 经常被忽略，
+ * 窗口就停在主窗口**后面** —— 用户看到的是「点了没反应」。
+ * 实测：visible=true 但 focused=false，bounds 正常，就是被压着。
+ *
+ * 所以这里用 置顶 + moveTop + focus，并在 1.5 秒后校验一次：
+ * 如果还是没抢到焦点（系统拒绝），就维持置顶，让用户至少能点到它。
+ */
+function bringToFront(platformId, win = null) {
+  const target = win || getWindow(platformId);
+  if (!target || target.isDestroyed()) return { ok: false, reason: 'no-window' };
+
+  try {
+    if (target.isMinimized()) target.restore();
+    target.setSkipTaskbar(false);
+    target.setOpacity(1);
+    if (!target.isVisible()) target.show();
+    target.show();
+    target.setAlwaysOnTop(true, 'normal');
+    target.moveTop();
+    target.focus();
+  } catch (err) {
+    logger.warn('session', 'bring-front-fail', `置前失败：${err.message}`, { platform: platformId });
+    return { ok: false, reason: err.message };
+  }
+
+  logger.info('session', 'bring-front', `内置视窗已置于前台：${platformId}`, {
+    platform: platformId,
+    detail: { bounds: target.getBounds(), visible: target.isVisible() },
+  });
+  return { ok: true };
+}
+
+/**
+ * 看护：用户主动打开的窗口，在一段时间内如果被最小化/隐藏就重新拉起来。
+ *
+ * 实测现象：bringToFront 之后窗口会短暂正常，约 3 秒后被系统或其它窗口
+ * 最小化（我们的日志里没有任何 hide/minimize 调用）。不追根因，直接看护。
+ */
+const guards = new Map();
+
+function guardVisible(platformId, durationMs = 30 * 60 * 1000) {
+  clearGuard(platformId);
+  const deadline = Date.now() + durationMs;
+  const timer = setInterval(() => {
+    const win = getWindow(platformId);
+    if (!win || Date.now() > deadline) {
+      clearGuard(platformId);
+      return;
+    }
+    try {
+      const minimized = win.isMinimized();
+      const hidden = !win.isVisible();
+      if (minimized || hidden) {
+        logger.info('session', 'reguard', `窗口被最小化/隐藏，重新拉起：${platformId}`, {
+          platform: platformId,
+          detail: { minimized, visible: !hidden },
+        });
+        if (minimized) win.restore();
+        win.show();
+        win.setAlwaysOnTop(true, 'normal');
+        win.moveTop();
+        // 只在「被最小化」时抢一次焦点：普通隐藏只需显示，避免反复打断用户输入
+        if (minimized) win.focus();
+      }
+    } catch {
+      clearGuard(platformId);
+    }
+  }, 400);
+  if (typeof timer.unref === 'function') timer.unref();
+  guards.set(platformId, timer);
+}
+
+function clearGuard(platformId) {
+  const t = guards.get(platformId);
+  if (t) {
+    clearInterval(t);
+    guards.delete(platformId);
+  }
+}
+
 function showToUser(platformId) {
   const win = getWindow(platformId);
   if (!win) return false;
   applyMode(win, false, true);
   modes.set(platformId, 'visible');
-  win.show();
-  win.focus();
+  bringToFront(platformId, win);
+  guardVisible(platformId);
   return true;
 }
 
-module.exports = { ensureWindow, getWindow, navigateTo, releaseFocus, showToUser, hideWindow, resurface, windows };
+/**
+ * 窗口诊断：用户报「点不了」时先看这几个字段。
+ * visible=false → 根本没显示；visible=true 但 focused=false 且被遮挡 → 被压在后面。
+ */
+function diagnoseWindows() {
+  const out = [];
+  for (const [platformId, win] of windows.entries()) {
+    if (!win || win.isDestroyed()) {
+      out.push({ platform: platformId, destroyed: true });
+      continue;
+    }
+    let bounds = null;
+    try { bounds = win.getBounds(); } catch { /* ignore */ }
+    out.push({
+      platform: platformId,
+      visible: win.isVisible(),
+      focused: win.isFocused(),
+      minimized: win.isMinimized(),
+      alwaysOnTop: win.isAlwaysOnTop(),
+      bounds,
+      mode: modes.get(platformId),
+      url: (() => { try { return win.webContents.getURL(); } catch { return ''; } })(),
+      title: (() => { try { return win.getTitle(); } catch { return ''; } })(),
+    });
+  }
+  return out;
+}
+
+module.exports = {
+  bringToFront,
+  guardVisible,
+  clearGuard,
+  diagnoseWindows, ensureWindow, getWindow, navigateTo, releaseFocus, showToUser, hideWindow, resurface, windows };
