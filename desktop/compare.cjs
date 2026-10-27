@@ -641,6 +641,160 @@ function analyzeGroup(group, assumptions) {
   return { ...group, cost, plans, best };
 }
 
+
+// ───────────────────────── 人工确认后的核算（唯一正规路径） ─────────────────────────
+
+/**
+ * 对比项分两类，算法不同：
+ *  - 零售平台（淘宝/京东/购物党/慢慢买/抖店/拼多多）→ 这是你的**上架价**，
+ *    要扣平台佣金，算单件贡献。
+ *  - 批发平台（1688）→ 这是**别人的进货价**，不是你卖出去的价，
+ *    不扣佣金，只报「比你贵/便宜多少」。
+ *
+ * 不能混：把另一个 1688 offer 当上架价去扣佣金，等于算出一个不存在的生意。
+ */
+function isRetailPlatform(platform) {
+  return !SOURCE_PLATFORMS.has(platform);
+}
+
+/**
+ * 一个对比项的核算结果。
+ * @param {object} target { platform, itemId, title, price, listPrice, url, image, mall }
+ * @param {object} cost   computeCost 结果
+ */
+function computeTarget(target, cost, assumptions) {
+  const price = round2(Number(target.price) || 0);
+  if (!price) return null;
+
+  if (isRetailPlatform(target.platform)) {
+    const feeRate = assumptions.feeRates[target.platform];
+    const plan = computePlan(target.platform, price, cost, assumptions);
+    if (!plan) return null;
+    return {
+      kind: 'listing',
+      platform: target.platform,
+      itemId: target.itemId,
+      title: target.title,
+      url: target.url || null,
+      image: target.image || null,
+      mall: target.mall || null,
+      price,
+      listPrice: target.listPrice != null ? target.listPrice : null,
+      feeRate,
+      fee: plan.fee,
+      contribution: plan.contribution,
+      breakeven: plan.breakeven,
+      targetPrice: plan.targetPrice,
+      verdict: plan.verdict,
+      // 单点价：三档情景在这里退化为同一个价，保留结构便于渲染统一
+      scenarios: plan.scenarios,
+      band: plan.band,
+    };
+  }
+
+  // 批发对批发：只报价差，不谈佣金与贡献
+  const gap = round2(price - cost.total);
+  return {
+    kind: 'peer',
+    platform: target.platform,
+    itemId: target.itemId,
+    title: target.title,
+    url: target.url || null,
+    image: target.image || null,
+    mall: target.mall || null,
+    price,
+    listPrice: target.listPrice != null ? target.listPrice : null,
+    costTotal: cost.total,
+    gap,
+    gapPct: cost.total > 0 ? round2((gap / cost.total) * 100) : null,
+    verdict: gap > 0 ? 'higher' : gap < 0 ? 'lower' : 'same',
+  };
+}
+
+/**
+ * 按**人工确认**的配对做核算。不做任何同款猜测。
+ *
+ * @param {object} input
+ * @param {string} input.keyword
+ * @param {Array}  input.groups [{ sourceKey, sources:[货源档位], targets:[对比项] }]
+ * @param {object} [input.assumptions]
+ */
+function compareConfirmed({ keyword, groups = [], assumptions = {}, observedAt = null }) {
+  const preset = MODE_PRESETS[assumptions.mode] || {};
+  const merged = {
+    ...DEFAULT_ASSUMPTIONS,
+    ...preset,
+    ...assumptions,
+    feeRates: { ...DEFAULT_ASSUMPTIONS.feeRates, ...(assumptions.feeRates || {}) },
+  };
+  merged.mode = assumptions.mode || 'dropship';
+
+  const out = [];
+  for (const raw of groups) {
+    const sources = (raw.sources || [])
+      .filter((x) => typeof x.price === 'number' && x.price > 0)
+      .sort((a, b) => a.price - b.price);
+    if (!sources.length) continue;
+
+    const cost = computeCost(sources[0], merged);
+    const targets = (raw.targets || [])
+      .map((t) => computeTarget(t, cost, merged))
+      .filter(Boolean);
+
+    // 有上架价（零售）的排在前面按贡献降序；批发对比项单独排
+    const listings = targets.filter((t) => t.kind === 'listing').sort((a, b) => b.contribution - a.contribution);
+    const peers = targets.filter((t) => t.kind === 'peer').sort((a, b) => a.gap - b.gap);
+    const sorted = [...listings, ...peers];
+
+    out.push({
+      groupId: raw.groupId || '',
+      sourceKey: raw.sourceKey,
+      title: sources[0].title,
+      level: 'confirmed',
+      reasons: [`人工确认 ${targets.length} 个对比项`],
+      sources,
+      cost,
+      targets: sorted,
+      plans: listings,
+      best: listings.length ? listings[0] : null,
+      cheapestPeer: peers.length ? peers[0] : null,
+    });
+  }
+
+  const withListings = out.filter((g) => g.plans.length);
+  return {
+    keyword,
+    observedAt: observedAt || new Date().toISOString(),
+    assumptions: merged,
+    groups: out,
+    summary: {
+      groupCount: out.length,
+      targetCount: out.reduce((n, g) => n + g.targets.length, 0),
+      recommendedCount: out.filter((g) => g.plans.some((p) => p.verdict === 'recommended')).length,
+      conservativePositiveCount: out.filter((g) => g.plans.some((p) => p.contribution > 0)).length,
+      possibleCount: out.filter((g) => g.plans.some((p) => p.verdict === 'possible')).length,
+      strongCount: withListings.length,
+      conflictCount: 0,
+      sourceCount: out.reduce((n, g) => n + g.sources.length, 0),
+      retailCount: out.reduce((n, g) => n + g.plans.length, 0),
+      peerCount: out.reduce((n, g) => n + g.targets.filter((t) => t.kind === 'peer').length, 0),
+      sourceMedian: null,
+      retailMedian: null,
+    },
+    caveats: [
+      '只统计人工确认过的配对：没核对过的商品不参与比价',
+      '货源与对比项都由人指定，可以是任意平台（1688 内部撞同款同样适用）',
+      ...(merged.mode === 'dropship'
+        ? ['一件代发口径：运费、包装、售后计提均不计入到手成本']
+        : ['囤货发货口径：运费、包装、退换货损耗都计入到手成本']),
+      '零售平台对比项按「上架价 − 佣金 − 到手成本」算单件贡献',
+      '批发平台（1688）对比项是别人的进货价，不扣佣金，只报价差',
+      '费率为假设值，非平台实际费率',
+      '单件贡献 = 上架价 − 平台佣金 − 到手成本，不是净利润',
+    ],
+  };
+}
+
 // ───────────────────────── 主入口 ─────────────────────────
 
 /**
@@ -737,4 +891,7 @@ module.exports = {
   diceSimilarity,
   analyzeGroup,
   compare,
+  compareConfirmed,
+  computeTarget,
+  isRetailPlatform,
 };

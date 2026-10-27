@@ -16,6 +16,7 @@ const logger = require('./logger.cjs');
 const { windows } = require('./platform_windows.cjs');
 const localApi = require('./local_api.cjs');
 const matchStore = require('./matches.cjs');
+const sourceStore = require('./sources.cjs');
 
 let mainWindow = null;
 
@@ -201,6 +202,15 @@ ipcMain.handle('compare', async (_e, opts) => core.compareProducts(opts || {}));
 ipcMain.handle('compare-progress', async () => core.compareProgressState());
 
 // ── 人工同款确认库 ──
+ipcMain.handle('collect', async (_e, opts) => core.collectCandidates(opts || {}));
+ipcMain.handle('compare-confirmed', async (_e, opts) => core.compareConfirmed(opts || {}));
+ipcMain.handle('source-mark', async (_e, payload) => sourceStore.mark(payload?.item || {}, payload?.note || ''));
+ipcMain.handle('source-unmark', async (_e, p) => {
+  const r = sourceStore.unmark(p.platform, p.itemId);
+  const m = matchStore.removeBySource(p.platform, p.itemId);
+  return { ...r, removedPairs: m.removed };
+});
+ipcMain.handle('source-list', async () => ({ items: sourceStore.list(), stats: sourceStore.stats() }));
 ipcMain.handle('match-save', async (_e, pairs) => matchStore.setPairs(pairs || []));
 ipcMain.handle('match-list', async () => ({ store: matchStore.load(), stats: matchStore.stats() }));
 ipcMain.handle('match-remove', async (_e, pair) => matchStore.removePair(pair.sourcePlatform, pair.sourceItemId, pair.targetPlatform, pair.targetItemId));

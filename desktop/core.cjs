@@ -51,6 +51,7 @@ const { sandboxProbe } = require('./audit.cjs');
 const priceParse = require('./price_parse.cjs');
 const compareLib = require('./compare.cjs');
 const matchStore = require('./matches.cjs');
+const sourceStore = require('./sources.cjs');
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -647,6 +648,248 @@ function saveDetailToCache(platformId, itemId, data) {
   writeDetailCache(cache);
 }
 
+// ───────────────────────── 候选收集（比价前第一步） ─────────────────────────
+
+/**
+ * 只拉列表 + 取货源详情，**不做任何同款判断**。
+ *
+ * 顺序是硬要求：先收集候选 → 人工核对 → 才算比价。
+ * 没核对过的两条商品，默认就是不同款，不能靠规则替你决定。
+ */
+async function collectCandidates(opts = {}) {
+  const keyword = String(opts.keyword || '').trim();
+  const historyId = opts.historyId ? String(opts.historyId) : null;
+  if (!keyword && !historyId) throw new Error('缺少关键词（或给 historyId 复用一次搜索）');
+
+  const platforms = (opts.platforms && opts.platforms.length ? opts.platforms : Object.keys(extractors)).filter(Boolean);
+  const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 20;
+  const detailTop = Number(opts.detailTop) >= 0 ? Number(opts.detailTop) : 3;
+  const onProgress =
+    typeof opts.onProgress === 'function'
+      ? opts.onProgress
+      : (event) => { compareProgress = { ...event, at: Date.now() }; };
+
+  const t0 = Date.now();
+  let batch;
+  let listMs = 0;
+
+  if (historyId) {
+    onProgress({ phase: 'history', message: `复用搜索历史 ${historyId}…` });
+    const snap = getSearch(historyId);
+    batch = {
+      keyword: snap.keyword || keyword,
+      results: snap.results || [],
+      observedAt: snap.observedAt || new Date().toISOString(),
+      durationMs: snap.durationMs || 0,
+    };
+  } else {
+    onProgress({ phase: 'list', message: `正在拉取 ${platforms.length} 个平台的列表…` });
+    batch = await fetchMany(platforms, keyword, limit, { record: false, sort: 'price-asc' });
+    listMs = Date.now() - t0;
+  }
+
+  // 全部条目（任意平台）都是候选，谁当货源由人指定
+  const offers = new Map();
+  const retailItems = [];
+  for (const row of batch.results) {
+    const shaped = row.shaped && row.shaped.length ? row.shaped : (row.items || []).map(shapeItem);
+    for (const item of shaped) {
+      const entry = {
+        platform: item.platform,
+        itemId: item.itemId,
+        title: item.title,
+        price: item.sortPrice,
+        url: item.url,
+        image: item.image || null,
+        mall: item.mall || null,
+        listPrice: item.price && item.price.list ? item.price.list : null,
+        shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
+        moq: item.moq ? item.moq.minQty : null,
+      };
+      retailItems.push(entry);
+      const k = `${entry.platform}:${entry.itemId}`;
+      if (!offers.has(k)) offers.set(k, entry);
+    }
+  }
+
+  // 对最便宜的几个 1688 offer 取详情（确切 SKU 价）；其它平台用列表价
+  const detailStats = { requested: 0, ok: 0, cached: 0, fallback: 0 };
+  const cheap1688 = [...offers.values()]
+    .filter((o) => compareLib.SOURCE_PLATFORMS.has(o.platform))
+    .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
+    .slice(0, detailTop);
+
+  const skuMap = new Map();
+  for (const [i, offer] of cheap1688.entries()) {
+    detailStats.requested += 1;
+    const hit = cachedDetail(offer.platform, offer.itemId);
+    let detail = hit;
+    if (hit) {
+      detailStats.cached += 1;
+      onProgress({ phase: 'detail', message: `详情 ${i + 1}/${cheap1688.length}：命中缓存` });
+    } else {
+      onProgress({ phase: 'detail', message: `详情 ${i + 1}/${cheap1688.length}：正在打开 ${offer.itemId}…` });
+      try {
+        detail = await fetchDetail(offer.platform, offer.itemId);
+      } catch (err) {
+        logger.warn('compare', 'detail-failed', `详情拉取异常：${err.message}`, { platform: offer.platform });
+        detail = null;
+      }
+      if (detail && detail.ok) saveDetailToCache(offer.platform, offer.itemId, detail);
+    }
+    if (detail && detail.ok && Array.isArray(detail.skus) && detail.skus.length) {
+      detailStats.ok += 1;
+      skuMap.set(`${offer.platform}:${offer.itemId}`, detail);
+    } else {
+      detailStats.fallback += 1;
+    }
+  }
+
+  const candidates = [...offers.values()].map((o) => {
+    const detail = skuMap.get(`${o.platform}:${o.itemId}`);
+    const specs = detail
+      ? detail.skus.map((sku) => ({ specName: sku.spec, price: sku.price, stock: sku.stock, moq: detail.moq, shipping: o.shipping }))
+      : [{ specName: '', price: o.price, stock: null, moq: o.moq, shipping: o.shipping }];
+    const prices = specs.map((x) => x.price).filter((x) => typeof x === 'number' && x > 0);
+    return {
+      ...o,
+      specs,
+      priceLow: prices.length ? Math.min(...prices) : o.price,
+      priceHigh: prices.length ? Math.max(...prices) : o.price,
+      priceSource: detail ? 'detail-sku' : 'list-approx',
+      isMarkedSource: sourceStore.has(o.platform, o.itemId),
+      confirmedTargets: [...matchStore.linksForSource(o.platform, o.itemId).confirmed],
+    };
+  });
+
+  return {
+    keyword: batch.keyword || keyword,
+    observedAt: batch.observedAt,
+    platforms: (batch.results || []).map((r) => r.platform),
+    fromHistory: historyId,
+    candidates: { sources: candidates, retails: retailItems },
+    platformStatus: (batch.results || []).map((row) => ({
+      platform: row.platform,
+      ok: row.ok === true,
+      count: (row.items || row.shaped || []).length,
+      error: row.message || row.error || null,
+      guard: row.guard || (row.ok ? null : 'error'),
+      needsVerification: row.needsVerification === true,
+      retryAfterSeconds: row.retryAfterSeconds || null,
+    })),
+    markedSources: sourceStore.list(),
+    manualStats: matchStore.stats(),
+    sourceStats: sourceStore.stats(),
+    timing: {
+      listMs,
+      detailMs: Date.now() - t0 - listMs,
+      totalMs: Date.now() - t0,
+      detailCount: cheap1688.length,
+      detailCached: detailStats.cached,
+    },
+  };
+}
+
+/**
+ * 第二步：只对**人工确认过的配对**做比价。
+ *
+ * 货源来自 sources.json（人标的那条），对比项来自 matches.json（人勾的那些）。
+ * 没有任何自动匹配参与。
+ */
+async function compareConfirmed(opts = {}) {
+  const assumptions = { ...(opts.assumptions || {}) };
+  const mode = opts.mode === 'dropship' || opts.mode === 'stock' ? opts.mode : null;
+  if (mode) assumptions.mode = mode;
+
+  const sources = sourceStore.list();
+  if (!sources.length) {
+    throw new Error('还没有标记任何货源。先在候选里点「标为货源」，再勾选同款对比项。');
+  }
+
+  const provided = opts.candidates && opts.candidates.sources ? opts.candidates.sources : [];
+  const byKey = new Map();
+  for (const c of provided) byKey.set(`${c.platform}:${c.itemId}`, c);
+  const retailIndex = new Map();
+  for (const r of (opts.candidates && opts.candidates.retails) || []) {
+    retailIndex.set(`${r.platform}:${r.itemId}`, r);
+  }
+
+  const groups = [];
+  let orphan = 0;
+  for (const [i, src] of sources.entries()) {
+    const srcKey = `${src.platform}:${src.itemId}`;
+    const offer = byKey.get(srcKey);
+    const specs = offer && offer.specs && offer.specs.length ? offer.specs : [{ specName: '', price: offer ? offer.price : null }];
+    const usable = specs.filter((sp) => typeof sp.price === 'number' && sp.price > 0);
+    if (!usable.length) { orphan += 1; continue; }
+
+    const links = matchStore.linksForSource(src.platform, src.itemId);
+    const targets = [];
+    for (const tk of links.confirmed) {
+      const [tp, ti] = tk.split(':');
+      const hit = retailIndex.get(tk) || byKey.get(tk);
+      if (!hit) continue;
+      if (tp === src.platform && String(ti) === String(src.itemId)) continue;
+      targets.push({
+        platform: hit.platform,
+        itemId: hit.itemId,
+        title: hit.title,
+        price: hit.price != null ? hit.price : hit.priceLow,
+        listPrice: hit.listPrice || null,
+        url: hit.url,
+        image: hit.image,
+        mall: hit.mall,
+      });
+    }
+
+    groups.push({
+      groupId: `g${i + 1}`,
+      sourceKey: srcKey,
+      sources: usable.map((sp) => ({
+        platform: src.platform,
+        itemId: src.itemId,
+        offerId: src.itemId,
+        title: src.title,
+        specName: sp.specName,
+        price: sp.price,
+        stock: sp.stock,
+        moq: sp.moq,
+        shipping: sp.shipping,
+        url: src.url,
+        image: src.image,
+        priceSource: offer && offer.priceSource ? offer.priceSource : 'list-approx',
+      })),
+      targets,
+    });
+  }
+
+  if (!groups.length) throw new Error('标记的货源没有可用的价格数据，请重新拉取一次候选。');
+
+  const report = compareLib.compareConfirmed({
+    keyword: opts.keyword || '',
+    groups,
+    assumptions,
+    observedAt: opts.observedAt || new Date().toISOString(),
+  });
+  report.fromHistory = opts.historyId || null;
+  report.platformStatus = opts.platformStatus || [];
+  report.candidates = opts.candidates || { sources: [], retails: [] };
+  report.manualStats = matchStore.stats();
+  report.sourceStats = sourceStore.stats();
+  report.timing = opts.timing || null;
+  report.orphanSources = orphan;
+  report.awaitingTargets = groups.filter((g) => !g.targets.length).length;
+
+  logger.info('compare', 'compare-confirmed', `比价完成（人工确认）：${report.summary.groupCount} 组`, {
+    detail: {
+      groups: report.summary.groupCount,
+      targets: report.summary.targetCount,
+      awaiting: report.awaitingTargets,
+    },
+  });
+  return report;
+}
+
 // ───────────────────────── 智能比价 ─────────────────────────
 
 /**
@@ -969,6 +1212,8 @@ module.exports = {
   fetchLowest,
   fetchDetail,
   compareProducts,
+  collectCandidates,
+  compareConfirmed,
   compareProgressState,
   viewBatch,
   fetchState,

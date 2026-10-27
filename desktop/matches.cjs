@@ -147,6 +147,24 @@ function linksForSource(sourcePlatform, sourceItemId) {
   return { confirmed, rejected };
 }
 
+/** 清掉某个货源名下的所有配对（取消货源标记时用） */
+function removeBySource(sourcePlatform, sourceItemId) {
+  const store = load();
+  let removed = 0;
+  for (const [k, rec] of Object.entries(store)) {
+    if (String(rec.source_item_id) === String(sourceItemId) &&
+        (!rec.source_platform || rec.source_platform === sourcePlatform)) {
+      delete store[k];
+      removed += 1;
+    }
+  }
+  if (removed) {
+    save(store);
+    syncCsv(store);
+  }
+  return { removed };
+}
+
 /** 已确认条数（界面显示用） */
 function stats() {
   const store = load();
@@ -165,6 +183,7 @@ module.exports = {
   load,
   setPairs,
   removePair,
+  removeBySource,
   linksForSource,
   stats,
 };

@@ -156,8 +156,10 @@ export interface CompareCost {
 export interface CompareSource {
   platform: string;
   itemId: string;
+  offerId?: string;
   title: string;
   url: string | null;
+  image?: string | null;
   price: number;
   specName?: string;
   stock?: number | null;
@@ -235,6 +237,44 @@ export interface CompareCandidates {
   retails: CompareCandidate[];
 }
 
+/** 对比项核算结果：零售平台=listing（算贡献），批发平台=peer（只报价差） */
+export interface ConfirmedTarget {
+  kind: 'listing' | 'peer';
+  platform: string;
+  itemId: string;
+  title: string;
+  price: number;
+  listPrice: number | null;
+  url?: string | null;
+  image?: string | null;
+  mall?: string | null;
+  // listing 才有
+  feeRate?: number;
+  fee?: number;
+  contribution?: number;
+  breakeven?: number;
+  targetPrice?: number;
+  verdict: string;
+  // peer 才有
+  gap?: number;
+  gapPct?: number | null;
+  costTotal?: number;
+}
+
+export interface ConfirmedGroup {
+  groupId: string;
+  sourceKey: string;
+  title: string;
+  level: 'confirmed';
+  reasons: string[];
+  sources: CompareSource[];
+  cost: CompareCost;
+  targets: ConfirmedTarget[];
+  plans: ConfirmedTarget[];
+  best: ConfirmedTarget | null;
+  cheapestPeer: ConfirmedTarget | null;
+}
+
 export interface CompareGroup {
   groupId: string;
   title: string;
@@ -287,6 +327,47 @@ export interface CompareReport {
   candidates?: CompareCandidates;
   manualStats?: { total: number; confirmed: number; rejected: number; path: string };
   platforms?: string[];
+}
+
+/** 第一步：只收集候选，不比价 */
+export interface CollectResult {
+  keyword: string;
+  observedAt: string;
+  platforms: string[];
+  fromHistory: string | null;
+  candidates: CompareCandidates;
+  platformStatus: ComparePlatformStatus[];
+  markedSources: Array<{ platform: string; itemId: string; title: string; note?: string }>;
+  manualStats: { total: number; confirmed: number; rejected: number; path: string };
+  sourceStats: { total: number; path: string };
+  timing: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number };
+}
+
+/** 第二步：只按人工确认的配对核算 */
+export interface ConfirmedReport {
+  keyword: string;
+  observedAt: string;
+  assumptions: CompareAssumptions;
+  groups: ConfirmedGroup[];
+  summary: {
+    groupCount: number;
+    targetCount: number;
+    recommendedCount: number;
+    conservativePositiveCount: number;
+    possibleCount: number;
+    sourceCount: number;
+    retailCount: number;
+    peerCount: number;
+  };
+  caveats: string[];
+  candidates?: CompareCandidates;
+  platformStatus?: ComparePlatformStatus[];
+  manualStats?: { total: number; confirmed: number; rejected: number };
+  sourceStats?: { total: number; path: string };
+  timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number } | null;
+  orphanSources?: number;
+  awaitingTargets?: number;
+  fromHistory?: string | null;
 }
 
 // ───────────────────────── 日志 ─────────────────────────
@@ -386,6 +467,25 @@ declare global {
       saveMatches?: (pairs: unknown[]) => Promise<{ saved: number; skipped: number; keys: string[] }>;
       listMatches?: () => Promise<{ store: Record<string, unknown>; stats: { total: number; confirmed: number; rejected: number; path: string } }>;
       removeMatch?: (pair: unknown) => Promise<{ removed: boolean; key: string }>;
+      collect?: (opts: {
+        keyword?: string;
+        platforms?: string[];
+        limit?: number;
+        detailTop?: number;
+        historyId?: string | null;
+      }) => Promise<CollectResult>;
+      compareConfirmed?: (opts: {
+        keyword?: string;
+        candidates?: CompareCandidates;
+        assumptions?: Partial<CompareAssumptions>;
+        mode?: BusinessMode;
+        historyId?: string | null;
+        platformStatus?: ComparePlatformStatus[];
+        timing?: CompareReport['timing'];
+      }) => Promise<ConfirmedReport>;
+      markSource?: (item: CompareCandidate, note?: string) => Promise<{ ok: boolean; key: string }>;
+      unmarkSource?: (platform: string, itemId: string) => Promise<{ removed: boolean; removedPairs: number }>;
+      listSources?: () => Promise<{ items: Array<{ platform: string; itemId: string; title: string }>; stats: { total: number; path: string } }>;
       compare?: (opts: {
         keyword?: string;
         platforms?: string[];

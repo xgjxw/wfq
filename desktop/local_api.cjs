@@ -18,6 +18,9 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+
+const matchStore = require('./matches.cjs');
+const sourceStore = require('./sources.cjs');
 const crypto = require('crypto');
 
 const PATHS = require('./paths.cjs');
@@ -49,6 +52,16 @@ function buildHandlers(core) {
       core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions, historyId, mode }),
     'queue-state': async () => core.queueState(),
     'compare-progress': async () => core.compareProgressState(),
+    // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──
+    collect: async (params = {}) => core.collectCandidates(params),
+    'compare-confirmed': async (params = {}) => core.compareConfirmed(params),
+    'source-mark': async ({ item, note } = {}) => sourceStore.mark(item || {}, note || ''),
+    'source-unmark': async ({ platform, itemId } = {}) => {
+      const r = sourceStore.unmark(platform, itemId);
+      const m = matchStore.removeBySource(platform, itemId);
+      return { ...r, removedPairs: m.removed };
+    },
+    'source-list': async () => ({ items: sourceStore.list(), stats: sourceStore.stats() }),
     'match-save': async ({ pairs } = {}) => matchStore.setPairs(pairs || []),
     'match-list': async () => ({ store: matchStore.load(), stats: matchStore.stats() }),
     'match-remove': async ({ sourcePlatform, sourceItemId, targetPlatform, targetItemId } = {}) =>
