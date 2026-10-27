@@ -175,6 +175,34 @@ console.log('三档报价用例通过');
 
 console.log('同款判定用例通过');
 
+
+// ── 人工确认优先于规则（这是 confirmed 的唯一来源）──
+{
+  const sources = [{ platform: '1688', itemId: 'OFFER1', offerId: 'OFFER1', title: '桶装水抽水器 电动抽水泵', price: 6.5, shipping: null }];
+  const retails = [
+    { platform: 'jd', itemId: 'J1', title: '桶装水抽水器 手动压水器', price: 25 },
+    { platform: 'jd', itemId: 'J2', title: '桶装水抽水器 电动自动上水', price: 18 },
+  ];
+  const asm = { mode: 'dropship', feeRates: { jd: 0.08 } };
+
+  // 没有人工记录：手动那条按规则被判冲突剔除
+  const auto = c.compare({ keyword: 'x', sources, retails, assumptions: asm }).groups[0];
+  assert.ok(!auto.retails.some((r) => r.itemId === 'J1'), '规则应剔除电动 vs 手动');
+  assert.notStrictEqual(auto.level, 'confirmed', '规则永远不能产生 confirmed');
+
+  // 人工确认 J1 + 人工否决 J2
+  const manualLinks = new Map([
+    ['1688:OFFER1', { confirmed: new Set(['jd:J1']), rejected: new Set(['jd:J2']) }],
+  ]);
+  const human = c.compare({ keyword: 'x', sources, retails, assumptions: asm, manualLinks }).groups[0];
+  assert.ok(human.retails.some((r) => r.itemId === 'J1' && r.matchLevel === 'confirmed'), '人工确认的必须入组');
+  assert.ok(!human.retails.some((r) => r.itemId === 'J2'), '人工否决的规则不得翻案');
+  assert.strictEqual(human.level, 'confirmed', '人工确认后组级别为 confirmed');
+  assert.ok(human.reasons.some((r) => r.includes('人工确认')), '理由要写明人工确认');
+}
+
+console.log('人工确认用例通过');
+
 console.log('compare 自检全部通过');
 console.log('组数:', report.groups.length, '| 推荐组:', report.summary.recommendedCount);
 report.groups.forEach((g) => {

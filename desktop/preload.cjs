@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   compareProgress: () => ipcRenderer.invoke('compare-progress'),
   appInfo: () => ipcRenderer.invoke('app-info'),
   relaunchApp: (page) => ipcRenderer.invoke('app-relaunch', page),
+  saveMatches: (pairs) => ipcRenderer.invoke('match-save', pairs),
+  listMatches: () => ipcRenderer.invoke('match-list'),
+  removeMatch: (pair) => ipcRenderer.invoke('match-remove', pair),
 
   // ── 任务队列 ───────────────────────────────
   queueState: () => ipcRenderer.invoke('queue-state'),

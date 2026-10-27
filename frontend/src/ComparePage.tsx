@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight, ChevronDown, ChevronRight, Copy, History, Info, Play, RefreshCw,
+  ArrowUpRight, ChevronDown, ChevronRight, Copy, History, Info, Link2, Play, RefreshCw,
   Settings2, ShieldAlert, Sparkles, X,
 } from 'lucide-react';
 import { Badge, PageHeading, Platform } from './components';
+import { MatchBoard, type MatchPair } from './MatchBoard';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
 import type { BusinessMode, CompareAssumptions, CompareGroup, ComparePlan, CompareReport, SearchHistoryEntry } from './domain';
 
@@ -53,6 +54,7 @@ const VERDICT: Record<string, { label: string; tone: string; color: string; bg: 
 };
 
 const CONFIDENCE: Record<string, { label: string; color: string; bg: string }> = {
+  confirmed: { label: '人工确认 ✓✓', color: '#0f5132', bg: '#d7f5e3' },
   strong: { label: 'strong ✓', color: '#127a45', bg: '#eafaf1' },
   weak: { label: 'weak ~', color: '#8a5a00', bg: '#fff8e6' },
   conflict: { label: 'conflict ✗', color: '#b3261e', bg: '#fdecea' },
@@ -374,6 +376,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [progress, setProgress] = useState('');
   const [report, setReport] = useState<CompareReport | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
+  /** 已有人工决定，传给核对台做初始勾选 */
+  const [manualMap, setManualMap] = useState<Record<string, { confirmed: string[]; rejected: string[] }>>({});
   const [error, setError] = useState('');
   const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -412,6 +417,51 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   }, []);
 
   useEffect(() => { void loadHistory(); }, [loadHistory]);
+
+  const loadManual = useCallback(async () => {
+    try {
+      const res = await window.electronAPI?.listMatches?.();
+      const out: Record<string, { confirmed: string[]; rejected: string[] }> = {};
+      for (const rec of Object.values((res?.store || {}) as Record<string, Record<string, string>>)) {
+        const sk = `${rec.source_platform || '1688'}:${rec.source_item_id}`;
+        if (!out[sk]) out[sk] = { confirmed: [], rejected: [] };
+        const tk = `${rec.target_platform}:${rec.target_item_id}`;
+        if (rec.status === 'confirmed') out[sk].confirmed.push(tk);
+        else if (rec.status === 'rejected') out[sk].rejected.push(tk);
+      }
+      setManualMap(out);
+    } catch {
+      setManualMap({});
+    }
+  }, []);
+
+  useEffect(() => { void loadManual(); }, [loadManual]);
+
+  /** 保存人工决定后本地重算：不重新抓，直接拿同一份候选再跑一遍 */
+  const saveMatches = useCallback(async (pairs: MatchPair[]) => {
+    try {
+      const r = await window.electronAPI?.saveMatches?.(pairs);
+      notify(`已记录 ${r?.saved ?? 0} 对同款`);
+      await loadManual();
+      setBoardOpen(false);
+      // 用同一批候选重算（不联网）；核心会读人工库覆盖规则
+      const last = report;
+      if (last?.keyword) {
+        const fresh = await window.electronAPI?.compare?.({
+          keyword: last.keyword,
+          platforms: last.platforms,
+          limit,
+          detailTop: 0,
+          assumptions,
+          historyId: last.fromHistory || null,
+          mode: assumptions.mode || 'dropship',
+        });
+        if (fresh) setReport(fresh as CompareReport);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '保存失败');
+    }
+  }, [loadManual, notify, report, limit, detailTop, assumptions]);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -488,6 +538,14 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="button secondary small" onClick={() => setShowAssumptions((v) => !v)}>
               <Settings2 size={15} /> 假设值
+            </button>
+            <button
+              className="button secondary small"
+              onClick={() => { void loadManual(); setBoardOpen((v) => !v); }}
+              disabled={!report?.candidates?.sources?.length}
+              title="左右对照看图和链接，人工勾选同款；确认结果会记住，下次同 SKU 自动命中"
+            >
+              <Link2 size={15} /> 人工核对同款
             </button>
             <button className="button secondary small" onClick={() => void copyShare()} disabled={!report}>
               <Copy size={15} /> 复制分享
@@ -667,6 +725,15 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           </div>
         )}
       </div>
+
+      {boardOpen && report?.candidates && (
+        <MatchBoard
+          candidates={report.candidates}
+          existing={manualMap}
+          onSave={(pairs) => void saveMatches(pairs)}
+          onClose={() => setBoardOpen(false)}
+        />
+      )}
 
       {error && (
         <div className="card" style={{ padding: 16, marginBottom: 14, border: '1px solid #f5c6c2', background: '#fdf3f2' }}>

@@ -49,6 +49,10 @@ function buildHandlers(core) {
       core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions, historyId, mode }),
     'queue-state': async () => core.queueState(),
     'compare-progress': async () => core.compareProgressState(),
+    'match-save': async ({ pairs } = {}) => matchStore.setPairs(pairs || []),
+    'match-list': async () => ({ store: matchStore.load(), stats: matchStore.stats() }),
+    'match-remove': async ({ sourcePlatform, sourceItemId, targetPlatform, targetItemId } = {}) =>
+      matchStore.removePair(sourcePlatform, sourceItemId, targetPlatform, targetItemId),
     'history-list': async ({ limit, keyword } = {}) => core.listSearches({ limit, keyword }),
     'history-get': async ({ id } = {}) => core.getSearch(id),
     'history-delete': async ({ id } = {}) => core.deleteSearch(id),

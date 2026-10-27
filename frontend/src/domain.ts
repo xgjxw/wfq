@@ -213,10 +213,33 @@ export interface CompareRetail {
   matchLevel?: 'strong' | 'weak';
 }
 
+/** 人工核对台的候选条目（带缩略图） */
+export interface CompareCandidate {
+  platform: string;
+  itemId: string;
+  title: string;
+  url?: string | null;
+  image?: string | null;
+  mall?: string | null;
+  /** 货源侧：最低/最高 SKU 价与各档明细 */
+  priceLow?: number;
+  priceHigh?: number;
+  specs?: Array<{ specName: string; price: number; stock?: number | null; moq?: number | null; shipping?: number | null }>;
+  /** 零售侧：列表价 */
+  price?: number | null;
+  listPrice?: number | null;
+}
+
+export interface CompareCandidates {
+  sources: CompareCandidate[];
+  retails: CompareCandidate[];
+}
+
 export interface CompareGroup {
   groupId: string;
   title: string;
-  level: 'strong' | 'weak' | 'conflict';
+  /** confirmed 只能来自人工确认，规则永远不会产生它 */
+  level: 'confirmed' | 'strong' | 'weak' | 'conflict';
   reasons: string[];
   sources: CompareSource[];
   retails: CompareRetail[];
@@ -260,6 +283,10 @@ export interface CompareReport {
   timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number };
   /** 来自哪条搜索历史（非空表示没重新拉列表） */
   fromHistory?: string | null;
+  /** 人工核对台用的全量候选 */
+  candidates?: CompareCandidates;
+  manualStats?: { total: number; confirmed: number; rejected: number; path: string };
+  platforms?: string[];
 }
 
 // ───────────────────────── 日志 ─────────────────────────
@@ -356,6 +383,9 @@ declare global {
       }>;
       solveSlider?: (platformId: string) => Promise<{ ok: boolean; message: string; after?: string }>;
       openInApp?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
+      saveMatches?: (pairs: unknown[]) => Promise<{ saved: number; skipped: number; keys: string[] }>;
+      listMatches?: () => Promise<{ store: Record<string, unknown>; stats: { total: number; confirmed: number; rejected: number; path: string } }>;
+      removeMatch?: (pair: unknown) => Promise<{ removed: boolean; key: string }>;
       compare?: (opts: {
         keyword?: string;
         platforms?: string[];

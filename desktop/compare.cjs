@@ -312,7 +312,7 @@ function judgeSame(specA, specB, titleSim) {
  * @param {Array} sources 货源条目（含 specName / price / url）
  * @param {Array} retails 零售条目
  */
-function groupBySameProduct(sources, retails) {
+function groupBySameProduct(sources, retails, manualLinks = null) {
   // ── 第 1 步：货源聚类（同商品不同档 → 一组） ──
   const sourceGroups = [];
   for (const src of sources) {
@@ -338,16 +338,24 @@ function groupBySameProduct(sources, retails) {
     }
 
     if (target) {
+      if (!target.group.manual && manualLinks) {
+        const k = `${src.platform}:${src.offerId || src.itemId}`;
+        target.group.manual = manualLinks.get(k) || null;
+      }
       target.group.sources.push(src);
       target.group.normTitle = target.group.normTitle.length >= norm.length ? target.group.normTitle : norm;
     } else {
+      const offerId = src.offerId || src.itemId || null;
+      const linkKey = `${src.platform}:${offerId}`;
       sourceGroups.push({
         title: src.title,
         normTitle: norm,
         specs: spec,
-        offerId: src.offerId || src.itemId || null,
+        offerId,
         sources: [src],
         retails: [],
+        // 人工确认/否决：同一 offer 的所有 SKU 档共享同一份决定
+        manual: (manualLinks && manualLinks.get(linkKey)) || null,
       });
     }
   }
@@ -364,6 +372,8 @@ function groupBySameProduct(sources, retails) {
       retails: [],
       level: 'strong',
       reasons: [],
+      // 必须带过来：漏了这行人工确认就不生效（曾经踩过）
+      manual: group.manual || null,
     };
   });
 
@@ -376,8 +386,23 @@ function groupBySameProduct(sources, retails) {
   for (const retail of retails) {
     const retailSpecs = extractProductSpecs(retail.title);
     const retailNorm = normalizeTitle(retail.title);
+    const retailKey = `${retail.platform}:${retail.itemId}`;
 
     for (const group of groups) {
+      // ── 人工决定优先于任何规则 ──
+      // confirmed：人看过图确认是同一款 → 直接入组，置信度 confirmed
+      // rejected ：人看过图说不是 → 直接跳过，规则不得翻案
+      const decisions = group.manual || (group.manual = { confirmed: new Set(), rejected: new Set() });
+      if (decisions.rejected.has(retailKey)) continue;
+      if (decisions.confirmed.has(retailKey)) {
+        group.retails.push({
+          ...retail,
+          matchLevel: 'confirmed',
+          matchReasons: ['人工确认同款'],
+        });
+        continue;
+      }
+
       const sim = diceSimilarity(group.normTitle, retailNorm);
       const verdict = judgeSame(group.specs, retailSpecs, sim);
       if (verdict.level === 'conflict') continue;
@@ -387,10 +412,15 @@ function groupBySameProduct(sources, retails) {
 
   // 组置信度：看「有多少条是 strong 匹配」
   for (const group of groups) {
+    const confirmedHits = group.retails.filter((r) => r.matchLevel === 'confirmed').length;
     const strongHits = group.retails.filter((r) => r.matchLevel === 'strong').length;
     if (!group.retails.length) {
       group.level = 'weak';
       group.reasons = ['没有匹配到零售对照'];
+    } else if (confirmedHits > 0) {
+      // 只有人能给 confirmed，这里是它的唯一来源
+      group.level = 'confirmed';
+      group.reasons = [`人工确认 ${confirmedHits} 条同款`];
     } else if (strongHits > 0) {
       group.level = 'strong';
       group.reasons = group.retails.find((r) => r.matchLevel === 'strong').matchReasons || [];
@@ -398,6 +428,7 @@ function groupBySameProduct(sources, retails) {
       group.level = 'weak';
       group.reasons = ['只有弱匹配的零售对照'];
     }
+    delete group.manual;
   }
 
   return groups;
@@ -621,7 +652,7 @@ function analyzeGroup(group, assumptions) {
  * @param {Array} input.retails [{ platform, itemId, title, price, url, mall }]
  * @param {object} [input.assumptions]
  */
-function compare({ keyword, sources = [], retails = [], assumptions = {}, observedAt = null }) {
+function compare({ keyword, sources = [], retails = [], assumptions = {}, observedAt = null, manualLinks = null }) {
   // 先套业务模式预设，再让显式传进来的数字覆盖它
   const preset = MODE_PRESETS[assumptions.mode] || {};
   const merged = {
@@ -635,7 +666,9 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
   const usableSources = sources.filter((s) => typeof s.price === 'number' && s.price > 0);
   const usableRetails = retails.filter((r) => typeof r.price === 'number' && r.price > 0);
 
-  const groups = groupBySameProduct(usableSources, usableRetails).map((g) => analyzeGroup(g, merged));
+  const groups = groupBySameProduct(usableSources, usableRetails, manualLinks).map((g) =>
+    analyzeGroup(g, merged)
+  );
 
   // 排序：有推荐的在前，其次按最优贡献降序
   groups.sort((a, b) => {

@@ -15,6 +15,7 @@ stealth.applyAppSwitches();
 const logger = require('./logger.cjs');
 const { windows } = require('./platform_windows.cjs');
 const localApi = require('./local_api.cjs');
+const matchStore = require('./matches.cjs');
 
 let mainWindow = null;
 
@@ -198,6 +199,11 @@ ipcMain.handle('solve-slider', async (_e, platformId) => core.solveSlider(platfo
 // ── 智能比价 ──
 ipcMain.handle('compare', async (_e, opts) => core.compareProducts(opts || {}));
 ipcMain.handle('compare-progress', async () => core.compareProgressState());
+
+// ── 人工同款确认库 ──
+ipcMain.handle('match-save', async (_e, pairs) => matchStore.setPairs(pairs || []));
+ipcMain.handle('match-list', async () => ({ store: matchStore.load(), stats: matchStore.stats() }));
+ipcMain.handle('match-remove', async (_e, pair) => matchStore.removePair(pair.sourcePlatform, pair.sourceItemId, pair.targetPlatform, pair.targetItemId));
 
 /** 应用信息：前端据此判断「构建产物比核心新」时提示重启 */
 ipcMain.handle('app-info', async () => {

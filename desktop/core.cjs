@@ -50,6 +50,7 @@ const {
 const { sandboxProbe } = require('./audit.cjs');
 const priceParse = require('./price_parse.cjs');
 const compareLib = require('./compare.cjs');
+const matchStore = require('./matches.cjs');
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -715,6 +716,7 @@ async function compareProducts(opts = {}) {
         title: item.title,
         price: item.sortPrice,
         url: item.url,
+        image: item.image || null,
         mall: item.mall,
         shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
         moq: item.moq ? item.moq.minQty : null,
@@ -807,6 +809,14 @@ async function compareProducts(opts = {}) {
 
   onProgress({ phase: 'compare', message: '正在聚合同款并核算成本…' });
 
+  // ── 应用人工确认库：把「人看过图确认/否决」的决定挂到对应货源组上 ──
+  const manualLinks = new Map(); // `${platform}:${itemId}` → {confirmed,rejected}
+  for (const src of detailed) {
+    const key = `${src.platform}:${src.offerId || src.itemId}`;
+    if (manualLinks.has(key)) continue;
+    manualLinks.set(key, matchStore.linksForSource(src.platform, src.offerId || src.itemId));
+  }
+
   const report = compareLib.compare({
     // 用历史快照时，标题沿用快照里的关键词（命令行可能只给了 --id）
     keyword: (batch && batch.keyword) || keyword,
@@ -842,6 +852,43 @@ async function compareProducts(opts = {}) {
   };
   // 兼容旧字段：以前这里是「列表耗时」，容易误读成总耗时
   report.durationMs = report.timing.totalMs;
+  // ── 候选清单：人工核对台靠图选同款，需要全量候选（含未被规则归组的）──
+  const offerMap = new Map();
+  for (const src of detailed) {
+    const key = `${src.platform}:${src.offerId || src.itemId}`;
+    if (!offerMap.has(key)) {
+      offerMap.set(key, {
+        platform: src.platform,
+        itemId: src.offerId || src.itemId,
+        title: src.title,
+        url: src.url,
+        image: src.image || null,
+        mall: src.mall,
+        specs: [],
+        priceLow: src.price,
+        priceHigh: src.price,
+      });
+    }
+    const offer = offerMap.get(key);
+    offer.specs.push({ specName: src.specName || '', price: src.price, stock: src.stock, moq: src.moq, shipping: src.shipping });
+    offer.priceLow = Math.min(offer.priceLow, src.price);
+    offer.priceHigh = Math.max(offer.priceHigh, src.price);
+  }
+
+  report.candidates = {
+    sources: [...offerMap.values()],
+    retails: retails.map((r) => ({
+      platform: r.platform,
+      itemId: r.itemId,
+      title: r.title,
+      price: r.price,
+      listPrice: r.listPrice,
+      url: r.url,
+      image: r.image || null,
+      mall: r.mall,
+    })),
+  };
+  report.manualStats = matchStore.stats();
   report.detailStats = detailStats;
   report.platforms = fromHistory ? (batch.results || []).map((r) => r.platform) : platforms;
   report.fromHistory = fromHistory;
