@@ -1,18 +1,22 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { Check, ChevronDown, ChevronRight, ImageOff, Link2, Star, ThumbsDown, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Check, ChevronDown, ChevronLeft, ChevronRight, ImageOff, Link2, Maximize2, Minimize2,
+  Star, ThumbsDown, X,
+} from 'lucide-react';
 import type { CompareCandidate, CompareCandidates } from './domain';
 import { platforms as platformMeta, platformKind } from './domain';
 
 /**
- * 人工同款核对台（比价的必经步骤）
+ * 人工同款核对台
  *
- * 规则由人来定，不由平台角色推定：
- *  - **货源**：右键（或点 ⭐）把任意一条候选标成货源。可以是 1688，也可以是
- *    淘宝/京东，甚至是另一个 1688 offer —— 1688 内部同样会撞同款。
- *  - **对比项**：除货源自身外，其余全部候选默认都是对比项候选，
- *    点 ✓ 把它挂到当前货源名下。
+ * 规则由人来定：货源由人标（任意平台，1688 内部撞同款同样适用），
+ * 对比项由人勾。没核对过的两条商品默认不是同款。
  *
- * 不做识图：图是给人看的，判断由人下。确认结果持久化，下次同 SKU 自动命中。
+ * 为「看得快、点得快」而设计：
+ *  - J/K 或 ↑/↓ 切换当前候选，Enter 确认，D 否决，空格开并排大图
+ *  - 大图模式下继续用 J/K 翻，眼睛不用在列表和图之间来回找
+ *  - 图相似度只用于排序与建议，从不自动产生 confirmed
  */
 
 export interface MatchPair {
@@ -27,47 +31,6 @@ export interface MatchPair {
 
 const THUMB = 68;
 
-/** 缩略图：双击打开商品链接（在客户端内置视窗里开，走同一份登录态） */
-function Thumb({ src, alt, onOpen }: { src?: string | null; alt: string; onOpen?: () => void }) {
-  const [failed, setFailed] = useState(false);
-  const box: CSSProperties = { width: THUMB, height: THUMB, borderRadius: 9, flexShrink: 0 };
-  const openProps = onOpen
-    ? {
-        onDoubleClick: (e: React.MouseEvent) => { e.stopPropagation(); onOpen(); },
-        title: '双击打开商品链接',
-        style: { cursor: 'pointer' as const },
-      }
-    : {};
-  if (!src || failed) {
-    return (
-      <div {...openProps} style={{ ...box, ...(openProps.style || {}), background: '#f4f4f7', display: 'grid', placeItems: 'center' }}>
-        <ImageOff size={18} color="#c0c1cd" />
-      </div>
-    );
-  }
-  return (
-    <img
-      src={src}
-      alt={alt}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      {...openProps}
-      style={{ ...box, ...(openProps.style || {}), objectFit: 'cover', background: '#fff', border: '1px solid #eee' }}
-    />
-  );
-}
-
-const CLAMP_ONE: CSSProperties = {
-  display: '-webkit-box',
-  WebkitLineClamp: 1,
-  WebkitBoxOrient: 'vertical',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-};
-
-const keyOf = (c: { platform: string; itemId: string }) => `${c.platform}:${c.itemId}`;
-
-/** 两个 dHash 的相似度（0~1）：逐位汉明距离 */
 function hashSimilarity(h1: string, h2: string): number {
   if (!h1 || !h2 || h1.length !== h2.length) return 0;
   let diff = 0;
@@ -78,12 +41,164 @@ function hashSimilarity(h1: string, h2: string): number {
   return 1 - diff / (h1.length * 4);
 }
 
+const keyOf = (c: { platform: string; itemId: string }) => `${c.platform}:${c.itemId}`;
+
+const CLAMP_ONE: CSSProperties = {
+  display: '-webkit-box',
+  WebkitLineClamp: 1,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
+
+function Thumb({ src, alt, onOpen }: { src?: string | null; alt: string; onOpen?: () => void }) {
+  const [failed, setFailed] = useState(false);
+  const box: CSSProperties = { width: THUMB, height: THUMB, borderRadius: 9, flexShrink: 0 };
+  const openProps = onOpen
+    ? { onDoubleClick: (e: React.MouseEvent) => { e.stopPropagation(); onOpen(); }, title: '双击打开商品链接' }
+    : {};
+  if (!src || failed) {
+    return (
+      <div {...openProps} style={{ ...box, background: '#f4f4f7', display: 'grid', placeItems: 'center', cursor: onOpen ? 'pointer' : 'default' }}>
+        <ImageOff size={18} color="#c0c1cd" />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src} alt={alt} referrerPolicy="no-referrer" onError={() => setFailed(true)} {...openProps}
+      style={{ ...box, objectFit: 'cover', background: '#fff', border: '1px solid #eee', cursor: onOpen ? 'pointer' : 'default' }}
+    />
+  );
+}
+
 function priceOf(c: CompareCandidate) {
   const lo = c.priceLow ?? c.price ?? null;
   const hi = c.priceHigh ?? c.price ?? null;
   if (lo == null) return '价格未知';
   if (hi != null && lo !== hi) return `¥${lo}~${hi}`;
   return `¥${lo}`;
+}
+
+/** 并排大图：左边货源，右边当前候选；可放大看细节 */
+function CompareOverlay({
+  source, target, index, total, zoom, onZoom, onPrev, onNext, onConfirm, onReject, onClose, onOpenUrl,
+}: {
+  source: CompareCandidate | null;
+  target: CompareCandidate | null;
+  index: number;
+  total: number;
+  zoom: number;
+  onZoom: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onConfirm: () => void;
+  onReject: () => void;
+  onClose: () => void;
+  onOpenUrl: (platform: string, url: string) => void;
+}) {
+  const pane = (c: CompareCandidate | null, label: string) => {
+    const url = c?.url || null;
+    return (
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ fontSize: 11.5, color: '#9a9bab', marginBottom: 6, display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span>{label}</span>
+          {c && (
+            <>
+              <span style={{ color: platformMeta[c.platform]?.color || '#7a7a8c', fontWeight: 600 }}>
+                {platformMeta[c.platform]?.label || c.platform}
+              </span>
+              <span style={{ fontWeight: 600, color: '#16213e' }}>{priceOf(c)}</span>
+            </>
+          )}
+          {url && (
+            <button
+              className="button ghost small"
+              style={{ marginLeft: 'auto', fontSize: 11 }}
+              onClick={() => onOpenUrl(c!.platform, url)}
+            >
+              <Link2 size={11} /> 打开
+            </button>
+          )}
+        </div>
+
+        <div
+          style={{
+            flex: 1, minHeight: 0, borderRadius: 10, background: '#f7f7fa',
+            border: '1px solid #eef0f5', overflow: 'auto', display: 'grid', placeItems: 'center',
+          }}
+        >
+          {c?.image ? (
+            <img
+              src={c.image}
+              alt={c.title}
+              referrerPolicy="no-referrer"
+              style={{
+                width: zoom > 1 ? `${zoom * 100}%` : 'auto',
+                maxWidth: zoom > 1 ? 'none' : '100%',
+                maxHeight: zoom > 1 ? 'none' : '100%',
+                objectFit: 'contain',
+                cursor: zoom > 1 ? 'zoom-out' : 'zoom-in',
+              }}
+              onClick={onZoom}
+            />
+          ) : (
+            <div style={{ padding: 30, color: '#b8b9c6', fontSize: 12 }}>该来源本次未采集图片</div>
+          )}
+        </div>
+
+        <div title={c?.title} style={{ fontSize: 12, color: '#4a4b5c', marginTop: 8, lineHeight: 1.5, minHeight: 36 }}>
+          {c?.title || '—'}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      data-overlay="1"
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(22,33,62,.55)', zIndex: 60,
+        display: 'grid', placeItems: 'center', padding: 24,
+      }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div style={{ background: '#fff', borderRadius: 14, width: 'min(1180px, 96vw)', height: 'min(760px, 90vh)', display: 'flex', flexDirection: 'column', padding: '14px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+          <strong style={{ fontSize: 13.5 }}>并排对比</strong>
+          <span style={{ fontSize: 11.5, color: '#9a9bab' }}>{index + 1} / {total}</span>
+          <span style={{ fontSize: 11, color: '#b8b9c6' }}>J/K 切换 · Enter 同款 · D 否决 · 空格/点击图 缩放 · Esc 关闭</span>
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+            <button className="button secondary small" onClick={onPrev} disabled={index <= 0}>
+              <ChevronLeft size={13} /> 上一个
+            </button>
+            <button className="button secondary small" onClick={onNext} disabled={index >= total - 1}>
+              下一个 <ChevronRight size={13} />
+            </button>
+            <button className="button secondary small" onClick={onZoom} title="缩放">
+              {zoom > 1 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+            <button className="button ghost small" onClick={onClose}><X size={14} /></button>
+          </span>
+        </div>
+
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
+          {pane(source, '货源')}
+          <div style={{ width: 1, background: '#eef0f5' }} />
+          {pane(target, '当前候选')}
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, marginTop: 10, justifyContent: 'center' }}>
+          <button className="button primary" onClick={onConfirm} style={{ background: '#12805a' }}>
+            <Check size={15} /> 是同款（Enter）
+          </button>
+          <button className="button secondary" onClick={onReject} style={{ color: '#b3261e', borderColor: '#f0b3ad' }}>
+            <ThumbsDown size={14} /> 不是同款（D）
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function MatchBoard({
@@ -103,7 +218,6 @@ export function MatchBoard({
   onUnmarkSource: (c: { platform: string; itemId: string }) => void;
   onSave: (pairs: MatchPair[]) => void;
   onClose: () => void;
-  /** 双击缩略图：在客户端内置视窗打开商品页 */
   onOpenUrl: (platform: string, url: string) => void;
 }) {
   const [picked, setPicked] = useState<Record<string, Set<string>>>(() => {
@@ -118,8 +232,15 @@ export function MatchBoard({
   });
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [showRefs, setShowRefs] = useState(false);
+  const [sortBy, setSortBy] = useState<'price' | 'image'>('price');
+  const [onlySimilar, setOnlySimilar] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const [overlay, setOverlay] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  // 全部候选按价格升序（找便宜货是主线）
   const all = useMemo(() => {
     const map = new Map<string, CompareCandidate>();
     for (const c of candidates.sources) map.set(keyOf(c), c);
@@ -132,19 +253,14 @@ export function MatchBoard({
   const sourceKeys = useMemo(() => new Set(markedSources.map(keyOf)), [markedSources]);
   const active = markedSources.find((s) => keyOf(s) === activeKey) || markedSources[0] || null;
   const activeK = active ? keyOf(active) : null;
+  const activeItem = useMemo(() => all.find((c) => keyOf(c) === activeK) || null, [all, activeK]);
 
-  // 排序/筛选：默认价格升序；可切到「图相似」优先（人工核验主要靠看，图先对齐更省眼）
-  const [sortBy, setSortBy] = useState<'price' | 'image'>('price');
-  const [onlySimilar, setOnlySimilar] = useState(false);
-
-  /** 与当前货源的图片相似度（0~1）。同一 imageId 直接视为 1。 */
-  const simOf = (c: CompareCandidate): number => {
-    const src = all.find((x) => keyOf(x) === activeK);
-    if (!src || !c) return 0;
-    if (src.imageId && c.imageId && src.imageId === c.imageId) return 1;
-    if (!src.imageHash || !c.imageHash) return 0;
-    return hashSimilarity(src.imageHash, c.imageHash);
-  };
+  const simOf = useCallback((c: CompareCandidate): number => {
+    if (!activeItem || !c) return 0;
+    if (activeItem.imageId && c.imageId && activeItem.imageId === c.imageId) return 1;
+    if (!activeItem.imageHash || !c.imageHash) return 0;
+    return hashSimilarity(activeItem.imageHash, c.imageHash);
+  }, [activeItem]);
 
   const targetsShown = useMemo(() => {
     const kw = filter.trim().toLowerCase();
@@ -153,22 +269,10 @@ export function MatchBoard({
       if (!kw) return true;
       return c.title.toLowerCase().includes(kw);
     });
-    if (onlySimilar && activeK) {
-      list = list.filter((c) => simOf(c) >= 0.7);
-    }
+    if (onlySimilar && activeK) list = list.filter((c) => simOf(c) >= 0.7);
     return list;
-  }, [all, filter, activeK, onlySimilar, sortBy]);
+  }, [all, filter, activeK, onlySimilar, simOf]);
 
-  /** 高于阈值且未被人工否决的建议项 */
-  const suggestions = useMemo(() => {
-    if (!activeK) return [] as CompareCandidate[];
-    return targetsShown.filter((c) => simOf(c) >= 0.7 && !rejected[activeK]?.has(keyOf(c)));
-  }, [targetsShown, activeK, picked, rejected, sortBy]);
-
-  // 参考源（聚合站 / 批发站）默认收起：它们不卖货，混在零售渠道里会误导
-  const [showRefs, setShowRefs] = useState(false);
-
-  // 按平台分组：平台内部按价格升序，平台之间按各自最低价升序（便宜的排前面）
   const grouped = useMemo(() => {
     const m = new Map<string, CompareCandidate[]>();
     for (const t of targetsShown) {
@@ -185,11 +289,13 @@ export function MatchBoard({
           return (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity);
         });
         const prices = sorted.map((x) => x.priceLow ?? x.price ?? Infinity).filter((x) => Number.isFinite(x));
-        const kind = platformKind(platform);
-        return { platform, list: sorted, minPrice: prices.length ? Math.min(...prices) : Infinity, kind };
+        return {
+          platform, list: sorted,
+          minPrice: prices.length ? Math.min(...prices) : Infinity,
+          kind: platformKind(platform),
+        };
       })
       .sort((a, b) => {
-        // 零售渠道永远排前面；参考源内部再按价格
         const rank = (k: string) => (k === 'retail' ? 0 : 1);
         if (rank(a.kind) !== rank(b.kind)) return rank(a.kind) - rank(b.kind);
         if (sortBy === 'image') {
@@ -200,35 +306,36 @@ export function MatchBoard({
         return a.minPrice - b.minPrice;
       })
       .filter((g) => showRefs || g.kind === 'retail');
-  }, [targetsShown, showRefs]);
+  }, [targetsShown, showRefs, sortBy, simOf]);
+
+  /** 扁平顺序（与渲染一致），供键盘游标使用 */
+  const flat = useMemo(() => grouped.flatMap((g) => g.list), [grouped]);
+  const current = flat[cursor] || null;
+
+  useEffect(() => { setCursor((c) => Math.min(c, Math.max(0, flat.length - 1))); }, [flat.length]);
 
   const hiddenRefCount = useMemo(
     () => all.filter((c) => platformKind(c.platform) !== 'retail' && (activeK ? keyOf(c) !== activeK : true)).length,
     [all, activeK]
   );
-  const refGroupCount = useMemo(() => {
-    const set = new Set(all.filter((c) => platformKind(c.platform) !== 'retail').map((c) => c.platform));
-    return set.size;
-  }, [all]);
-
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const toggleGroup = (platform: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(platform)) next.delete(platform);
-      else next.add(platform);
-      return next;
-    });
-  const allCollapsed = grouped.length > 0 && grouped.every((g) => collapsed.has(g.platform));
+  const refGroupCount = useMemo(
+    () => new Set(all.filter((c) => platformKind(c.platform) !== 'retail').map((c) => c.platform)).size,
+    [all]
+  );
 
   const totalPicked = Object.values(picked).reduce((n, s) => n + s.size, 0);
+  const decided = activeK ? (picked[activeK]?.size || 0) + (rejected[activeK]?.size || 0) : 0;
 
-  const togglePick = (rk: string) => {
+  const suggestions = useMemo(() => {
+    if (!activeK) return [] as CompareCandidate[];
+    return flat.filter((c) => simOf(c) >= 0.7 && !rejected[activeK]?.has(keyOf(c)));
+  }, [flat, activeK, rejected, simOf]);
+
+  const togglePick = useCallback((rk: string) => {
     if (!activeK) return;
     setPicked((prev) => {
       const cur = new Set(prev[activeK] || []);
-      if (cur.has(rk)) cur.delete(rk);
-      else cur.add(rk);
+      if (cur.has(rk)) cur.delete(rk); else cur.add(rk);
       return { ...prev, [activeK]: cur };
     });
     setRejected((prev) => {
@@ -236,14 +343,13 @@ export function MatchBoard({
       cur.delete(rk);
       return { ...prev, [activeK]: cur };
     });
-  };
+  }, [activeK]);
 
-  const toggleReject = (rk: string) => {
+  const toggleReject = useCallback((rk: string) => {
     if (!activeK) return;
     setRejected((prev) => {
       const cur = new Set(prev[activeK] || []);
-      if (cur.has(rk)) cur.delete(rk);
-      else cur.add(rk);
+      if (cur.has(rk)) cur.delete(rk); else cur.add(rk);
       return { ...prev, [activeK]: cur };
     });
     setPicked((prev) => {
@@ -251,7 +357,50 @@ export function MatchBoard({
       cur.delete(rk);
       return { ...prev, [activeK]: cur };
     });
-  };
+  }, [activeK]);
+
+  const step = useCallback((delta: number) => {
+    setCursor((c) => {
+      const next = Math.min(Math.max(0, c + delta), Math.max(0, flat.length - 1));
+      return next;
+    });
+  }, [flat.length]);
+
+  /** 键盘核验流：眼睛不用离图 */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const rk = current ? keyOf(current) : null;
+
+      switch (e.key) {
+        case 'j': case 'J': case 'ArrowDown':
+          e.preventDefault(); step(1); return;
+        case 'k': case 'K': case 'ArrowUp':
+          e.preventDefault(); step(-1); return;
+        case 'Enter': case 'y': case 'Y':
+          if (rk) { e.preventDefault(); togglePick(rk); step(1); } return;
+        case 'd': case 'D': case 'n': case 'N':
+          if (rk) { e.preventDefault(); toggleReject(rk); step(1); } return;
+        case ' ':
+          e.preventDefault(); setOverlay((v) => !v); return;
+        case 'Escape':
+          e.preventDefault();
+          if (overlay) setOverlay(false); else onClose();
+          return;
+        default:
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [current, step, togglePick, toggleReject, overlay, onClose]);
+
+  /** 游标行滚进视野 */
+  useEffect(() => {
+    if (!current || !listRef.current) return;
+    const el = listRef.current.querySelector<HTMLElement>(`[data-rk="${CSS.escape(keyOf(current))}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [cursor, current]);
 
   const save = () => {
     const pairs: MatchPair[] = [];
@@ -261,13 +410,9 @@ export function MatchBoard({
         const [tp, ti] = rk.split(':');
         const target = all.find((c) => c.platform === tp && c.itemId === ti);
         pairs.push({
-          sourcePlatform: s.platform,
-          sourceItemId: s.itemId,
-          targetPlatform: tp,
-          targetItemId: ti,
-          status,
-          title: s.title,
-          targetTitle: target?.title,
+          sourcePlatform: s.platform, sourceItemId: s.itemId,
+          targetPlatform: tp, targetItemId: ti, status,
+          title: s.title, targetTitle: target?.title,
         });
       };
       for (const rk of picked[sk] || []) push(rk, 'confirmed');
@@ -286,11 +431,15 @@ export function MatchBoard({
         <Link2 size={16} color="#7d6bf5" />
         <strong style={{ fontSize: 14 }}>第 2 步 · 人工核对</strong>
         <span style={{ fontSize: 11.5, color: '#9a9bab' }}>
-          右键任意商品「标为货源」→ 在右边勾选它的同款对比项。没核对过的不参与比价。
+          右键任意商品「标为货源」→ 右边勾选同款对比项
         </span>
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span style={{ fontSize: 11, color: '#b8b9c6' }}>
+          J/K 切换 · Enter 同款 · D 否决 · 空格 大图
+        </span>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
           <span style={{ fontSize: 11.5, color: '#7d6bf5' }}>
-            货源 {markedSources.length} · 已勾 {totalPicked} 对
+            货源 {markedSources.length} · 已勾 {totalPicked}
+            {activeK ? ` · 本货源已核 ${decided}/${flat.length}` : ''}
           </span>
           <button className="button primary small" onClick={save} disabled={!markedSources.length}>
             <Check size={13} /> 保存
@@ -301,7 +450,7 @@ export function MatchBoard({
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(250px, 0.85fr) minmax(380px, 1.6fr)' }}>
         {/* 左：已标货源 */}
-        <div style={{ borderRight: '1px solid #f2f3f5', maxHeight: 540, overflowY: 'auto' }}>
+        <div style={{ borderRight: '1px solid #f2f3f5', maxHeight: 560, overflowY: 'auto' }}>
           <div style={{ padding: '8px 12px', fontSize: 11, color: '#9a9bab', background: '#fbfbfd', position: 'sticky', top: 0 }}>
             货源（你标记的）· {markedSources.length} 个
           </div>
@@ -320,17 +469,13 @@ export function MatchBoard({
             return (
               <div
                 key={sk}
-                onClick={() => setActiveKey(sk)}
+                onClick={() => { setActiveKey(sk); setCursor(0); }}
                 style={{
                   display: 'flex', gap: 10, padding: '9px 12px', cursor: 'pointer',
                   borderTop: '1px solid #f7f7fa', background: on ? '#f6f3ff' : '#fff', alignItems: 'center',
                 }}
               >
-                <Thumb
-                  src={item?.image}
-                  alt={s.title}
-                  onOpen={item?.url ? () => onOpenUrl(s.platform, item.url as string) : undefined}
-                />
+                <Thumb src={item?.image} alt={s.title} onOpen={item?.url ? () => onOpenUrl(s.platform, item.url as string) : undefined} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div title={s.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
                     {s.title}
@@ -344,7 +489,7 @@ export function MatchBoard({
                 </div>
                 {n > 0 && (
                   <span style={{ fontSize: 10.5, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '1px 5px' }}>
-                    已勾 {n}
+                    已核 {n}
                   </span>
                 )}
                 <button
@@ -360,49 +505,48 @@ export function MatchBoard({
           })}
         </div>
 
-        {/* 右：全部候选（除货源自身），可勾为对比项 */}
-        <div style={{ maxHeight: 540, overflowY: 'auto' }}>
-          <div style={{ padding: '8px 12px', background: '#fbfbfd', position: 'sticky', top: 0, display: 'flex', gap: 8, alignItems: 'center' }}>
+        {/* 右：对比项候选 */}
+        <div style={{ maxHeight: 560, overflowY: 'auto' }} ref={listRef}>
+          <div style={{ padding: '7px 12px', background: '#fbfbfd', position: 'sticky', top: 0, zIndex: 2, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11, color: '#9a9bab' }}>
-              对比项候选 · {targetsShown.length} 个
-              {active ? `（勾给「${active.title.slice(0, 12)}…」）` : '（先标一个货源）'}
+              对比项候选 · {flat.length} 个
+              {active ? `（勾给「${active.title.slice(0, 10)}…」）` : '（先标一个货源）'}
             </span>
-            <span style={{ display: 'inline-flex', gap: 4, background: '#f2f2f7', borderRadius: 7, padding: 2 }}>
+
+            <span style={{ display: 'inline-flex', gap: 4, background: '#f2f2f7', borderRadius: 7, padding: 2, marginLeft: 'auto' }}>
               {([['price', '价格'], ['image', '图相似']] as const).map(([k, label]) => (
                 <button
-                  key={k}
-                  onClick={() => setSortBy(k)}
+                  key={k} onClick={() => setSortBy(k)}
                   style={{
                     padding: '2px 8px', borderRadius: 6, border: 0, fontSize: 11,
                     background: sortBy === k ? '#fff' : 'transparent',
-                    color: sortBy === k ? '#5a4bd6' : '#8a8b9c',
-                    fontWeight: sortBy === k ? 600 : 400,
+                    color: sortBy === k ? '#5a4bd6' : '#8a8b9c', fontWeight: sortBy === k ? 600 : 400,
                   }}
                 >
                   {label}
                 </button>
               ))}
             </span>
+
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#6b6c80', whiteSpace: 'nowrap' }}>
               <input type="checkbox" checked={onlySimilar} onChange={(e) => setOnlySimilar(e.target.checked)} />
               只看相似
             </label>
+
             {activeK && suggestions.length > 0 && (
               <button
-                className="button tinted small"
-                style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                className="button tinted small" style={{ fontSize: 11, whiteSpace: 'nowrap' }}
                 title="把图片相似度 ≥70% 的候选一次性勾上（仍可逐条取消）"
-                onClick={() => {
-                  setPicked((prev) => {
-                    const cur = new Set(prev[activeK] || []);
-                    for (const c of suggestions) cur.add(keyOf(c));
-                    return { ...prev, [activeK]: cur };
-                  });
-                }}
+                onClick={() => setPicked((prev) => {
+                  const cur = new Set(prev[activeK] || []);
+                  for (const c of suggestions) cur.add(keyOf(c));
+                  return { ...prev, [activeK]: cur };
+                })}
               >
                 采用建议 {suggestions.length}
               </button>
             )}
+
             {refGroupCount > 0 && (
               <button
                 className="button ghost small"
@@ -410,42 +554,42 @@ export function MatchBoard({
                 title="1688 是批发价、慢慢买/购物党是第三方比价站 —— 都不算你的销售渠道"
                 onClick={() => setShowRefs((v) => !v)}
               >
-                {showRefs ? '隐藏参考源' : `显示参考源（${refGroupCount} 个站 · ${hiddenRefCount} 条）`}
+                {showRefs ? '隐藏参考源' : `参考源（${refGroupCount} 站 · ${hiddenRefCount} 条）`}
               </button>
             )}
+
             <button
               className="button ghost small"
-              style={{ marginLeft: 'auto', fontSize: 11, color: '#7d6bf5' }}
-              onClick={() =>
-                setCollapsed(allCollapsed ? new Set() : new Set(grouped.map((g) => g.platform)))
-              }
+              style={{ fontSize: 11, color: '#7d6bf5' }}
+              onClick={() => setCollapsed(grouped.length > 0 && grouped.every((g) => collapsed.has(g.platform)) ? new Set() : new Set(grouped.map((g) => g.platform)))}
             >
-              {allCollapsed ? '全部展开' : '全部折叠'}
+              {grouped.length > 0 && grouped.every((g) => collapsed.has(g.platform)) ? '全部展开' : '全部折叠'}
             </button>
+
             <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              value={filter} onChange={(e) => setFilter(e.target.value)}
               placeholder="筛选标题"
-              style={{ width: 120, padding: '4px 8px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 11.5 }}
+              style={{ width: 110, padding: '4px 8px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 11.5 }}
             />
           </div>
 
           {grouped.length === 0 && (
-            <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: '#9a9bab' }}>
-              没有匹配的候选
-            </div>
+            <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: '#9a9bab' }}>没有匹配的候选</div>
           )}
 
           {grouped.map((g) => {
             const isCollapsed = collapsed.has(g.platform);
+            const meta = platformMeta[g.platform];
             const pickedInGroup = activeK ? g.list.filter((r) => picked[activeK]?.has(keyOf(r))).length : 0;
             const rejectedInGroup = activeK ? g.list.filter((r) => rejected[activeK]?.has(keyOf(r))).length : 0;
-            const meta = platformMeta[g.platform];
             return (
               <div key={g.platform}>
-                {/* 平台组头：可折叠 */}
                 <button
-                  onClick={() => toggleGroup(g.platform)}
+                  onClick={() => setCollapsed((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(g.platform)) next.delete(g.platform); else next.add(g.platform);
+                    return next;
+                  })}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
                     padding: '7px 12px', border: 0, borderTop: '1px solid #eef0f5',
@@ -465,14 +609,10 @@ export function MatchBoard({
                     </span>
                   )}
                   {pickedInGroup > 0 && (
-                    <span style={{ fontSize: 10.5, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '0 5px' }}>
-                      已勾 {pickedInGroup}
-                    </span>
+                    <span style={{ fontSize: 10.5, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '0 5px' }}>已勾 {pickedInGroup}</span>
                   )}
                   {rejectedInGroup > 0 && (
-                    <span style={{ fontSize: 10.5, color: '#b3261e', background: '#fdecea', borderRadius: 6, padding: '0 5px' }}>
-                      排除 {rejectedInGroup}
-                    </span>
+                    <span style={{ fontSize: 10.5, color: '#b3261e', background: '#fdecea', borderRadius: 6, padding: '0 5px' }}>排除 {rejectedInGroup}</span>
                   )}
                 </button>
 
@@ -481,14 +621,18 @@ export function MatchBoard({
                   const isPicked = !!activeK && picked[activeK]?.has(rk);
                   const isRejected = !!activeK && rejected[activeK]?.has(rk);
                   const isSource = sourceKeys.has(rk);
+                  const isCursor = current ? keyOf(current) === rk : false;
                   return (
                     <div
                       key={rk}
+                      data-rk={rk}
+                      onMouseEnter={() => setCursor(flat.findIndex((x) => keyOf(x) === rk))}
                       onContextMenu={(e) => { e.preventDefault(); if (isSource) onUnmarkSource(r); else onMarkSource(r); }}
                       style={{
                         display: 'flex', gap: 10, padding: '9px 12px', alignItems: 'center',
                         borderTop: '1px solid #f7f7fa',
-                        background: isPicked ? '#f2fbf6' : isRejected ? '#fdf3f2' : isSource ? '#fffdf2' : '#fff',
+                        background: isCursor ? '#eef2ff' : isPicked ? '#f2fbf6' : isRejected ? '#fdf3f2' : isSource ? '#fffdf2' : '#fff',
+                        boxShadow: isCursor ? 'inset 3px 0 0 #5754df' : 'none',
                       }}
                     >
                       <Thumb src={r.image} alt={r.title} onOpen={r.url ? () => onOpenUrl(r.platform, r.url as string) : undefined} />
@@ -496,10 +640,38 @@ export function MatchBoard({
                         <div title={r.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
                           {r.title}
                         </div>
-                        <div style={{ fontSize: 12.5, marginTop: 3 }}>
+                        <div style={{ fontSize: 12.5, marginTop: 3, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 600 }}>{priceOf(r)}</span>
+                          {activeK && (() => {
+                            const sim = simOf(r);
+                            if (sim < 0.55) return null;
+                            const same = sim >= 0.999;
+                            return (
+                              <span
+                                title={same ? '图片文件名完全相同：卖家复用了同一张主图' : `图片感知哈希相似度 ${(sim * 100).toFixed(0)}%（仅供排序参考）`}
+                                style={{
+                                  fontSize: 10, padding: '0 5px', borderRadius: 5, whiteSpace: 'nowrap',
+                                  color: same ? '#0f5132' : sim >= 0.7 ? '#127a45' : '#8a8b9c',
+                                  background: same ? '#d7f5e3' : sim >= 0.7 ? '#eafaf1' : '#f4f4f7',
+                                  border: `1px solid ${sim >= 0.7 ? '#b7e4cc' : '#e6e7ee'}`,
+                                }}
+                              >
+                                {same ? '同图' : `图 ${(sim * 100).toFixed(0)}%`}
+                              </span>
+                            );
+                          })()}
+                          {r.via && (
+                            <span
+                              title={r.platformLearned
+                                ? `你打开过这条商品，已解析出真实平台（${platformMeta[r.platform]?.label || r.platform}）`
+                                : `由${platformMeta[r.via]?.label || r.via}发现，已归到${platformMeta[r.platform]?.label || r.platform}`}
+                              style={{ fontSize: 10, color: '#5a4bd6', background: '#f2efff', border: '1px solid #ddd6ff', borderRadius: 5, padding: '0 5px', whiteSpace: 'nowrap' }}
+                            >
+                              {r.platformLearned ? '已解析' : `经${platformMeta[r.via]?.label || r.via}`}
+                            </span>
+                          )}
                           {r.mall && (
-                            <span title={r.mall} style={{ ...CLAMP_ONE, display: 'inline-block', maxWidth: 160, verticalAlign: 'bottom', color: '#9a9bab', fontSize: 11, marginLeft: 6 }}>
+                            <span title={r.mall} style={{ ...CLAMP_ONE, maxWidth: 150, color: '#9a9bab', fontSize: 11 }}>
                               {r.mall}
                             </span>
                           )}
@@ -520,7 +692,7 @@ export function MatchBoard({
                       </button>
 
                       <button
-                        title="确认是同款对比项"
+                        title="确认是同款对比项（Enter）"
                         onClick={() => togglePick(rk)}
                         disabled={!activeK}
                         style={{
@@ -534,7 +706,7 @@ export function MatchBoard({
                         <Check size={15} />
                       </button>
                       <button
-                        title="确认不是同款"
+                        title="确认不是同款（D）"
                         onClick={() => toggleReject(rk)}
                         disabled={!activeK}
                         style={{
@@ -555,6 +727,26 @@ export function MatchBoard({
           })}
         </div>
       </div>
+
+      {/* 大图必须 portal 到 body：外层卡片有 overflow:hidden，
+          position:fixed 在里面会被裁剪掉（实测截图里完全看不到）*/}
+      {overlay && current && createPortal(
+        <CompareOverlay
+          source={activeItem}
+          target={current}
+          index={cursor}
+          total={flat.length}
+          zoom={zoom}
+          onZoom={() => setZoom((z) => (z > 1 ? 1 : 2))}
+          onPrev={() => step(-1)}
+          onNext={() => step(1)}
+          onConfirm={() => { togglePick(keyOf(current)); step(1); }}
+          onReject={() => { toggleReject(keyOf(current)); step(1); }}
+          onClose={() => setOverlay(false)}
+          onOpenUrl={onOpenUrl}
+        />,
+        document.body
+      )}
     </div>
   );
 }
