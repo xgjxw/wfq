@@ -6,7 +6,7 @@
  * 这里**只做类型声明，不重复解析逻辑**。
  */
 
-export type Page = 'platforms' | 'logs';
+export type Page = 'platforms' | 'compare' | 'logs';
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -125,6 +125,134 @@ export interface BatchResult {
   view?: { sort?: string; top?: number };
 }
 
+// ───────────────────────── 智能比价 ─────────────────────────
+//
+// 结构与 desktop/compare.cjs 的输出一一对应，界面不重算任何价格。
+
+export interface CompareAssumptions {
+  feeRates: Record<string, number>;
+  packagingCost: number;
+  afterSalesRate: number;
+  shippingPerUnit: number;
+  targetContribution: number;
+}
+
+export interface CompareCost {
+  purchase: number;
+  shipping: number;
+  packaging: number;
+  afterSales: number;
+  total: number;
+  shippingKnown: boolean;
+}
+
+export interface CompareSource {
+  platform: string;
+  itemId: string;
+  title: string;
+  url: string | null;
+  price: number;
+  specName?: string;
+  stock?: number | null;
+  moq?: number | null;
+  shipping?: number | null;
+  priceSource?: 'detail-sku' | 'list-approx';
+}
+
+/** P25 / 中位 / P75 三档 */
+export interface PriceBand {
+  n: number;
+  low: number;
+  high: number;
+  p25: number;
+  median: number;
+  p75: number;
+  spread: number | null;
+}
+
+export interface PlanScenario {
+  label: string;
+  price: number;
+  fee: number;
+  contribution: number;
+}
+
+export interface ComparePlan {
+  platform: string;
+  band: PriceBand;
+  feeRate: number;
+  scenarios: { conservative: PlanScenario; neutral: PlanScenario; optimistic: PlanScenario };
+  listPrice: number;
+  medianPrice: number;
+  fee: number;
+  contribution: number;
+  conservativeContribution: number;
+  neutralContribution: number;
+  optimisticContribution: number;
+  breakeven: number;
+  targetPrice: number;
+  verdict: 'recommended' | 'possible' | 'no_margin';
+  note: string;
+}
+
+export interface CompareRetail {
+  platform: string;
+  itemId: string;
+  title: string;
+  price: number;
+  url?: string | null;
+  mall?: string | null;
+  listPrice?: number | null;
+  matchLevel?: 'strong' | 'weak';
+}
+
+export interface CompareGroup {
+  groupId: string;
+  title: string;
+  level: 'strong' | 'weak' | 'conflict';
+  reasons: string[];
+  sources: CompareSource[];
+  retails: CompareRetail[];
+  cost: CompareCost | null;
+  plans: ComparePlan[];
+  best: ComparePlan | null;
+}
+
+export interface ComparePlatformStatus {
+  platform: string;
+  ok: boolean;
+  count: number;
+  error: string | null;
+  guard: string | null;
+  needsVerification: boolean;
+  retryAfterSeconds: number | null;
+  role: 'source' | 'retail';
+}
+
+export interface CompareReport {
+  keyword: string;
+  observedAt: string;
+  assumptions: CompareAssumptions;
+  groups: CompareGroup[];
+  summary: {
+    groupCount: number;
+    strongCount: number;
+    conflictCount: number;
+    recommendedCount: number;
+    possibleCount: number;
+    conservativePositiveCount?: number;
+    sourceCount: number;
+    retailCount: number;
+    sourceMedian: number | null;
+    retailMedian: number | null;
+  };
+  caveats: string[];
+  platformStatus?: ComparePlatformStatus[];
+  sourceCount?: number;
+  retailCount?: number;
+  timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number };
+}
+
 // ───────────────────────── 日志 ─────────────────────────
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -217,6 +345,14 @@ declare global {
       }>;
       solveSlider?: (platformId: string) => Promise<{ ok: boolean; message: string; after?: string }>;
       openInApp?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
+      compare?: (opts: {
+        keyword: string;
+        platforms: string[];
+        limit?: number;
+        detailTop?: number;
+        assumptions?: Partial<CompareAssumptions>;
+      }) => Promise<CompareReport>;
+      compareProgress?: () => Promise<{ phase?: string; message?: string; at?: number } | null>;
       copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;
       searchPlatform: (platformId: string, keyword: string, limit: number) => Promise<ElectronSearchResult>;
       searchPlatforms?: (

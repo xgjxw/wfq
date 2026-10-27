@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, ListTree, Menu, MonitorCheck, Wind, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, ListTree, Menu, MonitorCheck, Sparkles, Wind, X } from 'lucide-react';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
 import { PlatformsPage } from './PlatformsPage';
+import { ComparePage } from './ComparePage';
 import { LogsPage } from './LogsPage';
 
 const navigation = [
   { id: 'platforms' as const, name: '平台工作台', english: 'Platforms', icon: MonitorCheck },
+  { id: 'compare' as const, name: '智能比价', english: 'Compare', icon: Sparkles },
   { id: 'logs' as const, name: '运行日志', english: 'Logs', icon: ListTree },
 ];
 
@@ -95,6 +97,7 @@ export default function App() {
 
         <main id="main-content" tabIndex={-1}>
           {page === 'platforms' && <PlatformsPage notify={notify} />}
+          {page === 'compare' && <ComparePage notify={notify} />}
           {page === 'logs' && <LogsPage notify={notify} />}
           <footer className="app-footer">
             <span>望风起 <i />见趋势，识先机。</span>

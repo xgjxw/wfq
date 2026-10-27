@@ -183,6 +183,7 @@ ipcMain.handle('solve-slider', async (_e, platformId) => core.solveSlider(platfo
 
 // ── 智能比价 ──
 ipcMain.handle('compare', async (_e, opts) => core.compareProducts(opts || {}));
+ipcMain.handle('compare-progress', async () => core.compareProgressState());
 
 // ── 商品详情（确切价） ──
 ipcMain.handle('fetch-detail', async (_e, { platformId, itemId }) => core.fetchDetail(platformId, itemId));
