@@ -140,6 +140,45 @@ module.exports = {
           .map(x => (x.innerText || '').trim())
           .filter(Boolean);
 
+        // 真实平台归属：购物党自己不卖货，卡片上会标「京东/天猫/淘宝/拼多多」
+        // 优先读直达链接域名，其次读平台标识文本/图标，最后退回店铺名猜测
+        let real_url = '';
+        for (const link2 of card.querySelectorAll('a[href]')) {
+          const h = link2.href || '';
+          if (/item\.jd\.com|item\.m\.jd\.com|u\.jd\.com|item\.taobao\.com|detail\.tmall\.com|detail\.tmall\.hk|mobile\.yangkeduo\.com|haohuo\.jinritemai\.com|detail\.1688\.com/.test(h)) {
+            real_url = h;
+            break;
+          }
+        }
+
+        const badgeText = [
+          (card.querySelector('.site-ico, .site-icon, .platform, [class*="siteLogo"], [class*="platform"]') || {}).className || '',
+          (card.querySelector('.site-ico, .site-icon, .platform, [class*="siteLogo"], [class*="platform"]') || {}).textContent || '',
+          ...( [...card.querySelectorAll('img[src*="jd"], img[src*="taobao"], img[src*="tmall"], img[src*="pinduoduo"], img[src*="yangkeduo"]')]
+                .map(el => (el.getAttribute('src') || '')) ),
+        ].join(' ');
+
+        const iconSrc = [...card.querySelectorAll('img')]
+          .map(el => (el.getAttribute('src') || '') + ' ' + (el.getAttribute('class') || ''))
+          .join(' ');
+        const hint = (badgeText + ' ' + iconSrc + ' ' + (card.innerText || '')).toLowerCase();
+
+        let real_platform = '';
+        if (real_url) {
+          if (/item\.jd\.com|u\.jd\.com/.test(real_url)) real_platform = 'jd';
+          else if (/taobao\.com|tmall\.com|tmall\.hk/.test(real_url)) real_platform = 'taobao';
+          else if (/yangkeduo|pinduoduo/.test(real_url)) real_platform = 'pdd';
+          else if (/jinritemai/.test(real_url)) real_platform = 'douyin';
+          else if (/1688\.com/.test(real_url)) real_platform = '1688';
+        }
+        if (!real_platform) {
+          if (/京东|jd\.com|jd-/.test(hint)) real_platform = 'jd';
+          else if (/天猫|淘宝|taobao|tmall/.test(hint)) real_platform = 'taobao';
+          else if (/拼多多|pinduoduo|yangkeduo/.test(hint)) real_platform = 'pdd';
+          else if (/抖音|jinritemai/.test(hint)) real_platform = 'douyin';
+          else if (/1688|阿里巴巴/.test(hint)) real_platform = '1688';
+        }
+
         const img = card.querySelector('img');
         let image_url = '';
         if (img) {
@@ -157,6 +196,8 @@ module.exports = {
           price_signal: signals.join(' ').slice(0, 100),
           mall: mall.slice(0, 50),
           image_url,
+          real_platform,
+          real_url,
           text: (card.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 200)
         });
       }

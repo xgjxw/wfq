@@ -1013,6 +1013,91 @@ function renderCompareShare(payload) {
   return out.join('\n');
 }
 
+/**
+ * 人工确认后的核算结果（三步流程的第 3 步）
+ * 与旧版 compare 的渲染区分：这里每个货源组带 targets（三分：listing/peer/reference）
+ */
+function renderConfirmedText(payload, painter) {
+  const out = [];
+  const s = payload.summary || {};
+  const modeLabel = payload.assumptions && payload.assumptions.mode === 'dropship' ? '一件代发' : '囤货发货';
+  out.push(
+    `${painter.bold(payload.keyword || '')}  ·  ${modeLabel}  ·  ${s.groupCount || 0} 个货源组  ·  ` +
+      `${s.targetCount || 0} 个对比项  ·  保守口径下 ${s.conservativePositiveCount || 0} 组有空间`
+  );
+  if (payload.observedAt) {
+    out.push(painter.grey(`ⓘ ${payload.fromHistory ? '数据来自搜索历史' : '页面抓取值'} ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
+  }
+  out.push(painter.grey('ⓘ 只统计人工确认过的配对；未核对的商品不参与比价'));
+
+  for (const g of payload.groups || []) {
+    out.push('');
+    const src = (g.sources || [])[0] || {};
+    out.push(painter.bold(`组 ${String(g.groupId || '').replace('g', '')}  ${truncate(g.title, 40)}`));
+
+    for (const [i, sp] of (g.sources || []).slice(0, 3).entries()) {
+      const bits = [`¥${sp.price}`];
+      if (sp.moq != null) bits.push(`起批 ${sp.moq} 件`);
+      if (sp.shipping != null) bits.push(`运费 ¥${sp.shipping}`);
+      out.push(`${i === 0 ? '  货源' : '      '}  ${bits.join('   ')}${sp.specName ? '   ' + truncate(sp.specName, 20) : ''}`);
+    }
+
+    if (g.cost) {
+      const c = g.cost;
+      const parts = [`${c.purchase} 采购`];
+      if (c.shipping) parts.push(`${c.shipping} 运费`);
+      if (c.packaging) parts.push(`${c.packaging} 包装`);
+      if (c.afterSales) parts.push(`${c.afterSales} 售后`);
+      out.push(`  成本   ${parts.join(' + ')} = ¥${c.total}` + (c.mode === 'dropship' ? painter.grey('（一件代发）') : ''));
+    }
+
+    const listings = (g.targets || []).filter((t) => t.kind === 'listing');
+    const peers = (g.targets || []).filter((t) => t.kind === 'peer');
+    const refs = (g.targets || []).filter((t) => t.kind === 'reference');
+
+    if (!listings.length && !peers.length && !refs.length) {
+      out.push(painter.yellow('  ！这个货源还没勾对比项，去人工核对里补上'));
+      continue;
+    }
+
+    for (const [i, t] of listings.entries()) {
+      const tag = t.verdict === 'recommended' ? painter.green('★ 可上架') : t.verdict === 'possible' ? '△ 勉强  ' : painter.grey('不建议  ');
+      out.push(
+        `  ${tag} ${platformName(t.platform).padEnd(5)} 上架 ¥${t.price}` +
+          `   佣金 ${(t.feeRate * 100).toFixed(0)}% ¥${t.fee} → 单件贡献 ${painter.bold('¥' + t.contribution)}` +
+          (i === 0 ? painter.grey('  ← 最优') : '')
+      );
+    }
+
+    for (const t of peers) {
+      out.push(
+        painter.grey(
+          `     批发对照 ${platformName(t.platform)} ¥${t.price}  他比你` +
+            `${(t.gap || 0) > 0 ? '贵' : '便宜'} ¥${Math.abs(t.gap || 0)}` +
+            (t.gapPct != null ? `（${t.gapPct > 0 ? '+' : ''}${t.gapPct}%）` : '')
+        )
+      );
+    }
+
+    for (const t of refs) {
+      out.push(
+        painter.grey(
+          `     市场参考 ${platformName(t.platform)} ¥${t.price}  （比价站展示价，不是你可在其上开店）`
+        )
+      );
+    }
+  }
+
+  if (!(payload.groups || []).length) {
+    out.push('');
+    out.push(painter.yellow('还没有标货源，或标了但没勾对比项。'));
+  }
+
+  out.push('');
+  for (const caveat of payload.caveats || []) out.push(painter.grey(`— ${caveat}`));
+  return out.join('\n');
+}
+
 function renderJson(payload) {
 
   return JSON.stringify(payload, null, 2);
@@ -1045,8 +1130,9 @@ function render(payload, opts = {}) {
     return payload.groups ? renderCompareShare(payload) : renderShare(payload);
   }
   if (payload.groups) {
-    if (format === 'table') return renderCompareTable(payload, painter);
-    return renderCompareText(payload, painter);
+    const isConfirmed = payload.groups.some((g) => Array.isArray(g.targets));
+    if (format === 'table') return isConfirmed ? renderCompareTable(payload, painter) : renderCompareTable(payload, painter);
+    return isConfirmed ? renderConfirmedText(payload, painter) : renderCompareText(payload, painter);
   }
 
   if (format === 'table') {

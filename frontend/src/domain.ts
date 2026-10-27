@@ -223,6 +223,12 @@ export interface CompareCandidate {
   url?: string | null;
   image?: string | null;
   mall?: string | null;
+  /** 经由哪个聚合站发现（购物党/慢慢买），真实平台已还原 */
+  via?: string | null;
+  /** 真实平台是从打开落地链接学到的（而非抓取时识别） */
+  platformLearned?: boolean;
+  /** 还原后的真实商品链接 */
+  realUrl?: string | null;
   /** 货源侧：最低/最高 SKU 价与各档明细 */
   priceLow?: number;
   priceHigh?: number;
@@ -239,7 +245,8 @@ export interface CompareCandidates {
 
 /** 对比项核算结果：零售平台=listing（算贡献），批发平台=peer（只报价差） */
 export interface ConfirmedTarget {
-  kind: 'listing' | 'peer';
+  /** listing=可上架零售渠道；peer=批发同行；reference=聚合站展示价 */
+  kind: 'listing' | 'peer' | 'reference';
   platform: string;
   itemId: string;
   title: string;
@@ -259,6 +266,7 @@ export interface ConfirmedTarget {
   gap?: number;
   gapPct?: number | null;
   costTotal?: number;
+  note?: string;
 }
 
 export interface ConfirmedGroup {
@@ -422,6 +430,26 @@ export const platforms: Record<string, { label: string; short: string; color: st
 /** 有提取器、可拉取的平台（与 desktop/extractors 保持一致） */
 export const FETCHABLE_PLATFORMS = ['1688', 'taobao', 'jd', 'gwdang', 'manmanbuy'] as const;
 
+/**
+ * 真实零售渠道：可以在上面开店卖货 → 才能算「上架价 / 佣金 / 单件贡献」
+ */
+export const RETAIL_PLATFORMS = ['taobao', 'jd', 'pdd', 'douyin'] as const;
+
+/** 第三方比价站：自己不卖货，展示的是别人家的价格 → 只作市场参考 */
+export const AGGREGATOR_PLATFORMS = ['gwdang', 'manmanbuy'] as const;
+
+/** 批发渠道：别人的进货价 → 只作价差对照 */
+export const WHOLESALE_PLATFORMS = ['1688'] as const;
+
+export type PlatformKind = 'retail' | 'wholesale' | 'aggregator' | 'unknown';
+
+export function platformKind(id: string): PlatformKind {
+  if ((RETAIL_PLATFORMS as readonly string[]).includes(id)) return 'retail';
+  if ((WHOLESALE_PLATFORMS as readonly string[]).includes(id)) return 'wholesale';
+  if ((AGGREGATOR_PLATFORMS as readonly string[]).includes(id)) return 'aggregator';
+  return 'unknown';
+}
+
 // ───────────────────────── Electron 桥 ─────────────────────────
 
 declare global {
@@ -463,7 +491,12 @@ declare global {
         durationMs?: number;
       }>;
       solveSlider?: (platformId: string) => Promise<{ ok: boolean; message: string; after?: string }>;
-      openInApp?: (platformId: string, url: string) => Promise<{ ok: boolean; message: string }>;
+      openInApp?: (platformId: string, url: string) => Promise<{
+        ok: boolean;
+        message: string;
+        /** 聚合站链接落地后解析出的真实平台 */
+        resolved?: { platform: string; itemId: string; finalUrl: string } | null;
+      }>;
       saveMatches?: (pairs: unknown[]) => Promise<{ saved: number; skipped: number; keys: string[] }>;
       listMatches?: () => Promise<{ store: Record<string, unknown>; stats: { total: number; confirmed: number; rejected: number; path: string } }>;
       removeMatch?: (pair: unknown) => Promise<{ removed: boolean; key: string }>;

@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, ImageOff, Link2, Star, ThumbsDown, X } from 'lucide-react';
 import type { CompareCandidate, CompareCandidates } from './domain';
-import { platforms as platformMeta } from './domain';
+import { platforms as platformMeta, platformKind } from './domain';
 
 /**
  * 人工同款核对台（比价的必经步骤）
@@ -131,6 +131,9 @@ export function MatchBoard({
     });
   }, [all, filter, activeK]);
 
+  // 参考源（聚合站 / 批发站）默认收起：它们不卖货，混在零售渠道里会误导
+  const [showRefs, setShowRefs] = useState(false);
+
   // 按平台分组：平台内部按价格升序，平台之间按各自最低价升序（便宜的排前面）
   const grouped = useMemo(() => {
     const m = new Map<string, CompareCandidate[]>();
@@ -144,10 +147,26 @@ export function MatchBoard({
           (a, b) => (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity)
         );
         const prices = sorted.map((x) => x.priceLow ?? x.price ?? Infinity).filter((x) => Number.isFinite(x));
-        return { platform, list: sorted, minPrice: prices.length ? Math.min(...prices) : Infinity };
+        const kind = platformKind(platform);
+        return { platform, list: sorted, minPrice: prices.length ? Math.min(...prices) : Infinity, kind };
       })
-      .sort((a, b) => a.minPrice - b.minPrice);
-  }, [targetsShown]);
+      .sort((a, b) => {
+        // 零售渠道永远排前面；参考源内部再按价格
+        const rank = (k: string) => (k === 'retail' ? 0 : 1);
+        if (rank(a.kind) !== rank(b.kind)) return rank(a.kind) - rank(b.kind);
+        return a.minPrice - b.minPrice;
+      })
+      .filter((g) => showRefs || g.kind === 'retail');
+  }, [targetsShown, showRefs]);
+
+  const hiddenRefCount = useMemo(
+    () => all.filter((c) => platformKind(c.platform) !== 'retail' && (activeK ? keyOf(c) !== activeK : true)).length,
+    [all, activeK]
+  );
+  const refGroupCount = useMemo(() => {
+    const set = new Set(all.filter((c) => platformKind(c.platform) !== 'retail').map((c) => c.platform));
+    return set.size;
+  }, [all]);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggleGroup = (platform: string) =>
@@ -305,6 +324,16 @@ export function MatchBoard({
               对比项候选 · {targetsShown.length} 个
               {active ? `（勾给「${active.title.slice(0, 12)}…」）` : '（先标一个货源）'}
             </span>
+            {refGroupCount > 0 && (
+              <button
+                className="button ghost small"
+                style={{ fontSize: 11, color: showRefs ? '#8a5a00' : '#7d6bf5', whiteSpace: 'nowrap' }}
+                title="1688 是批发价、慢慢买/购物党是第三方比价站 —— 都不算你的销售渠道"
+                onClick={() => setShowRefs((v) => !v)}
+              >
+                {showRefs ? '隐藏参考源' : `显示参考源（${refGroupCount} 个站 · ${hiddenRefCount} 条）`}
+              </button>
+            )}
             <button
               className="button ghost small"
               style={{ marginLeft: 'auto', fontSize: 11, color: '#7d6bf5' }}
@@ -351,6 +380,11 @@ export function MatchBoard({
                   <span style={{ fontSize: 11, color: '#9a9bab' }}>
                     {g.list.length} 个{g.minPrice !== Infinity ? ` · 最低 ¥${g.minPrice}` : ''}
                   </span>
+                  {g.kind !== 'retail' && (
+                    <span style={{ fontSize: 10, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 5, padding: '0 5px' }}>
+                      {g.kind === 'wholesale' ? '批发价，不是你的上架渠道' : '比价站展示价，不是你可在其上开店'}
+                    </span>
+                  )}
                   {pickedInGroup > 0 && (
                     <span style={{ fontSize: 10.5, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '0 5px' }}>
                       已勾 {pickedInGroup}

@@ -39,6 +39,25 @@ const DEFAULT_ASSUMPTIONS = {
 const SOURCE_PLATFORMS = new Set(['1688']);
 
 /**
+ * 平台性质三分，决定它在比价里能扮演什么角色。
+ *
+ * - retail   真实零售渠道：你可以在上面开店卖货 → 才有「上架价 / 佣金 / 单件贡献」
+ * - wholesale 批发渠道（1688）：别人的进货价 → 只能作价差对照
+ * - aggregator 第三方比价站（慢慢买 / 购物党）：**自己不卖货**，
+ *   展示的是京东淘宝拼多多的价格 → 既不能当上架平台算佣金，也不能当批发价，
+ *   只能当「市场价格参考」，而且归属平台要看卡片上的店铺
+ */
+const RETAIL_PLATFORMS = new Set(['taobao', 'jd', 'pdd', 'douyin']);
+const AGGREGATOR_PLATFORMS = new Set(['gwdang', 'manmanbuy']);
+
+function platformKind(platform) {
+  if (RETAIL_PLATFORMS.has(platform)) return 'retail';
+  if (SOURCE_PLATFORMS.has(platform)) return 'wholesale';
+  if (AGGREGATOR_PLATFORMS.has(platform)) return 'aggregator';
+  return 'unknown';
+}
+
+/**
  * 业务模式预设。
  *
  * 一件代发（dropship）：不囤货，供应商直接发货 —— 运费和包装都不是我们的成本，
@@ -654,7 +673,8 @@ function analyzeGroup(group, assumptions) {
  * 不能混：把另一个 1688 offer 当上架价去扣佣金，等于算出一个不存在的生意。
  */
 function isRetailPlatform(platform) {
-  return !SOURCE_PLATFORMS.has(platform);
+  // 只有真实零售渠道才算「上架平台」；聚合站与批发站都不算
+  return RETAIL_PLATFORMS.has(platform);
 }
 
 /**
@@ -692,10 +712,12 @@ function computeTarget(target, cost, assumptions) {
     };
   }
 
-  // 批发对批发：只报价差，不谈佣金与贡献
+  // 非零售渠道（批发 / 聚合站）：只报价差，不谈佣金与贡献。
+  // 聚合站尤其不能算佣金 —— 它不是你的销售渠道，展示的也是别人家的价。
+  const kind = platformKind(target.platform) === 'wholesale' ? 'peer' : 'reference';
   const gap = round2(price - cost.total);
   return {
-    kind: 'peer',
+    kind,
     platform: target.platform,
     itemId: target.itemId,
     title: target.title,
@@ -708,6 +730,11 @@ function computeTarget(target, cost, assumptions) {
     gap,
     gapPct: cost.total > 0 ? round2((gap / cost.total) * 100) : null,
     verdict: gap > 0 ? 'higher' : gap < 0 ? 'lower' : 'same',
+    // 聚合站要提醒：这条价是别人的，不是你的可选上架平台
+    note:
+      kind === 'reference'
+        ? '第三方比价站展示的他人售价，不是你可在其上开店的渠道'
+        : '同为批发渠道，是别人的进货价',
   };
 }
 
@@ -744,7 +771,8 @@ function compareConfirmed({ keyword, groups = [], assumptions = {}, observedAt =
     // 有上架价（零售）的排在前面按贡献降序；批发对比项单独排
     const listings = targets.filter((t) => t.kind === 'listing').sort((a, b) => b.contribution - a.contribution);
     const peers = targets.filter((t) => t.kind === 'peer').sort((a, b) => a.gap - b.gap);
-    const sorted = [...listings, ...peers];
+    const refs = targets.filter((t) => t.kind === 'reference').sort((a, b) => a.gap - b.gap);
+    const sorted = [...listings, ...peers, ...refs];
 
     out.push({
       groupId: raw.groupId || '',
@@ -758,6 +786,7 @@ function compareConfirmed({ keyword, groups = [], assumptions = {}, observedAt =
       plans: listings,
       best: listings.length ? listings[0] : null,
       cheapestPeer: peers.length ? peers[0] : null,
+      cheapestRef: refs.length ? refs[0] : null,
     });
   }
 
@@ -787,8 +816,8 @@ function compareConfirmed({ keyword, groups = [], assumptions = {}, observedAt =
       ...(merged.mode === 'dropship'
         ? ['一件代发口径：运费、包装、售后计提均不计入到手成本']
         : ['囤货发货口径：运费、包装、退换货损耗都计入到手成本']),
-      '零售平台对比项按「上架价 − 佣金 − 到手成本」算单件贡献',
-      '批发平台（1688）对比项是别人的进货价，不扣佣金，只报价差',
+      '只有真实零售渠道（淘宝/京东/拼多多/抖店）算上架方案与单件贡献',
+      '1688 是批发价、慢慢买/购物党是第三方比价站 —— 都不算你的销售渠道，只作价差参考',
       '费率为假设值，非平台实际费率',
       '单件贡献 = 上架价 − 平台佣金 − 到手成本，不是净利润',
     ],
@@ -876,6 +905,9 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
 module.exports = {
   DEFAULT_ASSUMPTIONS,
   SOURCE_PLATFORMS,
+  RETAIL_PLATFORMS,
+  AGGREGATOR_PLATFORMS,
+  platformKind,
   MODE_PRESETS,
   MODE_LABELS,
   computeCost,

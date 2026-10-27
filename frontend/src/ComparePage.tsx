@@ -30,7 +30,8 @@ const MODES: Array<{ id: BusinessMode; label: string; hint: string }> = [
 
 const DEFAULTS: CompareAssumptions = {
   mode: 'dropship',
-  feeRates: { taobao: 0.06, jd: 0.08, pdd: 0.01, douyin: 0.05, gwdang: 0.06, manmanbuy: 0.06 },
+  // 只有真实零售渠道才谈佣金；聚合站与批发站不在这里
+  feeRates: { taobao: 0.06, jd: 0.08, pdd: 0.01, douyin: 0.05 },
   packaging: 0,
   afterSalesRate: 0,
   shippingPerUnit: 0,
@@ -103,7 +104,7 @@ function Thumb({ src, alt, size = 56, onOpen }: { src?: string | null; alt: stri
 
 /** 一个对比项：零售平台算贡献，批发平台只报价差 */
 function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean; onOpen: (platform: string, url: string) => void }) {
-  if (t.kind === 'peer') {
+  if (t.kind === 'peer' || t.kind === 'reference') {
     const higher = (t.gap ?? 0) > 0;
     return (
       <div style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: '1px solid #f7f7fa', alignItems: 'center', minWidth: 0 }}>
@@ -113,7 +114,9 @@ function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean;
             {t.title}
           </div>
           <div style={{ fontSize: 11.5, color: '#9a9bab', marginTop: 2 }}>
-            <Platform name={t.platform} compact /> 同为批发 · 他的进货价 {money(t.price)}
+            <Platform name={t.platform} compact />
+            {t.kind === 'peer' ? ' 同为批发 · 他的进货价 ' : ' 比价站展示价 '}
+            {money(t.price)}
           </div>
         </div>
         <div style={{ textAlign: 'right', width: 118, flexShrink: 0 }}>
@@ -176,6 +179,7 @@ function GroupCard({ g, target, onOpen }: { g: ConfirmedGroup; target: number; o
   const src = g.sources[0];
   const listings = g.targets.filter((t) => t.kind === 'listing');
   const peers = g.targets.filter((t) => t.kind === 'peer');
+  const refs = g.targets.filter((t) => t.kind === 'reference');
 
   return (
     <div className="card" style={{ padding: '15px 18px', marginBottom: 12, overflow: 'hidden' }}>
@@ -225,6 +229,15 @@ function GroupCard({ g, target, onOpen }: { g: ConfirmedGroup; target: number; o
             同为批发（别人的进货价，不扣佣金，只作对照）
           </div>
           {peers.map((t) => <TargetRow key={`${t.platform}:${t.itemId}`} t={t} isBest={false} onOpen={onOpen} />)}
+        </div>
+      )}
+
+      {refs.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: 11, color: '#8a5a00', marginBottom: 2 }}>
+            市场参考价（慢慢买 / 购物党等第三方比价站展示的他人售价，不是你可在其上开店的渠道）
+          </div>
+          {refs.map((t) => <TargetRow key={`${t.platform}:${t.itemId}`} t={t} isBest={false} onOpen={onOpen} />)}
         </div>
       )}
     </div>
@@ -305,7 +318,7 @@ function AssumptionPanel({ value, onChange, onClose }: { value: CompareAssumptio
 
 export function ComparePage({ notify }: { notify: (m: string) => void }) {
   const [keyword, setKeyword] = useState('');
-  const [selected, setSelected] = useState<string[]>(['1688', 'taobao', 'jd', 'gwdang']);
+  const [selected, setSelected] = useState<string[]>(['1688', 'taobao', 'jd']);
   const [limit, setLimit] = useState(12);
   const [detailTop, setDetailTop] = useState(3);
   const [assumptions, setAssumptions] = useState<CompareAssumptions>(DEFAULTS);
@@ -478,6 +491,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       }
       for (const t of g.targets.filter((x) => x.kind === 'peer')) {
         lines.push(`同为批发 ${t.platform} ${money(t.price)}（${(t.gap ?? 0) > 0 ? '比你贵' : '比你便宜'} ${money(Math.abs(t.gap ?? 0))}）`);
+      }
+      for (const t of g.targets.filter((x) => x.kind === 'reference')) {
+        lines.push(`市场参考 ${t.platform} ${money(t.price)}（仅供参考，不是销售渠道）`);
       }
     }
     lines.push('', '— 页面抓取值，人工确认同款，费率为假设值，单件贡献不等于净利润');

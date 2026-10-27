@@ -52,6 +52,7 @@ const priceParse = require('./price_parse.cjs');
 const compareLib = require('./compare.cjs');
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
+const urlResolve = require('./url_resolve.cjs');
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -111,8 +112,36 @@ async function openInApp(platformId, url, parentWindow = null) {
     const { win } = await ensureWindow(platformId, parentWindow, { silent: false, focus: true });
     await win.loadURL(String(url));
     win.focus();
+
+    // 聚合站（购物党/慢慢买）的链接会跳转到真实平台 —— 顺手把落地平台记下来，
+    // 下次同一批结果就能自动并入京东/淘宝，不用再猜。
+    let resolved = null;
+    try {
+      const finalUrl = win.webContents.getURL();
+      if (finalUrl && finalUrl !== String(url)) {
+        const itemIdMatch = String(url).match(/dp[:_/](\w+)/) || String(url).match(/crc64\/([a-zA-Z0-9]+)/);
+        const sourceItemId = itemIdMatch ? itemIdMatch[1] : String(url).slice(-24);
+        const r = urlResolve.record(platformId, sourceItemId, finalUrl);
+        if (r.recorded) {
+          resolved = r;
+          logger.info('compare', 'url-resolved', `解析到真实平台：${r.platform}`, {
+            platform: platformId,
+            detail: { finalUrl, realPlatform: r.platform, realItemId: r.itemId },
+          });
+        }
+      }
+    } catch {
+      /* 解析失败不影响打开 */
+    }
+
     logger.info('session', 'open-in-app', `在内置视窗打开商品页：${platformId}`, { platform: platformId, detail: { url } });
-    return { ok: true, message: '已在内置视窗打开（沿用当前登录态）', platform: platformId, url };
+    return {
+      ok: true,
+      message: '已在内置视窗打开（沿用当前登录态）',
+      platform: platformId,
+      url,
+      resolved,
+    };
   } catch (err) {
     logger.warn('session', 'open-in-app-fail', `内置视窗打开失败：${err.message}`, { platform: platformId });
     return { ok: false, message: `打开失败：${err.message}` };
@@ -290,6 +319,10 @@ function shapeItem(platform, item) {
     signals: parsed.signals,
     // 历史新低信号（界面/CLI 的「只看新低」筛选依据）
     historicalLow: parsed.historicalLow,
+    // 聚合站（购物党/慢慢买）给的是自己的包装链接，卡片上会标真实平台，
+    // 提取器读出来放这里，比价时据此把商品归到真实平台
+    realPlatform: item.real_platform || null,
+    realUrl: item.real_url || null,
     // 原始串保留，便于核对
     priceRaw: parsed.raw,
     // 排序用的可比较值
@@ -648,6 +681,29 @@ function saveDetailToCache(platformId, itemId, data) {
   writeDetailCache(cache);
 }
 
+/**
+ * 把聚合站的条目还原到它真正属于的零售平台。
+ *
+ * 购物党 / 慢慢买自己不卖货，返回的是京东、淘宝等平台的商品。
+ * 顺着链接或卡片上的平台标识还原后，可以和直连抓取的结果合流去重 ——
+ * 两边搜索逻辑不同，合并后样本更全。
+ */
+function resolveRealPlatform(realPlatform, realUrl) {
+  const byUrl = (u) => {
+    const s2 = String(u || '');
+    if (/item\.jd\.com|u\.jd\.com|item\.m\.jd\.com/.test(s2)) return 'jd';
+    if (/item\.taobao\.com|detail\.tmall\.com|detail\.tmall\.hk|chaoshi\.detail\.tmall/.test(s2)) return 'taobao';
+    if (/mobile\.yangkeduo\.com|pinduoduo/.test(s2)) return 'pdd';
+    if (/haohuo\.jinritemai\.com|douyin/.test(s2)) return 'douyin';
+    if (/detail\.1688\.com/.test(s2)) return '1688';
+    return null;
+  };
+  const fromUrl = byUrl(realUrl);
+  if (fromUrl) return fromUrl;
+  const p = String(realPlatform || '').toLowerCase();
+  return ['jd', 'taobao', 'pdd', 'douyin', '1688'].includes(p) ? p : null;
+}
+
 // ───────────────────────── 候选收集（比价前第一步） ─────────────────────────
 
 /**
@@ -694,21 +750,52 @@ async function collectCandidates(opts = {}) {
   for (const row of batch.results) {
     const shaped = row.shaped && row.shaped.length ? row.shaped : (row.items || []).map(shapeItem);
     for (const item of shaped) {
+      // 聚合站展示的是别人家的商品：能识别出真实平台就并进去，
+      // 这样「从京东搜」和「从购物党搜」两条路径的结果会合流，样本更多。
+      // 优先级：① 已解析过的映射库（用户双击打开时学到的）
+      //         ② 提取器读到的平台标识 / 直达链接
+      const learned = urlResolve.lookup(item.platform, item.itemId);
+      const realPlatform =
+        (learned && learned.real_platform) || resolveRealPlatform(item.realPlatform, item.realUrl);
+      const platform = realPlatform || item.platform;
+
       const entry = {
-        platform: item.platform,
-        itemId: item.itemId,
+        platform,
+        // 解析到真实 id 就用真实 id：这样和「直连京东抓到的同一条」能合并去重，
+        // 不会因为一个走聚合站、一个走直连而重复出现两次
+        itemId: (learned && learned.real_item_id) || item.itemId,
         title: item.title,
         price: item.sortPrice,
-        url: item.url,
+        url: (learned && learned.final_url) || item.realUrl || item.url,
         image: item.image || null,
         mall: item.mall || null,
         listPrice: item.price && item.price.list ? item.price.list : null,
         shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
         moq: item.moq ? item.moq.minQty : null,
+        // 来源标记：这条是通过哪个聚合站发现的（真实平台可能靠它才搜到）
+        via: realPlatform ? item.platform : null,
+        platformFromBadge: Boolean(realPlatform && !(learned && learned.real_platform)),
+        platformLearned: Boolean(learned && learned.real_platform),
+        realUrl: (learned && learned.final_url) || item.realUrl || null,
       };
       retailItems.push(entry);
+
       const k = `${entry.platform}:${entry.itemId}`;
-      if (!offers.has(k)) offers.set(k, entry);
+      const existing = offers.get(k);
+      if (!existing) {
+        offers.set(k, entry);
+      } else {
+        // 同一商品被两条路径抓到（直连 + 聚合站转来）→ 合成一条，
+        // 直连的数据更全（价格口径清楚），但记下「聚合站也见过」，样本来源可见。
+        const direct = existing.via ? existing : entry;
+        const indirect = existing.via ? entry : existing;
+        offers.set(k, {
+          ...direct,
+          via: null,
+          alsoVia: indirect.via || direct.alsoVia || null,
+          platformLearned: Boolean(direct.platformLearned || indirect.platformLearned),
+        });
+      }
     }
   }
 
@@ -1213,6 +1300,8 @@ module.exports = {
   fetchDetail,
   compareProducts,
   collectCandidates,
+  resolveRealPlatform,
+  urlResolve,
   compareConfirmed,
   compareProgressState,
   viewBatch,

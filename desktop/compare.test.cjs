@@ -203,6 +203,79 @@ console.log('同款判定用例通过');
 
 console.log('人工确认用例通过');
 
+
+// ── 平台性质三分：只有真实零售渠道才算上架方案 ──
+{
+  assert.strictEqual(c.platformKind('taobao'), 'retail');
+  assert.strictEqual(c.platformKind('jd'), 'retail');
+  assert.strictEqual(c.platformKind('1688'), 'wholesale');
+  assert.strictEqual(c.platformKind('gwdang'), 'aggregator');
+  assert.strictEqual(c.platformKind('manmanbuy'), 'aggregator');
+
+  const rep = c.compareConfirmed({
+    keyword: 'x',
+    assumptions: { mode: 'dropship', feeRates: { jd: 0.08, gwdang: 0.06 } },
+    groups: [{
+      sourceKey: '1688:A',
+      sources: [{ platform: '1688', itemId: 'A', title: '货源', price: 6.5 }],
+      targets: [
+        { platform: 'jd', itemId: 'J', title: '京东同款', price: 25 },
+        { platform: 'gwdang', itemId: 'G', title: '购物党展示价', price: 18 },
+        { platform: 'manmanbuy', itemId: 'M', title: '慢慢买展示价', price: 20 },
+        { platform: '1688', itemId: 'B', title: '另一个批发', price: 8 },
+      ],
+    }],
+  });
+  const g = rep.groups[0];
+  const by = Object.fromEntries(g.targets.map((t) => [t.platform, t]));
+
+  // 京东是唯一能算上架方案的
+  assert.strictEqual(by.jd.kind, 'listing', '京东是零售渠道');
+  assert.ok(by.jd.contribution != null, 'listing 必须有单件贡献');
+  assert.strictEqual(g.plans.length, 1, '只有 1 个可上架平台');
+
+  // 聚合站必须是 reference，且不带佣金/贡献
+  assert.strictEqual(by.gwdang.kind, 'reference', '购物党是第三方比价站');
+  assert.strictEqual(by.gwdang.fee, undefined, '聚合站不该有佣金');
+  assert.strictEqual(by.gwdang.contribution, undefined, '聚合站不该有单件贡献');
+  assert.strictEqual(by.manmanbuy.kind, 'reference');
+  assert.ok(by.gwdang.note && by.gwdang.note.includes('不是你'), '要说明它不是销售渠道');
+
+  // 1688 是批发同行
+  assert.strictEqual(by['1688'].kind, 'peer', '1688 是批发对照');
+  assert.strictEqual(by['1688'].fee, undefined);
+
+  // 排序：listing → peer → reference
+  assert.deepStrictEqual(g.targets.map((t) => t.kind), ['listing', 'peer', 'reference', 'reference']);
+}
+
+console.log('平台三分用例通过');
+
+
+// ── 聚合站条目还原真实平台 ──
+{
+  const ur = require('./url_resolve.cjs');
+  const p1 = ur.parseRealUrl('https://item.jd.com/100281711627.html');
+  assert.deepStrictEqual(p1, { platform: 'jd', itemId: '100281711627' });
+
+  const p2 = ur.parseRealUrl('https://item.taobao.com/item.htm?id=1077323730361');
+  assert.strictEqual(p2.platform, 'taobao');
+  assert.strictEqual(p2.itemId, '1077323730361');
+
+  // 天猫归到淘宝
+  assert.strictEqual(ur.parseRealUrl('https://detail.tmall.com/item.htm?id=612345678901').platform, 'taobao');
+
+  // 聚合站自己的包装链接不能当成真实平台
+  assert.strictEqual(ur.parseRealUrl('https://www.gwdang.com/crc64/dp622009205920-370'), null);
+  assert.strictEqual(ur.parseRealUrl('https://cu.manmanbuy.com/discuxiao_592143495.aspx'), null);
+
+  // 认不出就不猜
+  assert.strictEqual(ur.parseRealUrl('https://example.com/x'), null);
+  assert.strictEqual(ur.parseRealUrl(''), null);
+}
+
+console.log('聚合站还原用例通过');
+
 console.log('compare 自检全部通过');
 console.log('组数:', report.groups.length, '| 推荐组:', report.summary.recommendedCount);
 report.groups.forEach((g) => {
