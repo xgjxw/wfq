@@ -822,8 +822,22 @@ function renderCompareText(payload, painter) {
 
     if (group.cost) {
       const c = group.cost;
-      const formula = `${c.purchase} + ${c.shipping} + ${c.packaging} + ${c.afterSales} = ¥${c.total}`;
-      out.push(`  成本   ${formula}${c.shippingKnown ? '' : '（运费未知，用默认值）'}`);
+      const parts = [`${c.purchase} 采购`];
+      if (c.shipping) parts.push(`${c.shipping} 运费`);
+      if (c.packaging) parts.push(`${c.packaging} 包装`);
+      if (c.afterSales) parts.push(`${c.afterSales} 售后`);
+      out.push(
+        `  成本   ${parts.join(' + ')} = ¥${c.total}` +
+          (c.mode === 'dropship'
+            ? painter.grey(
+                c.shipping
+                  ? '（一件代发：运费按页面标注计，包装未计）'
+                  : '（一件代发：运费/包装未计）'
+              )
+            : c.shipping && !c.shippingKnown
+              ? painter.grey('（运费未知，用默认值）')
+              : '')
+      );
     }
 
     if (group.level === 'conflict' || !group.plans || !group.plans.length) {

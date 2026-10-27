@@ -38,6 +38,25 @@ const DEFAULT_ASSUMPTIONS = {
 // 货源平台判定：这些平台当「进货渠道」
 const SOURCE_PLATFORMS = new Set(['1688']);
 
+/**
+ * 业务模式预设。
+ *
+ * 一件代发（dropship）：不囤货，供应商直接发货 —— 运费和包装都不是我们的成本，
+ *   到手成本基本等于「代发价 + 售后计提」，主要成本变成平台佣金。
+ * 囤货发货（stock）：自己压货、自己发，运费和包装都要算进去。
+ *
+ * 模式只是把默认值填好，具体数字仍然可以在假设值里改。
+ */
+const MODE_PRESETS = {
+  dropship: { shippingPerUnit: 0, packaging: 0 },
+  stock: { shippingPerUnit: 5, packaging: 1 },
+};
+
+const MODE_LABELS = {
+  dropship: '一件代发（零货源）',
+  stock: '自己囤货发货',
+};
+
 // ───────────────────────── 规格抽取（同款判定） ─────────────────────────
 
 const CATEGORY_RULES = [
@@ -298,6 +317,8 @@ function computeCost(source, assumptions) {
     afterSales,
     total: round2(subtotal + afterSales),
     shippingKnown: source.shipping != null,
+    // 一件代发时运费/包装本来就不该算钱，界面据此隐藏这两项明细
+    mode: assumptions.mode || 'stock',
   };
 }
 
@@ -491,7 +512,15 @@ function analyzeGroup(group, assumptions) {
  * @param {object} [input.assumptions]
  */
 function compare({ keyword, sources = [], retails = [], assumptions = {}, observedAt = null }) {
-  const merged = { ...DEFAULT_ASSUMPTIONS, ...assumptions, feeRates: { ...DEFAULT_ASSUMPTIONS.feeRates, ...(assumptions.feeRates || {}) } };
+  // 先套业务模式预设，再让显式传进来的数字覆盖它
+  const preset = MODE_PRESETS[assumptions.mode] || {};
+  const merged = {
+    ...DEFAULT_ASSUMPTIONS,
+    ...preset,
+    ...assumptions,
+    feeRates: { ...DEFAULT_ASSUMPTIONS.feeRates, ...(assumptions.feeRates || {}) },
+  };
+  merged.mode = assumptions.mode || DEFAULT_ASSUMPTIONS.mode || 'stock';
 
   const usableSources = sources.filter((s) => typeof s.price === 'number' && s.price > 0);
   const usableRetails = retails.filter((r) => typeof r.price === 'number' && r.price > 0);
@@ -545,6 +574,8 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
 module.exports = {
   DEFAULT_ASSUMPTIONS,
   SOURCE_PLATFORMS,
+  MODE_PRESETS,
+  MODE_LABELS,
   computeCost,
   computePlan,
   priceBand,

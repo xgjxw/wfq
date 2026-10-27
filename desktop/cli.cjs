@@ -37,7 +37,7 @@ const render = require('./cli_render.cjs');
 
 const argv = process.argv.slice(2);
 
-const VALUE_FLAGS = new Set(['keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
+const VALUE_FLAGS = new Set(['mode', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -388,6 +388,7 @@ app.whenReady().then(async () => {
       const limit = Number(flag('limit', 20)) || 20;
       const detailTop = Number(flag('detail-top', 3)) || 3;
       const format = String(flag('format', 'text'));
+      const mode = flag('mode') && flag('mode') !== true ? String(flag('mode')) : null;
 
       // 比价可能在等 1688 的 20 秒间隔，进度打到 stderr，避免用户以为卡死
       process.stderr.write('开始比价（货源会逐条取详情，每条可能要等 20 秒）…\n');
@@ -413,6 +414,7 @@ app.whenReady().then(async () => {
           limit,
           detailTop,
           historyId: historyFlag,
+          mode,
         });
       } finally {
         if (progressTimer) clearInterval(progressTimer);

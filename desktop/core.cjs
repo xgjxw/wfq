@@ -668,6 +668,10 @@ async function compareProducts(opts = {}) {
   const platforms = (opts.platforms && opts.platforms.length ? opts.platforms : Object.keys(extractors)).filter(Boolean);
   const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 20;
   const detailTop = Number(opts.detailTop) >= 0 ? Number(opts.detailTop) : 3;
+  // 业务模式：dropship=一件代发（运费/包装不计），stock=囤货发货
+  const mode = opts.mode === 'dropship' || opts.mode === 'stock' ? opts.mode : null;
+  const assumptions = { ...(opts.assumptions || {}) };
+  if (mode) assumptions.mode = mode;
   const onProgress =
     typeof opts.onProgress === 'function'
       ? opts.onProgress
@@ -728,7 +732,7 @@ async function compareProducts(opts = {}) {
   }
 
   // 2) 先按列表价做一次预分组，找出「值得花 20 秒取详情」的组
-  const preview = compareLib.compare({ keyword, sources, retails, assumptions: opts.assumptions || {}, observedAt: batch.observedAt });
+  const preview = compareLib.compare({ keyword, sources, retails, assumptions, observedAt: batch.observedAt });
   const previewGroups = preview.groups.filter((g) => g.sources.length && g.retails.length);
 
   // 3) 只对入选组里最便宜的 offer 取详情（每组 1 个 offer，避免同一商品重复抓）
@@ -808,7 +812,7 @@ async function compareProducts(opts = {}) {
     keyword: (batch && batch.keyword) || keyword,
     sources: detailed,
     retails,
-    assumptions: opts.assumptions || {},
+    assumptions,
     observedAt: batch.observedAt,
   });
 

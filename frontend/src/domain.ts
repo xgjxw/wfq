@@ -129,9 +129,13 @@ export interface BatchResult {
 //
 // 结构与 desktop/compare.cjs 的输出一一对应，界面不重算任何价格。
 
+/** 业务模式：一件代发（零货源）/ 自己囤货发货 */
+export type BusinessMode = 'dropship' | 'stock';
+
 export interface CompareAssumptions {
+  mode?: BusinessMode;
   feeRates: Record<string, number>;
-  packagingCost: number;
+  packaging: number;
   afterSalesRate: number;
   shippingPerUnit: number;
   targetContribution: number;
@@ -144,6 +148,7 @@ export interface CompareCost {
   afterSales: number;
   total: number;
   shippingKnown: boolean;
+  mode?: BusinessMode;
 }
 
 export interface CompareSource {
@@ -356,6 +361,7 @@ declare global {
         detailTop?: number;
         assumptions?: Partial<CompareAssumptions>;
         historyId?: string | null;
+        mode?: BusinessMode;
       }) => Promise<CompareReport>;
       compareProgress?: () => Promise<{ phase?: string; message?: string; at?: number } | null>;
       copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;

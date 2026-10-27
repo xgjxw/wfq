@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { Badge, PageHeading, Platform } from './components';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
-import type { CompareAssumptions, CompareGroup, ComparePlan, CompareReport, SearchHistoryEntry } from './domain';
+import type { BusinessMode, CompareAssumptions, CompareGroup, ComparePlan, CompareReport, SearchHistoryEntry } from './domain';
 
 /**
  * 智能比价页
@@ -14,13 +14,26 @@ import type { CompareAssumptions, CompareGroup, ComparePlan, CompareReport, Sear
  * 界面与 CLI 消费同一份 payload，不允许在这里重算价格。
  */
 
+const MODES: Array<{ id: BusinessMode; label: string; hint: string }> = [
+  { id: 'dropship', label: '一件代发（零货源）', hint: '供应商直接发货：运费、包装不计入成本' },
+  { id: 'stock', label: '自己囤货发货', hint: '自己压货自己发：运费、包装都算成本' },
+];
+
 const DEFAULTS: CompareAssumptions = {
+  mode: 'dropship',
   feeRates: { taobao: 0.06, jd: 0.08, pdd: 0.01, douyin: 0.05, gwdang: 0.06, manmanbuy: 0.06 },
-  packagingCost: 1,
+  packaging: 0,
   afterSalesRate: 0.07,
-  shippingPerUnit: 5,
+  shippingPerUnit: 0,
   targetContribution: 5,
 };
+
+/** 切换业务模式时把运费/包装换成对应预设，其它假设保留 */
+function applyMode(mode: BusinessMode, a: CompareAssumptions): CompareAssumptions {
+  return mode === 'dropship'
+    ? { ...a, mode, shippingPerUnit: 0, packaging: 0 }
+    : { ...a, mode, shippingPerUnit: 5, packaging: 1 };
+}
 
 const SOURCE_PLATFORMS = ['1688'];
 
@@ -49,9 +62,10 @@ const CONFIDENCE: Record<string, { label: string; color: string; bg: string }> =
 function AssumptionPanel({
   value, onChange, onClose,
 }: { value: CompareAssumptions; onChange: (v: CompareAssumptions) => void; onClose: () => void }) {
+  const mode = value.mode || 'dropship';
   const numeric: Array<{ key: keyof CompareAssumptions; label: string; hint: string; step?: number }> = [
-    { key: 'shippingPerUnit', label: '发货运费 / 件', hint: '列表没写运费时用这个', step: 0.5 },
-    { key: 'packagingCost', label: '包装成本 / 件', hint: '纸箱、气泡膜、胶带', step: 0.5 },
+    { key: 'shippingPerUnit', label: '发货运费 / 件', hint: mode === 'dropship' ? '零货源：供应商出，一般填 0' : '列表没写运费时用这个', step: 0.5 },
+    { key: 'packaging', label: '包装成本 / 件', hint: mode === 'dropship' ? '零货源：供应商出，一般填 0' : '纸箱、气泡膜、胶带', step: 0.5 },
     { key: 'afterSalesRate', label: '售后计提率', hint: '按到手成本比例预留', step: 0.01 },
     { key: 'targetContribution', label: '目标单件贡献', hint: '低于它判「勉强可做」', step: 1 },
   ];
@@ -65,6 +79,27 @@ function AssumptionPanel({
         <button className="button ghost small" style={{ marginLeft: 'auto' }} onClick={onClose}>
           <X size={14} />
         </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        {MODES.map((m) => {
+          const on = mode === m.id;
+          return (
+            <button
+              key={m.id}
+              onClick={() => onChange(applyMode(m.id, value))}
+              style={{
+                padding: '7px 13px', borderRadius: 9, fontSize: 12.5, textAlign: 'left',
+                border: `1px solid ${on ? '#c9bfff' : '#e6e7ee'}`,
+                background: on ? '#f2efff' : '#fff',
+                color: on ? '#5a4bd6' : '#6b6c80', fontWeight: on ? 600 : 400,
+              }}
+            >
+              {m.label}
+              <div style={{ fontSize: 10.5, color: on ? '#7d6bf5' : '#a3a4b5', fontWeight: 400 }}>{m.hint}</div>
+            </button>
+          );
+        })}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginTop: 12 }}>
@@ -84,7 +119,12 @@ function AssumptionPanel({
       </div>
 
       <div style={{ marginTop: 14 }}>
-        <div style={{ fontSize: 11.5, color: '#6b6c80', marginBottom: 6 }}>平台佣金率（%）</div>
+        <div style={{ fontSize: 11.5, color: '#6b6c80', marginBottom: 2 }}>
+          平台佣金率（%）—— 按成交额抽成，零货源生意里这是最大的固定成本
+        </div>
+        <div style={{ fontSize: 10.5, color: '#a3a4b5', marginBottom: 8 }}>
+          实际费率按类目不同，请以平台后台为准
+        </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {Object.entries(value.feeRates).map(([id, rate]) => (
             <label
@@ -144,7 +184,7 @@ function ScenarioBars({ plan, target }: { plan: ComparePlan; target: number }) {
   );
 }
 
-function PlanRow({ plan, isBest, target, onOpen }: { plan: ComparePlan; isBest: boolean; target: number; onOpen: (url: string) => void }) {
+function PlanRow({ plan, isBest, target, onEditAssumptions }: { plan: ComparePlan; isBest: boolean; target: number; onEditAssumptions: () => void }) {
   const [open, setOpen] = useState(isBest);
   const v = VERDICT[plan.verdict] || VERDICT.no_margin;
 
@@ -162,8 +202,16 @@ function PlanRow({ plan, isBest, target, onOpen }: { plan: ComparePlan; isBest: 
         <Platform name={plan.platform} />
         <span style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11.5, fontWeight: 600, color: v.color, background: v.bg }}>{v.label}</span>
         <span style={{ fontSize: 12.5, color: '#6b6c80' }}>
-          佣金 {pct(plan.feeRate)} · 保本价 <b>{money(plan.breakeven)}</b> · 达目标需 {money(plan.targetPrice)}
+          保本价 <b>{money(plan.breakeven)}</b> · 达目标需 {money(plan.targetPrice)}
         </span>
+        <button
+          className="button ghost small"
+          title="点这里调整佣金率"
+          onClick={onEditAssumptions}
+          style={{ padding: '1px 6px', fontSize: 11.5, color: '#7d6bf5', border: '1px dashed #d5caff', borderRadius: 6 }}
+        >
+          佣金 {pct(plan.feeRate)} ✎
+        </button>
         {plan.band.spread != null && plan.band.spread >= 2 ? (
           <span style={{ marginLeft: 'auto', fontSize: 11.5, color: '#8a5a00' }}>
             <ShieldAlert size={12} style={{ verticalAlign: -2 }} /> 倍差 {plan.band.spread}×
@@ -186,11 +234,12 @@ function PlanRow({ plan, isBest, target, onOpen }: { plan: ComparePlan; isBest: 
   );
 }
 
-function GroupCard({ group, index, target, onOpenItem }: {
+function GroupCard({ group, index, target, onOpenItem, onEditAssumptions }: {
   group: CompareGroup;
   index: number;
   target: number;
   onOpenItem: (platform: string, itemId: string, url?: string | null) => void;
+  onEditAssumptions: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const conf = CONFIDENCE[group.level] || CONFIDENCE.weak;
@@ -241,7 +290,15 @@ function GroupCard({ group, index, target, onOpenItem }: {
             <div style={{ fontSize: 11, color: '#9a9bab', marginBottom: 3 }}>到手成本</div>
             <div><b style={{ fontSize: 14 }}>{money(group.cost.total)}</b></div>
             <div style={{ fontSize: 11, color: '#9a9bab', marginTop: 2 }}>
-              {group.cost.purchase} 采购 + {group.cost.shipping} 运费 + {group.cost.packaging} 包装 + {group.cost.afterSales} 售后
+              {[
+                `${group.cost.purchase} 采购`,
+                group.cost.shipping ? `${group.cost.shipping} 运费` : null,
+                group.cost.packaging ? `${group.cost.packaging} 包装` : null,
+                group.cost.afterSales ? `${group.cost.afterSales} 售后` : null,
+              ].filter(Boolean).join(' + ')}
+              {group.cost.mode === 'dropship' && (
+                <span> · {group.cost.shipping ? '代发：运费按页面标注计，包装未计' : '代发：运费/包装未计'}</span>
+              )}
             </div>
           </div>
         )}
@@ -257,7 +314,7 @@ function GroupCard({ group, index, target, onOpenItem }: {
       {/* 方案 */}
       <div style={{ marginTop: 10 }}>
         {(group.plans || []).slice(0, expanded ? undefined : 1).map((plan, i) => (
-          <PlanRow key={plan.platform} plan={plan} isBest={i === 0} target={target} onOpen={() => {}} />
+          <PlanRow key={plan.platform} plan={plan} isBest={i === 0} target={target} onEditAssumptions={onEditAssumptions} />
         ))}
         {!expanded && restCount > 0 && (
           <div style={{ fontSize: 11.5, color: '#9a9bab', paddingLeft: 26, marginTop: 2 }}>
@@ -357,6 +414,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         detailTop,
         assumptions,
         historyId: historyId || null,
+        mode: assumptions.mode || 'dropship',
       });
       setReport(result as CompareReport);
       if (!result.groups?.length) {
@@ -486,6 +544,27 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           >
             {selected.length === FETCHABLE_PLATFORMS.length ? '全不选' : '全选'}
           </button>
+
+          <span style={{ display: 'inline-flex', gap: 6, marginLeft: 10 }}>
+            {MODES.map((m) => {
+              const on = (assumptions.mode || 'dropship') === m.id;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => setAssumptions((a) => applyMode(m.id, a))}
+                  title={m.hint}
+                  style={{
+                    padding: '4px 10px', borderRadius: 8, fontSize: 11.5,
+                    border: `1px solid ${on ? '#c9bfff' : '#e6e7ee'}`,
+                    background: on ? '#f2efff' : '#fff', color: on ? '#5a4bd6' : '#8a8b9c',
+                    fontWeight: on ? 600 : 400,
+                  }}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </span>
 
           <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: '#8a8b9c' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -638,6 +717,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
                 index={i}
                 target={assumptions.targetContribution}
                 onOpenItem={openItem}
+                onEditAssumptions={() => setShowAssumptions(true)}
               />
             ))
           )}
