@@ -1344,7 +1344,8 @@ def cmd_platform(action: str, platform: str | None = None,
                  verbose: bool = False, top: int = 10, sort: str = "price-asc",
                  fmt: str = "text", history_id: str | None = None,
                  refetch: bool = False, lowest: bool = False,
-                 level: str = "", log_limit: int = 50, item_id: str | None = None) -> int:
+                 level: str = "", log_limit: int = 50, item_id: str | None = None,
+                 detail_top: int = 3) -> int:
     """平台与会话命令。逻辑全在桌面核心（desktop/core.cjs），这里只做展示。
 
     界面（平台工作台页面）能做的事，这里都能做：
@@ -1476,6 +1477,22 @@ def cmd_platform(action: str, platform: str | None = None,
             for tier in data.get("tiers") or []:
                 print("    阶梯：≥%s 件 ¥%s" % (tier.get("beginAmount"), tier.get("price")))
             return 0
+
+        if action == "compare":
+            if not keyword:
+                print("缺少 --keyword")
+                return 2
+            # 渲染（分组卡片/成本公式/方案推荐）只在 cli_render.cjs 里实现一份，
+            # Python 侧透传，避免两套排版不一致。
+            args = ["compare", "--keyword", keyword]
+            if platforms:
+                args += ["--platforms", platforms]
+            if limit:
+                args += ["--limit", str(limit)]
+            if detail_top is not None:
+                args += ["--detail-top", str(detail_top)]
+            args += ["--format", "json" if as_json else fmt]
+            return nodebridge.run_passthrough(args)
 
         if action == "state":
             if not platform:
@@ -1645,6 +1662,18 @@ def main(argv: list[str] | None = None) -> int:
     pf_show.add_argument("--format", default="text",
                          choices=["text", "table", "md", "share", "json"])
     pf_show.add_argument("--json", action="store_true")
+
+    pf_compare = platform_sub.add_parser(
+        "compare", help="智能比价：同款分组 + 到手成本 + 上架方案（货源用 1688 详情 SKU 价）")
+    pf_compare.add_argument("--keyword", required=True)
+    pf_compare.add_argument("--platforms", default="1688,taobao,jd,gwdang",
+                            help="默认四个主力平台（慢慢买价格噪声多，按需加）")
+    pf_compare.add_argument("--limit", type=int, default=12, help="每平台列表条数")
+    pf_compare.add_argument("--detail-top", type=int, default=3,
+                            help="取几条 1688 详情拿确切 SKU 价（每条约 +20 秒，6 小时内走缓存）")
+    pf_compare.add_argument("--format", default="text",
+                            choices=["text", "table", "md", "share", "json"])
+    pf_compare.add_argument("--json", action="store_true")
 
     pf_detail = platform_sub.add_parser("detail", help="查单个商品的确切价（SKU 价 / 阶梯价 / 起批量）")
     pf_detail.add_argument("--platform", default="1688")
@@ -1835,7 +1864,8 @@ def main(argv: list[str] | None = None) -> int:
                             lowest=getattr(args, "lowest", False),
                             level=getattr(args, "level", ""),
                             log_limit=getattr(args, "limit", 50),
-                            item_id=getattr(args, "item_id", None))
+                            item_id=getattr(args, "item_id", None),
+                            detail_top=getattr(args, "detail_top", 3))
     if args.cmd == "source":
         if args.source_cmd == "doctor":
             return cmd_source_doctor()

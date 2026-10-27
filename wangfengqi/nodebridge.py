@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -125,6 +126,43 @@ def _run_cli(args: list[str], timeout: float = 240.0) -> object:
         return json.loads(stdout[start:])
     except ValueError as exc:
         raise BridgeError(f"核心返回的 JSON 无法解析：{exc}") from None
+
+
+def run_passthrough(args: list[str], timeout: float = 300.0) -> int:
+    """把命令原样交给 desktop/cli.cjs 执行，stdout/stderr 直接透传。
+
+    用于 compare 这类渲染逻辑复杂的命令：展示只保留 Node 侧一份实现，
+    Python 不再重写一遍排版。子进程内部自己会优先走 RPC 复用已登录会话。
+    """
+    binary = _electron_binary()
+    if not binary:
+        raise BridgeError("找不到 electron，无法启动内置浏览器核心")
+
+    command = [binary, str(DESKTOP / "cli.cjs"), *args]
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            cwd=str(DESKTOP),
+            shell=False,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        )
+    except subprocess.TimeoutExpired:
+        raise BridgeError(f"核心子进程超时（{timeout:.0f}s）") from None
+
+    # Electron 是 GUI 子系统程序，不会把 stdout 连到父进程控制台，
+    # 必须捕获后自己转发，否则用户看到的是空输出。
+    if completed.stdout:
+        sys.stdout.write(completed.stdout)
+        sys.stdout.flush()
+    if completed.stderr:
+        sys.stderr.write(completed.stderr)
+        sys.stderr.flush()
+    return completed.returncode
 
 
 def call(action: str, params: dict | None = None, *, prefer_subprocess: bool = False) -> object:
