@@ -192,7 +192,17 @@ function GroupCard({ g, target, onOpen }: { g: ConfirmedGroup; target: number; o
             <span style={{ color: '#0f5132', background: '#d7f5e3', borderRadius: 6, padding: '1px 7px', fontSize: 10.5, fontWeight: 600 }}>
               人工确认
             </span>
-            <span><Platform name={src?.platform || ''} /> 货源 {money(src?.price)}</span>
+            <span>
+              <Platform name={src?.platform || ''} /> 货源 {money(src?.price)}
+              {src?.priceSource === 'list-approx' && (
+                <span
+                  title="这条货源来自列表页，没取到详情 SKU 价。可能是非 1688 货源，或详情抓取受限"
+                  style={{ marginLeft: 5, fontSize: 10.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 5, padding: '0 5px' }}
+                >
+                  列表约价
+                </span>
+              )}
+            </span>
             {g.sources.length > 1 && <span style={{ color: '#9a9bab', fontSize: 11 }}>{g.sources.length} 个档位</span>}
             <span>到手成本 <b>{money(g.cost?.total)}</b></span>
             <span style={{ color: '#9a9bab', fontSize: 11 }}>
@@ -707,12 +717,31 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
             <ShieldAlert size={13} style={{ verticalAlign: -2 }} /> {failed.length} 个平台没拉到数据
           </div>
           {failed.map((f) => (
-            <div key={f.platform} style={{ fontSize: 11.5, color: '#8a5a00', marginTop: 2 }}>
-              {platformMeta[f.platform]?.label || f.platform}：{f.error || '未知原因'}
-              {f.needsVerification ? ' → 需要你在内置视窗里过验证，60 秒后再跑' : ''}
-              {f.guard === 'throttled' ? ` → 限频，等 ${f.retryAfterSeconds || 60} 秒` : ''}
+            <div key={f.platform} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11.5, color: '#8a5a00', marginTop: 3 }}>
+              <span style={{ flex: '1 1 320px', minWidth: 0 }}>
+                {platformMeta[f.platform]?.label || f.platform}：{f.error || '未知原因'}
+                {f.guard === 'throttled' ? ` → 限频，等 ${f.retryAfterSeconds || 60} 秒` : ''}
+                {f.needsVerification ? ' → 手动滑一下验证，再点右边「重新拉取」' : ''}
+              </span>
+              {(f.needsVerification || f.guard === 'permission_denied' || f.guard === 'needs-login') && (
+                <button
+                  className="button secondary small"
+                  style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                  onClick={() => void window.electronAPI?.openPlatformWindow?.(f.platform)}
+                >
+                  打开内置视窗过验证
+                </button>
+              )}
             </div>
           ))}
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button className="button secondary small" style={{ fontSize: 11.5 }} onClick={() => void collect()} disabled={running}>
+              重新拉取
+            </button>
+            <span style={{ fontSize: 11, color: '#a08a4a', alignSelf: 'center' }}>
+              少一个平台就少一批对照 —— 但流程不用等它：可以先从已拉到的平台标货源
+            </span>
+          </div>
         </div>
       )}
 
@@ -746,7 +775,10 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           {(!marked.length || !pairCount) && (
             <div style={{ marginTop: 8, fontSize: 11.5, color: '#8a5a00' }}>
               {!marked.length
-                ? '还没有货源：在核对台里右键任意商品（可以是 1688，也可以是别的平台，甚至是另一个 1688 offer）标为货源。'
+                ? `还没有货源：在核对台里右键任意商品标为货源。` +
+                  (!collected?.candidates?.sources?.some((c) => c.platform === '1688')
+                    ? '1688 这批没拉到 —— 可以先用淘宝/京东的条目当货源，成本按列表价估算（组卡片会标注「列表约价」）。'
+                    : '可以是 1688，也可以是别的平台，甚至是另一个 1688 offer。')
                 : '已标货源，但还没勾对比项：在核对台右侧勾选与它同款的商品。'}
             </div>
           )}
