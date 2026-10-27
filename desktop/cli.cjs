@@ -36,10 +36,11 @@ app.setPath('userData', PATHS.USER_DATA);
 const render = require('./cli_render.cjs');
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
+const exporters = require('./export.cjs');
 
 const argv = process.argv.slice(2);
 
-const VALUE_FLAGS = new Set(['source', 'target', 'item-id', 'note', 'reason', 'mode', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
+const VALUE_FLAGS = new Set(['source', 'target', 'item-id', 'note', 'reason', 'mode', 'out-dir', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -138,7 +139,7 @@ function usage() {
     '  npx electron cli.cjs reject  --source 1688:1069730314007 --target jd:100281711627',
     '  npx electron cli.cjs matches',
     '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
-    '  npx electron cli.cjs compare-confirmed [--mode dropship|stock] [--format text|table|json]',
+    '  npx electron cli.cjs compare-confirmed [--mode dropship|stock] [--format text|table|json] [--export] [--out-dir DIR]',
     '      第 3 步：只对人工确认过的配对核算（未核对的不参与）',
     '',
     '  ── 快速看行情（自动分组，不涉及人工确认）──',
@@ -594,6 +595,18 @@ app.whenReady().then(async () => {
       });
       const fmt = String(flag('format', 'text'));
       process.stdout.write(render.render(payload, { format: fmt, color }) + '\n');
+
+      // --export：Markdown + Excel，由 Python 侧生成（Node 不引 xlsx 依赖）
+      if (has('export')) {
+        const outDir = flag('out-dir') && flag('out-dir') !== true ? String(flag('out-dir')) : null;
+        const r = exporters.exportCompare(payload, { outDir });
+        if (r.ok) {
+          process.stdout.write(`\n已导出：\n  ${r.markdown}\n  ${r.xlsx}\n`);
+        } else {
+          process.stderr.write(`\n导出失败：${r.message}\n`);
+        }
+      }
+
       const sm = payload.summary || {};
       process.exitCode = !sm.groupCount ? 4 : sm.recommendedCount > 0 ? 0 : sm.conservativePositiveCount > 0 ? 2 : 3;
       return;

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   unmarkSource: (platform, itemId) => ipcRenderer.invoke('source-unmark', { platform, itemId }),
   listSources: () => ipcRenderer.invoke('source-list'),
   saveMatches: (pairs) => ipcRenderer.invoke('match-save', pairs),
+  exportCompare: (opts) => ipcRenderer.invoke('compare-export', opts),
   listMatches: () => ipcRenderer.invoke('match-list'),
   removeMatch: (pair) => ipcRenderer.invoke('match-remove', pair),
 

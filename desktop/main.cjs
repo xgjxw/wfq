@@ -16,6 +16,7 @@ const logger = require('./logger.cjs');
 const { windows } = require('./platform_windows.cjs');
 const localApi = require('./local_api.cjs');
 const matchStore = require('./matches.cjs');
+const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 
 let mainWindow = null;
@@ -204,6 +205,10 @@ ipcMain.handle('compare-progress', async () => core.compareProgressState());
 // ── 人工同款确认库 ──
 ipcMain.handle('collect', async (_e, opts) => core.collectCandidates(opts || {}));
 ipcMain.handle('compare-confirmed', async (_e, opts) => core.compareConfirmed(opts || {}));
+ipcMain.handle('compare-export', async (_e, opts) => {
+  const report = await core.compareConfirmed({});
+  return exporters.exportCompare(report, opts || {});
+});
 ipcMain.handle('source-mark', async (_e, payload) => sourceStore.mark(payload?.item || {}, payload?.note || ''));
 ipcMain.handle('source-unmark', async (_e, p) => {
   const r = sourceStore.unmark(p.platform, p.itemId);

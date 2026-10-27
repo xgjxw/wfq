@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, ChevronDown, ChevronRight, Copy, Database, History, ImageOff, Info, Link2, Play,
+  ArrowRight, ChevronDown, ChevronRight, Copy, Database, Download, History, ImageOff, Info, Link2, Play,
   RefreshCw, Settings2, ShieldAlert, Star, X,
 } from 'lucide-react';
 import { PageHeading, Platform } from './components';
@@ -483,6 +483,25 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
     await window.electronAPI?.openInApp?.(platform, url);
   }, [notify]);
 
+  /** 导出 Markdown + Excel（由 Python 侧 openpyxl 生成，界面只负责触发和报路径） */
+  const [exporting, setExporting] = useState(false);
+  const exportFiles = useCallback(async () => {
+    if (!window.electronAPI?.exportCompare) { notify('桌面核心不可用'); return; }
+    setExporting(true);
+    try {
+      const r = await window.electronAPI.exportCompare({});
+      if (r?.ok) {
+        notify(`已导出 Markdown + Excel：${String(r.markdown || '').split(/[\/]/).pop()}`);
+      } else {
+        notify(r?.message || '导出失败');
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '导出失败');
+    } finally {
+      setExporting(false);
+    }
+  }, [notify]);
+
   const copyShare = useCallback(async () => {
     if (!report) return;
     const lines: string[] = [`# ${report.keyword} 比价（人工确认）`];
@@ -524,6 +543,14 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
               title="查看 / 撤销已确认的同款与货源标记"
             >
               <Database size={15} /> 确认库{marked.length || pairCount ? ` ${pairCount}` : ''}
+            </button>
+            <button
+              className="button secondary small"
+              onClick={() => void exportFiles()}
+              disabled={exporting || !pairCount || !marked.length}
+              title="导出 Markdown + Excel 到 data/比价/（货源、成本、上架方案、参考价、口径）"
+            >
+              <Download size={15} /> {exporting ? '导出中…' : '导出'}
             </button>
             <button className="button secondary small" onClick={() => void copyShare()} disabled={!report}>
               <Copy size={15} /> 复制分享

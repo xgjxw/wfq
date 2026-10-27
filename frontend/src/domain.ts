@@ -505,6 +505,12 @@ declare global {
       saveMatches?: (pairs: unknown[]) => Promise<{ saved: number; skipped: number; keys: string[] }>;
       listMatches?: () => Promise<{ store: Record<string, unknown>; stats: { total: number; confirmed: number; rejected: number; path: string } }>;
       removeMatch?: (pair: unknown) => Promise<{ removed: boolean; key: string }>;
+      exportCompare?: (opts?: { outDir?: string }) => Promise<{
+        ok: boolean;
+        markdown?: string;
+        xlsx?: string;
+        message?: string;
+      }>;
       listSources?: () => Promise<{ items: Array<{ platform: string; itemId: string; title: string; url?: string }>; stats: { total: number; path: string } }>;
       collect?: (opts: {
         keyword?: string;

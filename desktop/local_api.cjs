@@ -21,6 +21,7 @@ const path = require('path');
 
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
+const exporters = require('./export.cjs');
 const crypto = require('crypto');
 
 const PATHS = require('./paths.cjs');
@@ -55,6 +56,11 @@ function buildHandlers(core) {
     // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──
     collect: async (params = {}) => core.collectCandidates(params),
     'compare-confirmed': async (params = {}) => core.compareConfirmed(params),
+    // 导出：交给 Python 侧（openpyxl），Node 不引 xlsx 依赖
+    'compare-export': async ({ outDir } = {}) => {
+      const report = await core.compareConfirmed({});
+      return exporters.exportCompare(report, { outDir });
+    },
     'source-mark': async ({ item, note } = {}) => sourceStore.mark(item || {}, note || ''),
     'source-unmark': async ({ platform, itemId } = {}) => {
       const r = sourceStore.unmark(platform, itemId);
