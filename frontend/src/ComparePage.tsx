@@ -287,14 +287,24 @@ function GroupCard({ group, index, target, onOpenItem, onEditAssumptions }: {
 
         {group.cost && (
           <div>
-            <div style={{ fontSize: 11, color: '#9a9bab', marginBottom: 3 }}>到手成本</div>
+            <div style={{ fontSize: 11, color: '#9a9bab', marginBottom: 3 }}>
+              到手成本
+              <span
+                title="售后计提 = 到手成本 × 售后计提率，用来预留退换货损耗；费率在「假设值」里改"
+                style={{ marginLeft: 4, cursor: 'help', borderBottom: '1px dotted #c8c9d4' }}
+              >
+                含售后计提
+              </span>
+            </div>
             <div><b style={{ fontSize: 14 }}>{money(group.cost.total)}</b></div>
             <div style={{ fontSize: 11, color: '#9a9bab', marginTop: 2 }}>
               {[
                 `${group.cost.purchase} 采购`,
                 group.cost.shipping ? `${group.cost.shipping} 运费` : null,
                 group.cost.packaging ? `${group.cost.packaging} 包装` : null,
-                group.cost.afterSales ? `${group.cost.afterSales} 售后` : null,
+                group.cost.afterSales
+                  ? `${group.cost.afterSales} 售后计提${group.cost.afterSalesRate != null ? ` ${Math.round(group.cost.afterSalesRate * 1000) / 10}%` : ''}`
+                  : null,
               ].filter(Boolean).join(' + ')}
               {group.cost.mode === 'dropship' && (
                 <span> · {group.cost.shipping ? '代发：运费按页面标注计，包装未计' : '代发：运费/包装未计'}</span>

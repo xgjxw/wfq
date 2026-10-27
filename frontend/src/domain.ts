@@ -148,6 +148,8 @@ export interface CompareCost {
   afterSales: number;
   total: number;
   shippingKnown: boolean;
+  /** 核算时用的售后计提率（0.07 = 7%） */
+  afterSalesRate?: number;
   mode?: BusinessMode;
 }
 

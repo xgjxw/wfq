@@ -317,6 +317,7 @@ function computeCost(source, assumptions) {
     afterSales,
     total: round2(subtotal + afterSales),
     shippingKnown: source.shipping != null,
+    afterSalesRate: assumptions.afterSalesRate,
     // 一件代发时运费/包装本来就不该算钱，界面据此隐藏这两项明细
     mode: assumptions.mode || 'stock',
   };

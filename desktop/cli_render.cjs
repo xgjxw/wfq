@@ -825,7 +825,10 @@ function renderCompareText(payload, painter) {
       const parts = [`${c.purchase} 采购`];
       if (c.shipping) parts.push(`${c.shipping} 运费`);
       if (c.packaging) parts.push(`${c.packaging} 包装`);
-      if (c.afterSales) parts.push(`${c.afterSales} 售后`);
+      if (c.afterSales) {
+        const rate = c.afterSalesRate != null ? ` ${Math.round(c.afterSalesRate * 1000) / 10}%` : '';
+        parts.push(`${c.afterSales} 售后计提${rate}`);
+      }
       out.push(
         `  成本   ${parts.join(' + ')} = ¥${c.total}` +
           (c.mode === 'dropship'
