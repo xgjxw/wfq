@@ -101,7 +101,11 @@ export default function App() {
           {page === 'logs' && <LogsPage notify={notify} />}
           <footer className="app-footer">
             <span>望风起 <i />见趋势，识先机。</span>
-            <span>页面抓取值，未核同款，不构成盈利承诺</span>
+            <span>
+              页面抓取值，未核同款，不构成盈利承诺
+              <i />
+              <span style={{ opacity: 0.7 }}>构建 {__BUILD_TIME__}</span>
+            </span>
           </footer>
         </main>
       </div>
