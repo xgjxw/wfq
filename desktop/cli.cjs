@@ -388,7 +388,8 @@ app.whenReady().then(async () => {
       const limit = Number(flag('limit', 20)) || 20;
       const detailTop = Number(flag('detail-top', 3)) || 3;
       const format = String(flag('format', 'text'));
-      const mode = flag('mode') && flag('mode') !== true ? String(flag('mode')) : null;
+      // 默认按一件代发算（本产品的主要业务形态）；要囤货口径传 --mode stock
+      const mode = flag('mode') && flag('mode') !== true ? String(flag('mode')) : 'dropship';
 
       // 比价可能在等 1688 的 20 秒间隔，进度打到 stderr，避免用户以为卡死
       process.stderr.write('开始比价（货源会逐条取详情，每条可能要等 20 秒）…\n');

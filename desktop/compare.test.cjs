@@ -144,6 +144,37 @@ assert.ok(report.caveats.some((x) => x.includes('SKU')));
 
 console.log('三档报价用例通过');
 
+
+// ── 功能属性 / 品牌 / 关键词堆砌：同款判定的关键三刀 ──
+{
+  const judge = (a, b) =>
+    c.judgeSame(c.extractProductSpecs(a), c.extractProductSpecs(b),
+      c.diceSimilarity(c.normalizeTitle(a), c.normalizeTitle(b)));
+
+  // 电动 vs 手动：类目都是抽水器，但绝不能算同款
+  assert.strictEqual(judge('桶装水抽水器 电动抽水泵', '桶装水抽水器 手动压水器').level, 'conflict',
+    '电动与手动必须判冲突');
+
+  // 折叠 vs 台式
+  assert.strictEqual(judge('抽水器 折叠式', '抽水器 台式一体').level, 'conflict', '安装形态冲突');
+
+  // 品牌不同
+  assert.strictEqual(judge('美的保温杯500ml', '苏泊尔保温杯500ml').level, 'conflict', '品牌冲突');
+
+  // 品牌相同 → 可以 strong
+  assert.strictEqual(judge('美的保温杯500ml', '美的保温杯 500ml 大容量').level, 'strong', '品牌一致应可判 strong');
+
+  // 标题把电动/手动一起堆砌 → 判不了，最多 weak（不能误报 strong）
+  const junk = judge('新款桶装水抽水器电动饮水机手动压水器折叠式智能充电抽水机', '桶装水抽水器 手动压水器');
+  assert.strictEqual(junk.level, 'weak', '关键词堆砌时不允许判 strong');
+  assert.ok(junk.reasons.some((r) => r.includes('矛盾')), '要说明为什么判不了');
+
+  // 真同款仍然 strong
+  assert.strictEqual(judge('桶装水抽水器电动抽水泵折叠', '桶装水抽水器电动抽水泵折叠').level, 'strong');
+}
+
+console.log('同款判定用例通过');
+
 console.log('compare 自检全部通过');
 console.log('组数:', report.groups.length, '| 推荐组:', report.summary.recommendedCount);
 report.groups.forEach((g) => {

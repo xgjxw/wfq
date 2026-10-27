@@ -762,8 +762,10 @@ function renderCompareText(payload, painter) {
   // 用保守口径报「有空间」，否则会出现「0 组有上架空间」下面却列着勉强可做的方案
   const roomy = s.conservativePositiveCount != null ? s.conservativePositiveCount : s.recommendedCount || 0;
   const strict = s.recommendedCount || 0;
+  const modeLabel =
+    payload.assumptions && payload.assumptions.mode === 'dropship' ? '一件代发' : '囤货发货';
   out.push(
-    `${painter.bold(payload.keyword || '')}  ·  ${s.groupCount || 0} 个同款组  ·  ` +
+    `${painter.bold(payload.keyword || '')}  ·  ${modeLabel}  ·  ${s.groupCount || 0} 个同款组  ·  ` +
       `保守口径下 ${roomy} 组有空间` +
       (roomy > strict ? painter.grey(`（其中 ${strict} 组达到目标贡献）`) : '') +
       (timeBits ? `  ·  ${timeBits}` : '')

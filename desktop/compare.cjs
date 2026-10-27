@@ -80,6 +80,72 @@ const MATERIAL_RULES = [
   ['钛', /纯钛|钛/],
 ];
 
+/**
+ * 功能属性规则：同一组里正常只该有一个值。
+ *
+ * 类目一致只能说明「都是抽水器」，分不清手动压水和电动抽水 ——
+ * 而这两者成本、售价、人群完全不同，是同款判定里最关键的一刀。
+ * 1688 标题常把「电动/手动」一起堆进去做关键词，所以两边都要判「是否明确」。
+ */
+const FEATURE_RULES = [
+  {
+    name: '驱动方式',
+    values: [
+      ['电动', /电动|电机|马达|自动|充电|锂电|水泵/],
+      ['手动', /手动|手压|按压|手提|气压|手捏/],
+    ],
+  },
+  {
+    name: '安装形态',
+    values: [
+      ['折叠', /折叠|可折|伸缩/],
+      ['台式', /台式|一体|座式|台面/],
+    ],
+  },
+  {
+    name: '供电方式',
+    values: [
+      ['充电', /充电|锂电|usb|Type-?C/i],
+      ['插电', /插电|直插|电源|插座/],
+      ['电池', /电池|干电池/],
+    ],
+  },
+];
+
+/** 常见品牌：两边都有品牌且不同 → 直接判冲突（白牌不算） */
+const BRAND_LIST = [
+  '美的', '苏泊尔', '九阳', '志高', '荣事达', '小熊', '奥克斯', '小米', '米家',
+  '华为', '飞利浦', '松下', '海尔', '格力', '格兰仕', '半球', '万利达',
+  '长虹', '康佳', 'tcl', '苏泊尔', '南极人', '恒源祥', '富光', '希诺', '哈尔斯',
+  '象印', '虎牌', '膳魔师', '摩飞', '北鼎', '摩米士', '素士', 'usmile', '飞科',
+];
+
+// 去重：同一个品牌名在表里出现两次会命中 2 个，被误判成「多品牌不明确」
+const BRAND_SET = [...new Set(BRAND_LIST)];
+
+function detectBrand(text) {
+  const t = String(text || '').toLowerCase();
+  const hit = BRAND_SET.filter((b) => t.includes(b.toLowerCase()));
+  // 多个品牌同时出现（"小米生态链/适用美的"）视为不明确，不参与判定
+  return hit.length === 1 ? hit[0] : null;
+}
+
+/**
+ * 检测功能属性。
+ * 返回 { name: value } 或 { name: null }（不明确：一个都没提，或同时提到多个）。
+ * 只有「两边都明确且不同」才判冲突，避免关键词堆砌造成误杀。
+ */
+function detectFeatures(text) {
+  const t = String(text || '');
+  const out = {};
+  for (const rule of FEATURE_RULES) {
+    const hits = rule.values.filter(([, re]) => re.test(t)).map(([v]) => v);
+    out[rule.name] = hits.length === 1 ? hits[0] : null;
+    if (hits.length > 1) out[`${rule.name}冲突候选`] = hits;
+  }
+  return out;
+}
+
 /** 从标题里抽体积/容量：500ml / 2L / 1.5升 */
 function extractCapacity(text) {
   const t = String(text || '');
@@ -101,6 +167,8 @@ function extractPack(text) {
 /** 从标题抽取规格，用于同款判定 */
 function extractProductSpecs(title) {
   const text = String(title || '');
+  const brand = detectBrand(text);
+  const features = detectFeatures(text);
   let category = null;
   for (const [name, re] of CATEGORY_RULES) {
     if (re.test(text)) { category = name; break; }
@@ -114,6 +182,8 @@ function extractProductSpecs(title) {
     material,
     capacityMl: extractCapacity(text),
     pack: extractPack(text),
+    brand,
+    features,
   };
 }
 
@@ -158,6 +228,23 @@ function diceSimilarity(a, b) {
 function judgeSame(specA, specB, titleSim) {
   const reasons = [];
 
+  // 品牌：两边都是明确品牌且不同 → 不可能是同款
+  if (specA.brand && specB.brand && specA.brand !== specB.brand) {
+    return { level: 'conflict', reasons: [`品牌冲突（${specA.brand} vs ${specB.brand}）`] };
+  }
+
+  // 功能属性：电动/手动、折叠/台式、充电/插电 —— 这一刀比类目更关键。
+  // 只有两边都明确且不同才冲突；标题堆砌关键词导致不明确的，不参与判定。
+  const fa = specA.features || {};
+  const fb = specB.features || {};
+  for (const [name, va] of Object.entries(fa)) {
+    if (name.endsWith('冲突候选')) continue;
+    const vb = fb[name];
+    if (va && vb && va !== vb) {
+      return { level: 'conflict', reasons: [`${name}冲突（${va} vs ${vb}）`] };
+    }
+  }
+
   if (specA.category && specB.category && specA.category !== specB.category) {
     return { level: 'conflict', reasons: [`类目冲突（${specA.category} vs ${specB.category}）`] };
   }
@@ -184,10 +271,29 @@ function judgeSame(specA, specB, titleSim) {
     else return { level: 'conflict', reasons: [`材质冲突（${specA.material} vs ${specB.material}）`] };
   }
 
+  for (const [name, va] of Object.entries(fa)) {
+    if (name.endsWith('冲突候选')) continue;
+    if (va && fb[name] === va) {
+      checks += 1;
+      hits += 1;
+      reasons.push(`${name}一致（${va}）`);
+    }
+  }
+  if (specA.brand && specB.brand && specA.brand === specB.brand) {
+    checks += 1;
+    hits += 1;
+    reasons.push(`品牌一致（${specA.brand}）`);
+  }
+
+  // 标题里同时出现互斥属性（如 1688 堆砌「电动…手动…」）→ 判不了，最多 weak。
+  // 否则会把这个最该警惕的情况误报成 strong。
+  const ambiguous = [...Object.keys(fa), ...Object.keys(fb)].some((k) => k.endsWith('冲突候选'));
+  if (ambiguous) reasons.push('标题属性互相矛盾（关键词堆砌），无法判定');
+
   const strongText = titleSim >= 0.55;
   if (strongText) reasons.push(`标题相似度 ${(titleSim * 100).toFixed(0)}%`);
 
-  if (checks > 0 && hits === checks && strongText) return { level: 'strong', reasons };
+  if (!ambiguous && checks > 0 && hits === checks && strongText) return { level: 'strong', reasons };
   if (hits >= 1 || strongText) return { level: 'weak', reasons };
   return { level: 'conflict', reasons: ['规格与标题都对不上'] };
 }
@@ -592,6 +698,8 @@ module.exports = {
   groupBySameProduct,
   judgeSame,
   extractProductSpecs,
+  detectFeatures,
+  detectBrand,
   normalizeTitle,
   diceSimilarity,
   analyzeGroup,
