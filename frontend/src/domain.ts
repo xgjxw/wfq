@@ -353,6 +353,20 @@ export interface CollectResult {
   manualStats: { total: number; confirmed: number; rejected: number; path: string };
   sourceStats: { total: number; path: string };
   timing: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number };
+  quota?: QuotaSnapshot;
+}
+
+/** 各平台本小时剩余配额 */
+export type QuotaSnapshot = Record<
+  string,
+  { search?: QuotaRow; detail?: QuotaRow }
+>;
+
+export interface QuotaRow {
+  used: number;
+  limit: number;
+  remaining: number;
+  resetInSeconds: number;
 }
 
 /** 第二步：只按人工确认的配对核算 */
@@ -377,6 +391,8 @@ export interface ConfirmedReport {
   manualStats?: { total: number; confirmed: number; rejected: number };
   sourceStats?: { total: number; path: string };
   imageHashStats?: { total: number; hashed: number };
+  /** 各平台本小时剩余配额 */
+  quota?: QuotaSnapshot;
   timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number } | null;
   orphanSources?: number;
   awaitingTargets?: number;

@@ -55,6 +55,7 @@ function buildHandlers(core) {
     'compare-progress': async () => core.compareProgressState(),
     'window-diag': async () => core.diagnoseWindowState(),
     'open-platform': async ({ platform } = {}) => core.openPlatformWindow(platform, null),
+    'navigate': async ({ platform, url } = {}) => core.navigatePlatform(platform, url, null),
     // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──
     collect: async (params = {}) => core.collectCandidates(params),
     'compare-confirmed': async (params = {}) => core.compareConfirmed(params),

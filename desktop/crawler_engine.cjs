@@ -11,6 +11,7 @@
 'use strict';
 
 const logger = require('./logger.cjs');
+const quota = require('./quota.cjs');
 const stealth = require('./stealth.cjs');
 const humanizeMod = require('./humanize.cjs');
 const { PLATFORMS } = require('./session_manager.cjs');
@@ -297,6 +298,24 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       durationMs: Date.now() - startedAt,
     };
   }
+
+  // ── 配额检查：1688 按次数拦，不是按间隔 ──
+  // 实测 30 秒间隔连发 3 次就触发验证，且粘住 10 分钟，所以必须限总量。
+  const searchQuota = quota.check(platformId, 'search');
+  if (!searchQuota.allowed) {
+    const mins = Math.ceil(searchQuota.resetInSeconds / 60);
+    const message = `${platformName} 本小时搜索配额已用完（${searchQuota.used}/${searchQuota.limit} 次），约 ${mins} 分钟后恢复。该平台按请求次数限流，加大间隔无效。`;
+    logger.warn('engine', 'search-quota', message, { platform: platformId, detail: searchQuota });
+    return {
+      ...base,
+      message,
+      guard: 'quota',
+      retryAfterSeconds: searchQuota.resetInSeconds,
+      quota: searchQuota,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  quota.consume(platformId, 'search');
 
   // ── 排队等待（不是拒绝）──
   // 同一平台有最小间隔，但用户不该为了等间隔再点一次。
@@ -603,6 +622,21 @@ async function detailPlatform(platformId, itemId, opts = {}) {
   }
 
   return withPlatformLock(platformId, async () => {
+    // 详情比列表更贵：1688 实测 90 秒内 3 次就会拦，所以单独计配额
+    const detailQuota = quota.check(platformId, 'detail');
+    if (!detailQuota.allowed) {
+      const mins = Math.ceil(detailQuota.resetInSeconds / 60);
+      return {
+        ok: false,
+        platform: platformId,
+        guard: 'quota',
+        message: `${platformName} 本小时详情配额已用完（${detailQuota.used}/${detailQuota.limit} 次），约 ${mins} 分钟后恢复。`,
+        retryAfterSeconds: detailQuota.resetInSeconds,
+        quota: detailQuota,
+      };
+    }
+    quota.consume(platformId, 'detail');
+
     const st = stateOf(platformId);
     const interval = minInterval(platformId);
     const elapsed = (Date.now() - st.lastAt) / 1000;

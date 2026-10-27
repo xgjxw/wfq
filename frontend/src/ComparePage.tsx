@@ -10,7 +10,7 @@ import type { MatchPair } from './MatchBoard';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
 import type {
   BusinessMode, CollectResult, CompareAssumptions, CompareCandidate,
-  CompareReport, ConfirmedGroup, ConfirmedReport, ConfirmedTarget, SearchHistoryEntry,
+  CompareReport, ConfirmedGroup, ConfirmedReport, ConfirmedTarget, QuotaRow, SearchHistoryEntry,
 } from './domain';
 
 /**
@@ -331,7 +331,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<string[]>(['1688', 'taobao', 'jd']);
   const [limit, setLimit] = useState(12);
-  const [detailTop, setDetailTop] = useState(3);
+  // 1688 实测 90 秒内 3 次请求就会被要验证，所以默认只取 1 条详情；
+  // 需要更准时用户自己往上调（会消耗配额）
+  const [detailTop, setDetailTop] = useState(1);
   const [assumptions, setAssumptions] = useState<CompareAssumptions>(DEFAULTS);
   const [showAssumptions, setShowAssumptions] = useState(false);
   const [running, setRunning] = useState(false);
@@ -646,13 +648,38 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
             })}
           </span>
 
+          {collected?.quota && (
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11, color: '#8a8b9c' }}>
+              {Object.entries(collected.quota)
+                .filter(([id]) => selected.includes(id))
+                .map(([id, q]) => {
+                  const sq: QuotaRow = q.search || { used: 0, limit: 0, remaining: 0, resetInSeconds: 0 };
+                  const dq: QuotaRow = q.detail || { used: 0, limit: 0, remaining: 0, resetInSeconds: 0 };
+                  const tight = (sq.remaining ?? 9) <= 1 || (dq.remaining ?? 9) <= 1;
+                  return (
+                    <span
+                      key={id}
+                      title={`${platformMeta[id]?.label || id} 本小时配额：搜索 ${sq.used}/${sq.limit}，详情 ${dq.used}/${dq.limit}。该平台按请求次数限流，加大间隔无效。`}
+                      style={{
+                        padding: '1px 6px', borderRadius: 5, whiteSpace: 'nowrap',
+                        color: tight ? '#b3261e' : '#6b6c80',
+                        background: tight ? '#fdecea' : '#f2f2f7',
+                      }}
+                    >
+                      {platformMeta[id]?.label || id} 搜{sq.remaining ?? '—'}/详{dq.remaining ?? '—'}
+                    </span>
+                  );
+                })}
+            </span>
+          )}
+
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 12, fontSize: 12, color: '#8a8b9c' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               列表条数
               <input type="number" min={5} max={40} value={limit} onChange={(e) => setLimit(Number(e.target.value))}
                 style={{ width: 54, padding: '4px 7px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 12 }} />
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="取几条 1688 详情拿确切 SKU 价，每条约 20 秒">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="取几条 1688 详情拿确切 SKU 价。每多一条都消耗配额：1688 实测 90 秒内 3 次就会被要验证，所以默认只取 1 条">
               详情条数
               <input type="number" min={0} max={8} value={detailTop} onChange={(e) => setDetailTop(Number(e.target.value))}
                 style={{ width: 46, padding: '4px 7px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 12 }} />
@@ -721,6 +748,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
               <span style={{ flex: '1 1 320px', minWidth: 0 }}>
                 {platformMeta[f.platform]?.label || f.platform}：{f.error || '未知原因'}
                 {f.guard === 'throttled' ? ` → 限频，等 ${f.retryAfterSeconds || 60} 秒` : ''}
+                {f.guard === 'quota' ? ` → 本小时配额用完（该平台按次数限流，加大间隔无效），约 ${Math.ceil((f.retryAfterSeconds || 60) / 60)} 分钟后恢复` : ''}
                 {f.needsVerification ? ' → 手动滑一下验证，再点右边「重新拉取」' : ''}
               </span>
               {(f.needsVerification || f.guard === 'permission_denied' || f.guard === 'needs-login') && (

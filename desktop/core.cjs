@@ -53,6 +53,7 @@ const priceParse = require('./price_parse.cjs');
 const compareLib = require('./compare.cjs');
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
+const quota = require('./quota.cjs');
 const urlResolve = require('./url_resolve.cjs');
 const imageHash = require('./image_hash.cjs');
 const { BrowserWindow } = require('electron');
@@ -261,6 +262,7 @@ function fetchState(platformId) {
   const st = searchStateOf(platformId);
   return {
     ...st,
+    quota: quota.check(platformId, 'search'),
     elapsedSeconds: st.lastAt ? Math.round((Date.now() - st.lastAt) / 1000) : null,
     cooldownRemaining: st.cooldownUntil ? Math.max(0, Math.round((st.cooldownUntil - Date.now()) / 1000)) : 0,
     // 正在排队等待的剩余秒数（>0 表示这个平台马上就要自动开始）
@@ -1294,6 +1296,7 @@ async function compareProducts(opts = {}) {
 
   // 平台状态必须一起返回：某个平台失败时用户看到的是「0 个同款组」，
   // 不告诉他哪个平台挂了，他会以为算法不行。
+  report.quota = quota.snapshot();
   report.platformStatus = (batch.results || []).map((row) => ({
     platform: row.platform,
     ok: row.ok === true,
@@ -1436,6 +1439,7 @@ module.exports = {
   fetchDetail,
   compareProducts,
   collectCandidates,
+  quotaSnapshot: quota.snapshot,
   readCandidateCache,
   writeCandidateCache,
   buildCandidatesFromRows,
