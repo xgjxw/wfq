@@ -288,6 +288,9 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       platform: platformId,
       detail: { keyword, waitSeconds: wait },
     });
+    // 冷却期里如果还卡着验证，必须把窗口显示出来 —— 否则用户看得到提示、
+    // 却找不到能滑验证的地方，只能干等
+    if (st.needsVerification) resurface(platformId);
     return {
       ...base,
       message,

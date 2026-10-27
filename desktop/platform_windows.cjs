@@ -258,12 +258,10 @@ function hideWindow(platformId) {
 function resurface(platformId) {
   const win = getWindow(platformId);
   if (!win || win.isDestroyed()) return;
-  try {
-    if (!win.isVisible()) win.showInactive();
-    win.setOpacity(1);
-  } catch {
-    /* ignore */
-  }
+  // 需要用户介入（过验证/登录）时必须真正可见且压在最上面，
+  // 只用 showInactive 会被主窗口盖住，用户找不到能操作的窗口。
+  bringToFront(platformId, win);
+  guardVisible(platformId);
 }
 
 /**
