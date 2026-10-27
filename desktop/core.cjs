@@ -735,6 +735,153 @@ function readCandidateCache() {
   }
 }
 
+/**
+ * 把抓取结果装配成候选（纯函数，不碰网络也不读盘）。
+ *
+ * 关键职责：
+ *  - 聚合站（购物党/慢慢买）的条目还原到真实平台，并**用真实 itemId 合并去重**
+ *  - 同一商品被两条路径抓到时合成一条：直连数据更全，聚合站记为 alsoVia
+ *
+ * @param {Array} results  各平台的抓取结果（含 shaped）
+ * @param {{learnedLookup?:Function, shapeItem?:Function}} deps
+ */
+function buildCandidatesFromRows(results, deps = {}) {
+  const learnedLookup = deps.learnedLookup || (() => null);
+  const shape = deps.shapeItem || shapeItem;
+
+  const offers = new Map();
+  const retailItems = [];
+
+  for (const row of results || []) {
+    // 注意 shapeItem 是 (platform, item) 两个参数：历史快照可能只有 items，
+    // 少传平台会让 platform 变成 undefined（这个分支之前一直坏的）
+    const shaped = row.shaped && row.shaped.length
+      ? row.shaped
+      : (row.items || []).map((it) => shape(row.platform, it));
+    for (const item of shaped) {
+      // 优先级：① 已解析过的映射库（双击打开商品时学到的）② 提取器读到的平台标识/直达链接
+      const learned = learnedLookup(item.platform, item.itemId);
+      const realPlatform =
+        (learned && learned.real_platform) || resolveRealPlatform(item.realPlatform, item.realUrl);
+      const platform = realPlatform || item.platform;
+
+      const entry = {
+        platform,
+        // 用真实 itemId，才能和「直连抓到的同一条」合并，而不是各出现一次
+        itemId: (learned && learned.real_item_id) || item.itemId,
+        title: item.title,
+        price: item.sortPrice,
+        url: (learned && learned.final_url) || item.realUrl || item.url,
+        image: item.image || null,
+        mall: item.mall || null,
+        listPrice: item.price && item.price.list ? item.price.list : null,
+        shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
+        moq: item.moq ? item.moq.minQty : null,
+        via: realPlatform ? item.platform : null,
+        platformFromBadge: Boolean(realPlatform && !(learned && learned.real_platform)),
+        platformLearned: Boolean(learned && learned.real_platform),
+        realUrl: (learned && learned.final_url) || item.realUrl || null,
+      };
+      retailItems.push(entry);
+
+      const k = `${entry.platform}:${entry.itemId}`;
+      const existing = offers.get(k);
+      if (!existing) {
+        offers.set(k, entry);
+      } else {
+        // 两条路径抓到同一商品 → 合成一条，直连的留下，聚合站记为 alsoVia
+        // 谁有 via 谁就是「聚合站转来的」，另一方是直连
+        const direct = existing.via ? entry : existing;
+        const indirect = existing.via ? existing : entry;
+        offers.set(k, {
+          ...direct,
+          via: null,
+          alsoVia: indirect.via || direct.alsoVia || null,
+          platformLearned: Boolean(direct.platformLearned || indirect.platformLearned),
+        });
+      }
+    }
+  }
+
+  return { offers, retailItems };
+}
+
+/**
+ * 按人工确认的配对装配比价组（纯函数）。
+ *
+ * @param {object} input
+ * @param {Array} input.sources  货源标记 [{platform,itemId,title,url,image}]
+ * @param {{sources:Array,retails:Array}} input.candidateSet 候选快照
+ * @param {Function} input.linksFor (platform, itemId) => {confirmed:Set<string>}
+ */
+function buildConfirmedGroups({ sources = [], candidateSet, linksFor }) {
+  if (!candidateSet || !candidateSet.sources) {
+    throw new Error('没有候选数据。先跑一次 collect 拉候选（或用界面拉一次）。');
+  }
+
+  const byKey = new Map();
+  for (const c of candidateSet.sources) byKey.set(`${c.platform}:${c.itemId}`, c);
+  const retailIndex = new Map();
+  for (const r of candidateSet.retails || []) retailIndex.set(`${r.platform}:${r.itemId}`, r);
+
+  const groups = [];
+  let orphan = 0;
+
+  for (const [i, src] of sources.entries()) {
+    const srcKey = `${src.platform}:${src.itemId}`;
+    const offer = byKey.get(srcKey);
+    // 没取到详情时退化为列表价：price 优先，其次 priceLow（候选两种形态都要能吃下）
+    const fallbackPrice = offer ? (offer.price != null ? offer.price : offer.priceLow) : null;
+    const specs = offer && offer.specs && offer.specs.length
+      ? offer.specs
+      : [{ specName: '', price: fallbackPrice }];
+    const usable = specs.filter((sp) => typeof sp.price === 'number' && sp.price > 0);
+    if (!usable.length) { orphan += 1; continue; }
+
+    const links = linksFor(src.platform, src.itemId);
+    const targets = [];
+    for (const tk of links.confirmed) {
+      const [tp, ti] = tk.split(':');
+      const hit = retailIndex.get(tk) || byKey.get(tk);
+      if (!hit) continue;
+      // 货源不能当自己的对比项
+      if (tp === src.platform && String(ti) === String(src.itemId)) continue;
+      targets.push({
+        platform: hit.platform,
+        itemId: hit.itemId,
+        title: hit.title,
+        price: hit.price != null ? hit.price : hit.priceLow,
+        listPrice: hit.listPrice || null,
+        url: hit.url,
+        image: hit.image,
+        mall: hit.mall,
+      });
+    }
+
+    groups.push({
+      groupId: `g${i + 1}`,
+      sourceKey: srcKey,
+      sources: usable.map((sp) => ({
+        platform: src.platform,
+        itemId: src.itemId,
+        offerId: src.itemId,
+        title: src.title,
+        specName: sp.specName,
+        price: sp.price,
+        stock: sp.stock,
+        moq: sp.moq,
+        shipping: sp.shipping,
+        url: src.url,
+        image: src.image,
+        priceSource: offer && offer.priceSource ? offer.priceSource : 'list-approx',
+      })),
+      targets,
+    });
+  }
+
+  return { groups, orphan };
+}
+
 // ───────────────────────── 候选收集（比价前第一步） ─────────────────────────
 
 /**
@@ -776,59 +923,9 @@ async function collectCandidates(opts = {}) {
   }
 
   // 全部条目（任意平台）都是候选，谁当货源由人指定
-  const offers = new Map();
-  const retailItems = [];
-  for (const row of batch.results) {
-    const shaped = row.shaped && row.shaped.length ? row.shaped : (row.items || []).map(shapeItem);
-    for (const item of shaped) {
-      // 聚合站展示的是别人家的商品：能识别出真实平台就并进去，
-      // 这样「从京东搜」和「从购物党搜」两条路径的结果会合流，样本更多。
-      // 优先级：① 已解析过的映射库（用户双击打开时学到的）
-      //         ② 提取器读到的平台标识 / 直达链接
-      const learned = urlResolve.lookup(item.platform, item.itemId);
-      const realPlatform =
-        (learned && learned.real_platform) || resolveRealPlatform(item.realPlatform, item.realUrl);
-      const platform = realPlatform || item.platform;
-
-      const entry = {
-        platform,
-        // 解析到真实 id 就用真实 id：这样和「直连京东抓到的同一条」能合并去重，
-        // 不会因为一个走聚合站、一个走直连而重复出现两次
-        itemId: (learned && learned.real_item_id) || item.itemId,
-        title: item.title,
-        price: item.sortPrice,
-        url: (learned && learned.final_url) || item.realUrl || item.url,
-        image: item.image || null,
-        mall: item.mall || null,
-        listPrice: item.price && item.price.list ? item.price.list : null,
-        shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
-        moq: item.moq ? item.moq.minQty : null,
-        // 来源标记：这条是通过哪个聚合站发现的（真实平台可能靠它才搜到）
-        via: realPlatform ? item.platform : null,
-        platformFromBadge: Boolean(realPlatform && !(learned && learned.real_platform)),
-        platformLearned: Boolean(learned && learned.real_platform),
-        realUrl: (learned && learned.final_url) || item.realUrl || null,
-      };
-      retailItems.push(entry);
-
-      const k = `${entry.platform}:${entry.itemId}`;
-      const existing = offers.get(k);
-      if (!existing) {
-        offers.set(k, entry);
-      } else {
-        // 同一商品被两条路径抓到（直连 + 聚合站转来）→ 合成一条，
-        // 直连的数据更全（价格口径清楚），但记下「聚合站也见过」，样本来源可见。
-        const direct = existing.via ? existing : entry;
-        const indirect = existing.via ? entry : existing;
-        offers.set(k, {
-          ...direct,
-          via: null,
-          alsoVia: indirect.via || direct.alsoVia || null,
-          platformLearned: Boolean(direct.platformLearned || indirect.platformLearned),
-        });
-      }
-    }
-  }
+  const { offers, retailItems } = buildCandidatesFromRows(batch.results, {
+    learnedLookup: (platform, itemId) => urlResolve.lookup(platform, itemId),
+  });
 
   // 对最便宜的几个 1688 offer 取详情（确切 SKU 价）；其它平台用列表价
   const detailStats = { requested: 0, ok: 0, cached: 0, fallback: 0 };
@@ -957,61 +1054,11 @@ async function compareConfirmed(opts = {}) {
     throw new Error('没有候选数据。先跑一次 collect 拉候选（或用界面拉一次）。');
   }
   const provided = candidateSet.sources;
-  const byKey = new Map();
-  for (const c of provided) byKey.set(`${c.platform}:${c.itemId}`, c);
-  const retailIndex = new Map();
-  for (const r of candidateSet.retails || []) {
-    retailIndex.set(`${r.platform}:${r.itemId}`, r);
-  }
-
-  const groups = [];
-  let orphan = 0;
-  for (const [i, src] of sources.entries()) {
-    const srcKey = `${src.platform}:${src.itemId}`;
-    const offer = byKey.get(srcKey);
-    const specs = offer && offer.specs && offer.specs.length ? offer.specs : [{ specName: '', price: offer ? offer.price : null }];
-    const usable = specs.filter((sp) => typeof sp.price === 'number' && sp.price > 0);
-    if (!usable.length) { orphan += 1; continue; }
-
-    const links = matchStore.linksForSource(src.platform, src.itemId);
-    const targets = [];
-    for (const tk of links.confirmed) {
-      const [tp, ti] = tk.split(':');
-      const hit = retailIndex.get(tk) || byKey.get(tk);
-      if (!hit) continue;
-      if (tp === src.platform && String(ti) === String(src.itemId)) continue;
-      targets.push({
-        platform: hit.platform,
-        itemId: hit.itemId,
-        title: hit.title,
-        price: hit.price != null ? hit.price : hit.priceLow,
-        listPrice: hit.listPrice || null,
-        url: hit.url,
-        image: hit.image,
-        mall: hit.mall,
-      });
-    }
-
-    groups.push({
-      groupId: `g${i + 1}`,
-      sourceKey: srcKey,
-      sources: usable.map((sp) => ({
-        platform: src.platform,
-        itemId: src.itemId,
-        offerId: src.itemId,
-        title: src.title,
-        specName: sp.specName,
-        price: sp.price,
-        stock: sp.stock,
-        moq: sp.moq,
-        shipping: sp.shipping,
-        url: src.url,
-        image: src.image,
-        priceSource: offer && offer.priceSource ? offer.priceSource : 'list-approx',
-      })),
-      targets,
-    });
-  }
+  const { groups, orphan } = buildConfirmedGroups({
+    sources,
+    candidateSet,
+    linksFor: (p, i) => matchStore.linksForSource(p, i),
+  });
 
   if (!groups.length) throw new Error('标记的货源没有可用的价格数据，请重新拉取一次候选。');
 
@@ -1365,6 +1412,8 @@ module.exports = {
   collectCandidates,
   readCandidateCache,
   writeCandidateCache,
+  buildCandidatesFromRows,
+  buildConfirmedGroups,
   resolveRealPlatform,
   urlResolve,
   compareConfirmed,
