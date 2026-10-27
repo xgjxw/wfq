@@ -364,6 +364,13 @@ declare global {
         mode?: BusinessMode;
       }) => Promise<CompareReport>;
       compareProgress?: () => Promise<{ phase?: string; message?: string; at?: number } | null>;
+      appInfo?: () => Promise<{
+        startedAt: number;
+        uptimeSeconds: number;
+        distMtime: number | null;
+        dev: boolean;
+      }>;
+      relaunchApp?: (page?: string) => Promise<{ ok: boolean }>;
       copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;
       searchPlatform: (platformId: string, keyword: string, limit: number) => Promise<ElectronSearchResult>;
       searchPlatforms?: (

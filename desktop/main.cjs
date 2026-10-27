@@ -42,6 +42,16 @@ function pushLogToRenderer(entry) {
   }
 }
 
+// 主进程启动时刻：用来判断「前端有没有比核心新」，进而提示是否该重启
+const PROCESS_STARTED_AT = Date.now();
+const DIST_PATH = path.resolve(__dirname, '../frontend/dist/index.html');
+
+/** 记录要恢复到哪个页面，重启后还能停在原来那一页 */
+function pageFromArgv() {
+  const hit = process.argv.find((a) => a.startsWith('--page='));
+  return hit ? hit.slice('--page='.length) : '';
+}
+
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -59,14 +69,15 @@ async function createMainWindow() {
 
   const devUrl = 'http://127.0.0.1:5173';
   const isDevRunning = await checkDevServer(devUrl);
-  const distPath = path.resolve(__dirname, '../frontend/dist/index.html');
+  const distPath = DIST_PATH;
+  const hash = pageFromArgv();
 
   if (isDevRunning) {
     logger.info('app', 'load-dev', `连接 Vite 开发服务 ${devUrl}`);
-    await mainWindow.loadURL(devUrl);
+    await mainWindow.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
   } else if (fs.existsSync(distPath)) {
     logger.info('app', 'load-dist', `加载构建产物 ${distPath}`);
-    await mainWindow.loadFile(distPath);
+    await mainWindow.loadFile(distPath, hash ? { hash } : undefined);
   } else {
     logger.warn('app', 'load-missing', '未找到前端构建产物，显示构建提示页');
     await mainWindow.loadURL(
@@ -184,6 +195,32 @@ ipcMain.handle('solve-slider', async (_e, platformId) => core.solveSlider(platfo
 // ── 智能比价 ──
 ipcMain.handle('compare', async (_e, opts) => core.compareProducts(opts || {}));
 ipcMain.handle('compare-progress', async () => core.compareProgressState());
+
+/** 应用信息：前端据此判断「构建产物比核心新」时提示重启 */
+ipcMain.handle('app-info', async () => {
+  let distMtime = null;
+  try {
+    distMtime = fs.statSync(DIST_PATH).mtimeMs;
+  } catch {
+    /* 没构建过 */
+  }
+  return {
+    startedAt: PROCESS_STARTED_AT,
+    uptimeSeconds: Math.round((Date.now() - PROCESS_STARTED_AT) / 1000),
+    distMtime,
+    dev: Boolean(mainWindow && mainWindow.webContents.getURL().startsWith('http://127.0.0.1:5173')),
+  };
+});
+
+/** 重启核心：重新加载主进程代码（core / crawler / local_api 都被 require 缓存住了） */
+ipcMain.handle('app-relaunch', async (_e, page) => {
+  logger.info('app', 'relaunch', `重启核心（恢复到页面 ${page || 'platforms'}）`);
+  const args = process.argv.slice(1).filter((a) => !a.startsWith('--page='));
+  if (page) args.push(`--page=${page}`);
+  app.relaunch({ args });
+  app.exit(0);
+  return { ok: true };
+});
 
 // ── 商品详情（确切价） ──
 ipcMain.handle('fetch-detail', async (_e, { platformId, itemId }) => core.fetchDetail(platformId, itemId));

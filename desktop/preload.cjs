@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fetchDetail: (platformId, itemId) => ipcRenderer.invoke('fetch-detail', { platformId, itemId }),
   compare: (opts) => ipcRenderer.invoke('compare', opts),
   compareProgress: () => ipcRenderer.invoke('compare-progress'),
+  appInfo: () => ipcRenderer.invoke('app-info'),
+  relaunchApp: (page) => ipcRenderer.invoke('app-relaunch', page),
 
   // ── 任务队列 ───────────────────────────────
   queueState: () => ipcRenderer.invoke('queue-state'),

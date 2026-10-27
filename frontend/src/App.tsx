@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, ListTree, Menu, MonitorCheck, Sparkles, Wind, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, ListTree, Menu, MonitorCheck, Power, RotateCw, Sparkles, Wind, X } from 'lucide-react';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
 import { PlatformsPage } from './PlatformsPage';
@@ -22,6 +22,9 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 前端构建产物比核心新 → 需要重启核心才能生效 */
+  const [staleCore, setStaleCore] = useState(false);
+  const [restarting, setRestarting] = useState(false);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -41,6 +44,34 @@ export default function App() {
   }, [page]);
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // 检查核心是否落后于前端构建：改了 core.cjs 但没重启时给出提示
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      try {
+        const info = await window.electronAPI?.appInfo?.();
+        if (!alive || !info || info.dev || info.distMtime == null) return;
+        setStaleCore(info.distMtime > info.startedAt);
+      } catch {
+        /* 忽略 */
+      }
+    };
+    void check();
+    const timer = setInterval(check, 20000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+
+  const reloadPage = useCallback(() => {
+    window.location.reload();
+  }, []);
+
+  const relaunch = useCallback(async () => {
+    if (restarting) return;
+    setRestarting(true);
+    // 把当前页面带过去，重启后还停在这一页
+    await window.electronAPI?.relaunchApp?.(page);
+  }, [page, restarting]);
 
   const go = (next: Page) => {
     window.location.hash = next;
@@ -90,7 +121,36 @@ export default function App() {
             <ChevronRight size={13} />
             <strong>{active.name}</strong>
           </div>
-          <div className="topbar-right">
+          <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {staleCore && (
+              <span
+                title="前端已重新构建，但核心（core.cjs 等）还是启动时加载的旧代码"
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 9px',
+                  borderRadius: 7, fontSize: 11.5, background: '#fff8e6',
+                  border: '1px solid #f2e0b0', color: '#8a5a00',
+                }}
+              >
+                核心待重启
+              </span>
+            )}
+            <button
+              className="button ghost small"
+              onClick={reloadPage}
+              title="重新加载页面（相当于 Ctrl+R）：只更新前端，不改核心"
+              style={{ fontSize: 12 }}
+            >
+              <RotateCw size={14} /> 刷新页面
+            </button>
+            <button
+              className="button ghost small"
+              onClick={() => void relaunch()}
+              disabled={restarting}
+              title="重启核心（改了 core.cjs / main.cjs 后需要）：会自动回到当前页面"
+              style={{ fontSize: 12, color: staleCore ? '#8a5a00' : undefined }}
+            >
+              <Power size={14} /> {restarting ? '重启中…' : '重启核心'}
+            </button>
             <span className="local-indicator"><i />本地运行</span>
           </div>
         </header>
