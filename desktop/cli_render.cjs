@@ -822,7 +822,7 @@ function renderCompareText(payload, painter) {
     const [best, ...rest] = group.plans;
     if (best.verdict !== 'no_margin') {
       out.push(
-        `  ${painter.green('★ 最优上架')}  ${platformName(best.platform)}  ¥${best.listPrice}   ` +
+        `  ${painter.green('★ 推荐平台')}  ${platformName(best.platform)}  对标零售 ¥${best.listPrice}   ` +
           `佣金 ${(best.feeRate * 100).toFixed(0)}% ¥${best.fee} → 单件贡献 ${painter.bold('¥' + best.contribution)}`
       );
       const room = best.listPrice - best.targetPrice;
@@ -895,7 +895,7 @@ function renderCompareTable(payload, painter) {
     { key: 'source', title: '货源价', align: 'right', maxWidth: 9 },
     { key: 'cost', title: '成本', align: 'right', maxWidth: 9 },
     { key: 'platform', title: '推荐平台', maxWidth: 8 },
-    { key: 'list', title: '建议上架价', align: 'right', maxWidth: 11 },
+    { key: 'list', title: '零售对标价', align: 'right', maxWidth: 11 },
     { key: 'contrib', title: '预计贡献', align: 'right', maxWidth: 10 },
     { key: 'alt', title: '备选', maxWidth: 26 },
   ];
