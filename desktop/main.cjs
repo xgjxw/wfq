@@ -45,6 +45,8 @@ function pushLogToRenderer(entry) {
 // 主进程启动时刻：用来判断「前端有没有比核心新」，进而提示是否该重启
 const PROCESS_STARTED_AT = Date.now();
 const DIST_PATH = path.resolve(__dirname, '../frontend/dist/index.html');
+// 统一品牌图标：侧边栏、浏览器标签、任务栏用同一份字形
+const APP_ICON = path.resolve(__dirname, 'assets/icon.png');
 
 /** 记录要恢复到哪个页面，重启后还能停在原来那一页 */
 function pageFromArgv() {
@@ -58,6 +60,7 @@ async function createMainWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
+    icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
     title: '望风起 · 电商多源选品工作台',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -253,6 +256,9 @@ ipcMain.handle('logs:open-folder', async () => {
 // ---------------- 启动 ----------------
 
 logger.subscribe(pushLogToRenderer);
+
+// Windows 任务栏把它当成独立应用（否则会归到 electron.exe 默认图标下）
+if (process.platform === 'win32') app.setAppUserModelId('com.wangfengqi.desktop');
 
 app.whenReady().then(async () => {
   logger.info('app', 'boot', `望风起桌面客户端启动`, {

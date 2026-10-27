@@ -834,8 +834,8 @@ function renderCompareText(payload, painter) {
           (c.mode === 'dropship'
             ? painter.grey(
                 c.shipping
-                  ? '（一件代发：运费按页面标注计，包装未计）'
-                  : '（一件代发：运费/包装未计）'
+                  ? '（一件代发：运费按页面标注计，包装与售后未计）'
+                  : '（一件代发：运费/包装/售后未计）'
               )
             : c.shipping && !c.shippingKnown
               ? painter.grey('（运费未知，用默认值）')

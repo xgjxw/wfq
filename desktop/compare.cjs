@@ -48,8 +48,11 @@ const SOURCE_PLATFORMS = new Set(['1688']);
  * 模式只是把默认值填好，具体数字仍然可以在假设值里改。
  */
 const MODE_PRESETS = {
-  dropship: { shippingPerUnit: 0, packaging: 0 },
-  stock: { shippingPerUnit: 5, packaging: 1 },
+  // 一件代发：不囤货、不发货，运费和包装都不是我们的成本；
+  // 退货按源仓库规则走（符合才退），损耗由供应商承担，所以也不计提售后
+  dropship: { shippingPerUnit: 0, packaging: 0, afterSalesRate: 0 },
+  // 囤货发货：自己压货自己发，运费、包装、退换货损耗全都自己担
+  stock: { shippingPerUnit: 5, packaging: 1, afterSalesRate: 0.07 },
 };
 
 const MODE_LABELS = {
@@ -560,6 +563,11 @@ function compare({ keyword, sources = [], retails = [], assumptions = {}, observ
     },
     // 口径声明，界面与 CLI 必须原样带出
     caveats: [
+      ...(merged.mode === 'dropship'
+        ? [
+            '一件代发口径：运费、包装、售后计提均不计入到手成本；退货按源仓库规则处理，损耗不由你承担',
+          ]
+        : ['囤货发货口径：运费、包装、退换货损耗都计入到手成本']),
       '货源价为 1688 详情页 SKU 确切价；诱导价（新人价/首件到手价）已排除',
       '零售价为列表页的「到手价」，可能含立减/淘金币/券，非人人可得；原价另行标注',
       '零售价为列表页价格，未落到 SKU',

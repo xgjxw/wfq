@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, ListTree, Menu, MonitorCheck, Power, RotateCw, Sparkles, Wind, X } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2, ChevronRight, Menu, MonitorCheck, Power, RotateCw, ScrollText, X } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
 import { PlatformsPage } from './PlatformsPage';
@@ -7,9 +8,11 @@ import { ComparePage } from './ComparePage';
 import { LogsPage } from './LogsPage';
 
 const navigation = [
+  // 三个导航图标取同一视觉家族（等重线条、同为「物件」类），
+  // 不用 Sparkles 这类装饰星，也不用 ListTree 这类细枝
   { id: 'platforms' as const, name: '平台工作台', english: 'Platforms', icon: MonitorCheck },
-  { id: 'compare' as const, name: '智能比价', english: 'Compare', icon: Sparkles },
-  { id: 'logs' as const, name: '运行日志', english: 'Logs', icon: ListTree },
+  { id: 'compare' as const, name: '智能比价', english: 'Compare', icon: ArrowLeftRight },
+  { id: 'logs' as const, name: '运行日志', english: 'Logs', icon: ScrollText },
 ];
 
 function hashPage(): Page {
@@ -86,7 +89,7 @@ export default function App() {
       {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)} />}
       <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
         <a href="#platforms" className="brand" onClick={() => go('platforms')}>
-          <div className="brand-symbol"><Wind size={26} /></div>
+          <div className="brand-symbol"><BrandMark size={24} /></div>
           <div><strong>望风起<span>®</span></strong><small>WANGFENGQI</small></div>
         </a>
         <div className="workspace-switch">
@@ -104,7 +107,7 @@ export default function App() {
               aria-current={page === n.id ? 'page' : undefined}
               onClick={() => go(n.id)}
             >
-              <n.icon size={19} />
+              <n.icon size={18} strokeWidth={1.8} />
               <span>{n.name}</span>
             </a>
           ))}

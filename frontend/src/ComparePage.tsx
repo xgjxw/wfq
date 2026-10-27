@@ -23,7 +23,7 @@ const DEFAULTS: CompareAssumptions = {
   mode: 'dropship',
   feeRates: { taobao: 0.06, jd: 0.08, pdd: 0.01, douyin: 0.05, gwdang: 0.06, manmanbuy: 0.06 },
   packaging: 0,
-  afterSalesRate: 0.07,
+  afterSalesRate: 0,
   shippingPerUnit: 0,
   targetContribution: 5,
 };
@@ -31,8 +31,8 @@ const DEFAULTS: CompareAssumptions = {
 /** 切换业务模式时把运费/包装换成对应预设，其它假设保留 */
 function applyMode(mode: BusinessMode, a: CompareAssumptions): CompareAssumptions {
   return mode === 'dropship'
-    ? { ...a, mode, shippingPerUnit: 0, packaging: 0 }
-    : { ...a, mode, shippingPerUnit: 5, packaging: 1 };
+    ? { ...a, mode, shippingPerUnit: 0, packaging: 0, afterSalesRate: 0 }
+    : { ...a, mode, shippingPerUnit: 5, packaging: 1, afterSalesRate: 0.07 };
 }
 
 const SOURCE_PLATFORMS = ['1688'];
@@ -66,7 +66,12 @@ function AssumptionPanel({
   const numeric: Array<{ key: keyof CompareAssumptions; label: string; hint: string; step?: number }> = [
     { key: 'shippingPerUnit', label: '发货运费 / 件', hint: mode === 'dropship' ? '零货源：供应商出，一般填 0' : '列表没写运费时用这个', step: 0.5 },
     { key: 'packaging', label: '包装成本 / 件', hint: mode === 'dropship' ? '零货源：供应商出，一般填 0' : '纸箱、气泡膜、胶带', step: 0.5 },
-    { key: 'afterSalesRate', label: '售后计提率', hint: '按到手成本比例预留', step: 0.01 },
+    {
+      key: 'afterSalesRate',
+      label: '售后计提率',
+      hint: mode === 'dropship' ? '代发：退货按源仓库规则，损耗不由你承担，一般填 0' : '按到手成本比例预留退换货损耗',
+      step: 0.01,
+    },
     { key: 'targetContribution', label: '目标单件贡献', hint: '低于它判「勉强可做」', step: 1 },
   ];
 
@@ -307,7 +312,12 @@ function GroupCard({ group, index, target, onOpenItem, onEditAssumptions }: {
                   : null,
               ].filter(Boolean).join(' + ')}
               {group.cost.mode === 'dropship' && (
-                <span> · {group.cost.shipping ? '代发：运费按页面标注计，包装未计' : '代发：运费/包装未计'}</span>
+                <span>
+                  {' · '}
+                  {group.cost.shipping
+                    ? '代发：运费按页面标注计，包装与售后未计'
+                    : '代发：运费/包装/售后未计'}
+                </span>
               )}
             </div>
           </div>

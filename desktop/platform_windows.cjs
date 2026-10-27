@@ -15,6 +15,8 @@
  */
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { BrowserWindow } = require('electron');
 const stealth = require('./stealth.cjs');
 const humanizeMod = require('./humanize.cjs');
@@ -113,7 +115,9 @@ async function ensureWindow(platformId, parentWindow = null, opts = {}) {
     /* 取不到屏幕信息就用默认尺寸 */
   }
 
+  const iconPath = path.resolve(__dirname, 'assets/icon.png');
   const win = new BrowserWindow({
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     ...bounds,
     show: false,
     opacity: silent ? 0.01 : 1,
