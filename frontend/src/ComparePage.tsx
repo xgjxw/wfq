@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, ChevronDown, ChevronRight, Copy, History, ImageOff, Info, Play,
+  ArrowRight, ChevronDown, ChevronRight, Copy, History, ImageOff, Info, Link2, Play,
   RefreshCw, Settings2, ShieldAlert, Star, X,
 } from 'lucide-react';
 import { PageHeading, Platform } from './components';
@@ -106,7 +106,7 @@ function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean;
   if (t.kind === 'peer') {
     const higher = (t.gap ?? 0) > 0;
     return (
-      <div style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: '1px solid #f7f7fa', alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: '1px solid #f7f7fa', alignItems: 'center', minWidth: 0 }}>
         <Thumb src={t.image} alt={t.title} size={44} onOpen={t.url ? () => onOpen(t.platform, t.url as string) : undefined} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 12.5, color: '#16213e', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.title}>
@@ -116,11 +116,11 @@ function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean;
             <Platform name={t.platform} compact /> 同为批发 · 他的进货价 {money(t.price)}
           </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: higher ? '#b3261e' : '#127a45' }}>
+        <div style={{ textAlign: 'right', width: 118, flexShrink: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: higher ? '#b3261e' : '#127a45' }}>
             {higher ? '比你贵' : '比你便宜'} {money(Math.abs(t.gap ?? 0))}
           </div>
-          <div style={{ fontSize: 11, color: '#9a9bab' }}>
+          <div style={{ fontSize: 11, color: '#9a9bab', whiteSpace: 'nowrap' }}>
             {t.gapPct != null ? `${t.gapPct > 0 ? '+' : ''}${t.gapPct}%` : ''}
           </div>
         </div>
@@ -133,7 +133,7 @@ function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean;
     <div
       style={{
         display: 'flex', gap: 10, padding: '10px 0', alignItems: 'center',
-        borderTop: '1px solid #f7f7fa',
+        borderTop: '1px solid #f7f7fa', minWidth: 0,
       }}
     >
       <Thumb src={t.image} alt={t.title} size={44} onOpen={t.url ? () => onOpen(t.platform, t.url as string) : undefined} />
@@ -147,16 +147,27 @@ function TargetRow({ t, isBest, onOpen }: { t: ConfirmedTarget; isBest: boolean;
           {' · '}佣金 {t.feeRate != null ? pct(t.feeRate) : '—'} {money(t.fee)}
         </div>
       </div>
-      <div style={{ textAlign: 'right', minWidth: 96 }}>
-        <div style={{ padding: '1px 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 600, color: v.color, background: v.bg, display: 'inline-block' }}>
+      <div style={{ textAlign: 'right', width: 118, flexShrink: 0 }}>
+        <div
+          style={{
+            padding: '1px 6px', borderRadius: 6, fontSize: 10.5, fontWeight: 600,
+            color: v.color, background: v.bg, display: 'inline-block', whiteSpace: 'nowrap',
+          }}
+        >
           {v.label}
         </div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: (t.contribution ?? 0) > 0 ? '#127a45' : '#b3261e', marginTop: 2 }}>
+        <div
+          style={{
+            fontSize: 15, fontWeight: 700, marginTop: 3, whiteSpace: 'nowrap',
+            color: (t.contribution ?? 0) > 0 ? '#127a45' : '#b3261e',
+            display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3,
+          }}
+        >
+          {isBest && <Star size={11} color="#f0b429" fill="#f0b429" />}
           {money(t.contribution)}
         </div>
-        <div style={{ fontSize: 10.5, color: '#9a9bab' }}>单件贡献</div>
+        <div style={{ fontSize: 10.5, color: '#9a9bab', whiteSpace: 'nowrap' }}>单件贡献</div>
       </div>
-      {isBest && <Star size={13} color="#f0b429" fill="#f0b429" />}
     </div>
   );
 }
@@ -167,12 +178,12 @@ function GroupCard({ g, target, onOpen }: { g: ConfirmedGroup; target: number; o
   const peers = g.targets.filter((t) => t.kind === 'peer');
 
   return (
-    <div className="card" style={{ padding: '15px 18px', marginBottom: 12 }}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+    <div className="card" style={{ padding: '15px 18px', marginBottom: 12, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', minWidth: 0 }}>
         <Thumb src={src?.image} alt={g.title} size={64} onOpen={src?.url ? () => onOpen(src.platform, src.url as string) : undefined} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.5 }}>{g.title}</div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 12, flexWrap: 'wrap', alignItems: 'baseline', minWidth: 0 }}>
             <span style={{ color: '#0f5132', background: '#d7f5e3', borderRadius: 6, padding: '1px 7px', fontSize: 10.5, fontWeight: 600 }}>
               人工确认
             </span>
@@ -189,7 +200,7 @@ function GroupCard({ g, target, onOpen }: { g: ConfirmedGroup; target: number; o
             </span>
           </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
           <div style={{ fontSize: 11, color: '#9a9bab' }}>目标贡献</div>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#6b6c80' }}>{money(target)}</div>
         </div>
@@ -655,21 +666,27 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
 
       {/* 第 2 步 */}
       {collected && (
-        <div className="card" style={{ padding: '13px 16px', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 14 }}>第 2 步 · 人工核对</strong>
-            <span style={{ fontSize: 12, color: '#6b6c80' }}>
-              候选 {candidateCount} 个 · 已标货源 <b>{marked.length}</b> · 已勾对比项 <b>{pairCount}</b>
+        <div className="card" style={{ padding: '12px 16px', marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>第 2 步 · 人工核对</strong>
+            <span style={{ fontSize: 12, color: '#6b6c80', whiteSpace: 'nowrap' }}>
+              候选 {candidateCount} · 货源 <b>{marked.length}</b> · 对比项 <b>{pairCount}</b>
             </span>
-            <button className="button secondary small" onClick={() => setBoardOpen((v) => !v)}>
+            <button
+              className="button tinted small"
+              onClick={() => setBoardOpen((v) => !v)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+            >
+              <Link2 size={13} />
               {boardOpen ? '收起核对台' : '打开核对台'}
+              {boardOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             </button>
             <button
               className="button primary small"
               onClick={() => void runCompare()}
               disabled={running || !marked.length || !pairCount}
               title={!marked.length ? '先右键把某个商品标为货源' : !pairCount ? '先勾选对比项' : '对确认过的配对算成本与贡献'}
-              style={{ marginLeft: 'auto' }}
+              style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}
             >
               <Play size={13} /> 第 3 步 · 开始比价
             </button>
@@ -700,8 +717,8 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       {/* 第 3 步 */}
       {report && (
         <>
-          <div className="card" style={{ padding: '12px 16px', marginBottom: 12 }}>
-            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'baseline', fontSize: 13 }}>
+          <div className="card" style={{ padding: '12px 16px', marginBottom: 12, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'baseline', fontSize: 13, minWidth: 0 }}>
               <strong style={{ fontSize: 15 }}>第 3 步 · 比价结果</strong>
               <span style={{ color: '#6b6c80' }}>{report.summary.groupCount} 个货源组</span>
               <span style={{ color: '#6b6c80' }}>
