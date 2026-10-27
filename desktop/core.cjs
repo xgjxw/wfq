@@ -706,6 +706,35 @@ function resolveRealPlatform(realPlatform, realUrl) {
   return ['jd', 'taobao', 'pdd', 'douyin', '1688'].includes(p) ? p : null;
 }
 
+// ───────────────────────── 候选快照 ─────────────────────────
+
+/**
+ * 候选快照。
+ *
+ * 界面把候选留在内存里，但 CLI 是一条命令一个进程 —— 所以第一步 collect 落地，
+ * 第三步 compare-confirmed 再读回来。这样终端里也能走完整的三步流程。
+ */
+const CANDIDATE_CACHE = path.join(PATHS.ROOT, 'data', 'candidates-cache.json');
+
+function writeCandidateCache(payload) {
+  try {
+    fs.mkdirSync(path.dirname(CANDIDATE_CACHE), { recursive: true });
+    fs.writeFileSync(CANDIDATE_CACHE, JSON.stringify(payload), 'utf8');
+    return CANDIDATE_CACHE;
+  } catch (err) {
+    logger.warn('compare', 'cache-write-fail', `候选快照写入失败：${err.message}`);
+    return null;
+  }
+}
+
+function readCandidateCache() {
+  try {
+    return JSON.parse(fs.readFileSync(CANDIDATE_CACHE, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 // ───────────────────────── 候选收集（比价前第一步） ─────────────────────────
 
 /**
@@ -869,7 +898,7 @@ async function collectCandidates(opts = {}) {
   }
   const hashOk = candidates.filter((c) => c.imageHash).length;
 
-  return {
+  const payload = {
     keyword: batch.keyword || keyword,
     observedAt: batch.observedAt,
     imageHashStats: { total: candidates.length, hashed: hashOk },
@@ -896,6 +925,8 @@ async function collectCandidates(opts = {}) {
       detailCached: detailStats.cached,
     },
   };
+  writeCandidateCache(payload);
+  return payload;
 }
 
 /**
@@ -914,11 +945,22 @@ async function compareConfirmed(opts = {}) {
     throw new Error('还没有标记任何货源。先在候选里点「标为货源」，再勾选同款对比项。');
   }
 
-  const provided = opts.candidates && opts.candidates.sources ? opts.candidates.sources : [];
+  let candidateSet = opts.candidates && opts.candidates.sources ? opts.candidates : null;
+  if (!candidateSet) {
+    // 快照存的是完整 payload（candidates 在下一层），这里做一次归一
+    const snap = readCandidateCache();
+    candidateSet = snap && snap.candidates && snap.candidates.sources
+      ? snap.candidates
+      : snap && snap.sources ? snap : null;
+  }
+  if (!candidateSet || !candidateSet.sources) {
+    throw new Error('没有候选数据。先跑一次 collect 拉候选（或用界面拉一次）。');
+  }
+  const provided = candidateSet.sources;
   const byKey = new Map();
   for (const c of provided) byKey.set(`${c.platform}:${c.itemId}`, c);
   const retailIndex = new Map();
-  for (const r of (opts.candidates && opts.candidates.retails) || []) {
+  for (const r of candidateSet.retails || []) {
     retailIndex.set(`${r.platform}:${r.itemId}`, r);
   }
 
@@ -981,7 +1023,7 @@ async function compareConfirmed(opts = {}) {
   });
   report.fromHistory = opts.historyId || null;
   report.platformStatus = opts.platformStatus || [];
-  report.candidates = opts.candidates || { sources: [], retails: [] };
+  report.candidates = candidateSet;
   report.manualStats = matchStore.stats();
   report.sourceStats = sourceStore.stats();
   report.timing = opts.timing || null;
@@ -1321,6 +1363,8 @@ module.exports = {
   fetchDetail,
   compareProducts,
   collectCandidates,
+  readCandidateCache,
+  writeCandidateCache,
   resolveRealPlatform,
   urlResolve,
   compareConfirmed,

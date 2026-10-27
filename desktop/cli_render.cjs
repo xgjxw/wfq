@@ -743,6 +743,9 @@ function renderShare(payload) {
 
 const CONFIDENCE_LABEL = { strong: 'strong ✓', weak: 'weak ~', conflict: 'conflict ✗' };
 const VERDICT_LABEL = { recommended: '★推荐', possible: '可行', no_margin: '没空间' };
+const RETAIL = new Set(['taobao', 'jd', 'pdd', 'douyin']);
+const SOURCE_PLATFORM = new Set(['1688']);
+
 const PLATFORM_LABEL = {
   '1688': '1688', taobao: '淘宝', jd: '京东', gwdang: '购物党', manmanbuy: '慢慢买', pdd: '拼多多', douyin: '抖店',
 };
@@ -1022,7 +1025,7 @@ function renderConfirmedText(payload, painter) {
   const s = payload.summary || {};
   const modeLabel = payload.assumptions && payload.assumptions.mode === 'dropship' ? '一件代发' : '囤货发货';
   out.push(
-    `${painter.bold(payload.keyword || '')}  ·  ${modeLabel}  ·  ${s.groupCount || 0} 个货源组  ·  ` +
+    `${payload.keyword ? painter.bold(payload.keyword) + '  ·  ' : ''}${modeLabel}  ·  ${s.groupCount || 0} 个货源组  ·  ` +
       `${s.targetCount || 0} 个对比项  ·  保守口径下 ${s.conservativePositiveCount || 0} 组有空间`
   );
   if (payload.observedAt) {
@@ -1098,6 +1101,77 @@ function renderConfirmedText(payload, painter) {
   return out.join('\n');
 }
 
+/**
+ * 候选列表（三步流程第 1 步）
+ * 目标：让人能看清平台、价格、图片相似度，并拿到 platform:itemId 去 mark / confirm
+ */
+function renderCandidates(payload, opts = {}) {
+  if ((opts.format || 'text') === 'json') return renderJson(payload);
+  const painter = makePainter(opts.color !== false);
+  return renderCandidatesText(payload, painter);
+}
+
+function renderCandidatesText(payload, painter) {
+  const out = [];
+  const src = (payload.candidates && payload.candidates.sources) || [];
+  const failed = (payload.platformStatus || []).filter((p) => !p.ok);
+  const hashed = payload.imageHashStats ? payload.imageHashStats.hashed : 0;
+
+  out.push(
+    `${painter.bold(payload.keyword || '')}  ·  候选 ${src.length} 个  ·  图片指纹 ${hashed}/${src.length}`
+  );
+  if (payload.observedAt) {
+    out.push(painter.grey(`ⓘ ${payload.fromHistory ? '数据来自搜索历史' : '页面抓取值'} ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
+  }
+  out.push(painter.grey('ⓘ 候选只是候选：标货源用 mark，勾同款用 confirm，没确认过的不参与比价'));
+
+  if (failed.length) {
+    out.push('');
+    out.push(painter.yellow(`⚠ ${failed.length} 个平台没拉到数据：`));
+    for (const f of failed) out.push(painter.yellow(`   ${platformName(f.platform)}：${truncate(f.error || '未知原因', 60)}`));
+  }
+
+  // 按平台分组，组内价格升序
+  const byPlatform = new Map();
+  for (const c of src) {
+    if (!byPlatform.has(c.platform)) byPlatform.set(c.platform, []);
+    byPlatform.get(c.platform).push(c);
+  }
+  const platforms = [...byPlatform.entries()].sort((a, b) => {
+    const rank = (p) => (RETAIL.has(p) ? 0 : 1);
+    if (rank(a[0]) !== rank(b[0])) return rank(a[0]) - rank(b[0]);
+    const min = (list) => Math.min(...list.map((x) => x.priceLow ?? Infinity));
+    return min(a[1]) - min(b[1]);
+  });
+
+  for (const [platform, list] of platforms) {
+    list.sort((a, b) => (a.priceLow ?? Infinity) - (b.priceLow ?? Infinity));
+    const kind = RETAIL.has(platform) ? '' : SOURCE_PLATFORM.has(platform) ? '  [批发价]' : '  [比价站展示价]';
+    out.push('');
+    out.push(painter.bold(`${platformName(platform)} · ${list.length} 个${kind}`));
+    for (const c of list.slice(0, 12)) {
+      const price = c.priceLow != null && c.priceHigh != null && c.priceLow !== c.priceHigh
+        ? `¥${c.priceLow}~${c.priceHigh}`
+        : `¥${c.priceLow ?? '—'}`;
+      const flags = [];
+      if (c.isMarkedSource) flags.push(painter.green('已标货源'));
+      if ((c.confirmedTargets || []).length) flags.push(`已勾${c.confirmedTargets.length}`);
+      if (c.priceSource === 'list-approx') flags.push('约价');
+      out.push(
+        `  ${price.padEnd(12)} ${truncate(c.title, 34).padEnd(36)} ${painter.grey(`${c.platform}:${c.itemId}`)}` +
+          (flags.length ? '  ' + flags.join(' ') : '')
+      );
+    }
+    if (list.length > 12) out.push(painter.grey(`  …另有 ${list.length - 12} 个`));
+  }
+
+  out.push('');
+  out.push(painter.grey('标货源：mark --platform 1688 --item-id <id>'));
+  out.push(painter.grey('勾同款：confirm --source 1688:<id> --target jd:<id>'));
+  out.push(painter.grey('出结果：compare-confirmed'));
+  return out.join('\n');
+}
+
 function renderJson(payload) {
 
   return JSON.stringify(payload, null, 2);
@@ -1154,6 +1228,8 @@ function render(payload, opts = {}) {
 module.exports = {
 
   render,
+
+  renderCandidates,
 
   shortUrl,
 

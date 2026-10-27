@@ -34,10 +34,12 @@ const PATHS = require('./paths.cjs');
 app.setPath('userData', PATHS.USER_DATA);
 
 const render = require('./cli_render.cjs');
+const matchStore = require('./matches.cjs');
+const sourceStore = require('./sources.cjs');
 
 const argv = process.argv.slice(2);
 
-const VALUE_FLAGS = new Set(['mode', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
+const VALUE_FLAGS = new Set(['source', 'target', 'item-id', 'note', 'reason', 'mode', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -123,6 +125,23 @@ function usage() {
     '  npx electron cli.cjs audit [--platform 1688] [--verbose]',
     '  npx electron cli.cjs fetch --keyword 保温杯 [--platforms 1688,gwdang] [--limit 15]',
     '      --sort price-asc|price-desc|sales|default   --top 10   （按平台各自排序，默认价格升序）',
+    '',
+    '  ── 智能比价（三步，顺序固定）──',
+    '  npx electron cli.cjs collect --keyword 抽水器 [--platforms 1688,jd] [--limit 12] [--detail-top 3]',
+    '  npx electron cli.cjs collect --id <历史id>            （复用搜索历史，不重新拉列表）',
+    '      第 1 步：只拉候选，不做任何同款判断（结果落盘，供第 3 步复用）',
+    '  npx electron cli.cjs sources',
+    '  npx electron cli.cjs mark   --platform 1688 --item-id 1069730314007',
+    '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
+    '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
+    '  npx electron cli.cjs confirm --source 1688:1069730314007 --target jd:100281711627 [--reason 看图确认]',
+    '  npx electron cli.cjs reject  --source 1688:1069730314007 --target jd:100281711627',
+    '  npx electron cli.cjs matches',
+    '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
+    '  npx electron cli.cjs compare-confirmed [--mode dropship|stock] [--format text|table|json]',
+    '      第 3 步：只对人工确认过的配对核算（未核对的不参与）',
+    '',
+    '  ── 快速看行情（自动分组，不涉及人工确认）──',
     '  npx electron cli.cjs compare --keyword 抽水器 [--platforms …] [--detail-top 3] [--format text|table|share|md|json]',
     '  npx electron cli.cjs lowest --keyword 保温杯 [--platforms 1688,gwdang]',
     '  npx electron cli.cjs history [--limit 30] [--keyword 保温杯]',
@@ -133,7 +152,7 @@ function usage() {
     '',
     '输出格式：--format text|table|md|share|json   颜色：--no-color   落盘：--save out.md',
     '复制到剪贴板：--copy（可直接分享给他人）',
-    '退出码：0 全部成功 / 2 部分失败 / 3 全部失败',
+    '退出码：0 有推荐 / 2 只有可行 / 3 全没空间 / 4 没归组或没候选 / 6 已有任务在跑',
   ];
   console.log(lines.join('\n'));
 }
@@ -437,6 +456,148 @@ app.whenReady().then(async () => {
       else if (sm.possibleCount > 0) process.exitCode = 2;
       else process.exitCode = 3;
       return;
+    } else if (cmd === 'collect') {
+      // 第 1 步：只拉候选，不猜同款
+      const rawKw = flag('keyword');
+      const histId = flag('id') && flag('id') !== true ? String(flag('id')) : null;
+      if ((!rawKw || rawKw === true) && !histId) throw new Error('缺少 --keyword（或用 --id <历史记录> 复用一次搜索）');
+      const keyword = rawKw && rawKw !== true ? rawKw : histId;
+      const raw = flag('platforms');
+      const platforms = raw && raw !== true ? String(raw).split(',').map((x) => x.trim()).filter(Boolean) : [];
+      const limit = Number(flag('limit', 12)) || 12;
+      const detailTop = Number(flag('detail-top', 3));
+      const progress = setInterval(async () => {
+        try {
+          const p = await localApi.call('compare-progress', {}, 5000);
+          if (p && p.message) process.stderr.write('  · ' + p.message + '\n');
+        } catch { /* ignore */ }
+      }, 1500);
+      let payload;
+      try {
+        // 走 RPC：直接用 core 会另起一个 Electron 进程，跟界面抢会话目录锁，
+        // 而且本进程的日志会混进 stdout，把渲染结果冲掉
+        payload = await call('collect', {
+          platforms,
+          keyword: String(keyword),
+          limit,
+          detailTop: Number.isFinite(detailTop) ? detailTop : 3,
+          historyId: histId,
+        });
+      } finally {
+        clearInterval(progress);
+      }
+      const fmt = String(flag('format', 'text'));
+      process.stdout.write(render.renderCandidates(payload, { format: fmt, color }) + '\n');
+      process.exitCode = payload.candidates.sources.length ? 0 : 3;
+      return;
+
+    } else if (cmd === 'sources') {
+      const rows = sourceStore.list();
+      if (format === 'json') { console.log(JSON.stringify(rows, null, 2)); return; }
+      if (!rows.length) {
+        console.log('还没有标货源。用 collect 拉候选，再 mark --platform <id> --item-id <id> 标一个。');
+        return;
+      }
+      console.log(`已标货源 ${rows.length} 个：`);
+      for (const r of rows) {
+        const n = matchStore.linksForSource(r.platform, r.itemId).confirmed.size;
+        console.log(`  ${r.platform}:${r.itemId}  对比项 ${n}   ${String(r.title || '').slice(0, 44)}`);
+      }
+      return;
+
+    } else if (cmd === 'mark' || cmd === 'unmark') {
+      const platform = flag('platform');
+      const itemId = flag('item-id');
+      if (!platform || platform === true || !itemId || itemId === true) {
+        throw new Error('缺少 --platform 与 --item-id');
+      }
+      if (cmd === 'mark') {
+        const cache = core.readCandidateCache();
+        const hit = cache && (cache.candidates.sources || []).find(
+          (c) => c.platform === String(platform) && String(c.itemId) === String(itemId)
+        );
+        const r = sourceStore.mark(
+          { platform: String(platform), itemId: String(itemId), title: hit ? hit.title : '', url: hit ? hit.url : '', image: hit ? hit.image : '' },
+          String(flag('note') || '')
+        );
+        console.log(`已标为货源：${r.key}${hit ? '  ' + String(hit.title).slice(0, 40) : ''}`);
+      } else {
+        const r = sourceStore.unmark(String(platform), String(itemId));
+        const m = matchStore.removeBySource(String(platform), String(itemId));
+        console.log(r.removed ? `已取消货源 ${r.key}，清掉配对 ${m.removed} 条` : `本来就没标：${r.key}`);
+      }
+      return;
+
+    } else if (cmd === 'matches') {
+      const store = matchStore.load();
+      const rows = Object.values(store);
+      if (format === 'json') { console.log(JSON.stringify(rows, null, 2)); return; }
+      if (!rows.length) { console.log('还没有人工确认记录。'); return; }
+      const confirmed = rows.filter((r) => r.status === 'confirmed');
+      const rejected = rows.filter((r) => r.status === 'rejected');
+      console.log(`人工确认 ${confirmed.length} 条，否决 ${rejected.length} 条：`);
+      for (const r of rows) {
+        const tag = r.status === 'confirmed' ? '同款' : '否决';
+        console.log(
+          `  [${tag}] ${r.source_platform}:${r.source_item_id} → ${r.target_platform}:${r.target_item_id}` +
+            `   ${String(r.target_title || '').slice(0, 34)}`
+        );
+      }
+      return;
+
+    } else if (cmd === 'confirm' || cmd === 'reject') {
+      const src = String(flag('source') || '');
+      const tgt = String(flag('target') || '');
+      if (!src.includes(':') || !tgt.includes(':')) {
+        throw new Error('格式：--source 1688:1069730314007 --target jd:100281711627');
+      }
+      const [sp, si] = src.split(':');
+      const [tp, ti] = tgt.split(':');
+      if (sp === tp && si === ti) throw new Error('货源和对比项不能是同一条');
+
+      // 货源没标过就顺手标上，否则第三步不会统计它
+      if (!sourceStore.has(sp, si)) {
+        const cache = core.readCandidateCache();
+        const hit = cache && (cache.candidates.sources || []).find(
+          (c) => c.platform === sp && String(c.itemId) === String(si)
+        );
+        sourceStore.mark({ platform: sp, itemId: si, title: hit ? hit.title : '', url: hit ? hit.url : '' });
+        console.log(`提示：${sp}:${si} 之前没标货源，已自动标上`);
+      }
+
+      const cache = core.readCandidateCache();
+      const tHit = cache && (cache.candidates.retails || []).concat(cache.candidates.sources || []).find(
+        (c) => c.platform === tp && String(c.itemId) === String(ti)
+      );
+      matchStore.setPairs([{
+        sourcePlatform: sp, sourceItemId: si,
+        targetPlatform: tp, targetItemId: ti,
+        status: cmd === 'confirm' ? 'confirmed' : 'rejected',
+        reason: String(flag('reason') || ''),
+        targetTitle: tHit ? tHit.title : '',
+      }]);
+      const n = matchStore.linksForSource(sp, si).confirmed.size;
+      console.log(
+        `${cmd === 'confirm' ? '已确认同款' : '已否决'}：${sp}:${si} → ${tp}:${ti}` +
+          `（该货源现有 ${n} 个对比项）`
+      );
+      return;
+
+    } else if (cmd === 'compare-confirmed') {
+      // 第 3 步：只对人工确认过的配对比价（候选读快照）
+      const mode = flag('mode') && flag('mode') !== true ? String(flag('mode')) : 'dropship';
+      const assumptions = { mode };
+      const payload = await call('compare-confirmed', {
+        keyword: String(flag('keyword') || ''),
+        mode,
+        assumptions,
+      });
+      const fmt = String(flag('format', 'text'));
+      process.stdout.write(render.render(payload, { format: fmt, color }) + '\n');
+      const sm = payload.summary || {};
+      process.exitCode = !sm.groupCount ? 4 : sm.recommendedCount > 0 ? 0 : sm.conservativePositiveCount > 0 ? 2 : 3;
+      return;
+
     } else if (cmd === 'state') {
       const platformId = flag('platform');
       if (!platformId || platformId === true) throw new Error('缺少 --platform');
