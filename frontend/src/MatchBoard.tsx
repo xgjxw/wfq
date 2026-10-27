@@ -14,7 +14,7 @@ import { platforms as platformMeta, platformKind } from './domain';
  * 对比项由人勾。没核对过的两条商品默认不是同款。
  *
  * 为「看得快、点得快」而设计：
- *  - J/K 或 ↑/↓ 切换当前候选，Enter 确认，D 否决，空格开并排大图
+ *  - J/K 或 ↑/↓ 切换当前候选，Enter 确认同款，Esc 否决，空格开并排大图
  *  - 大图模式下继续用 J/K 翻，眼睛不用在列表和图之间来回找
  *  - 图相似度只用于排序与建议，从不自动产生 confirmed
  */
@@ -167,7 +167,7 @@ function CompareOverlay({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <strong style={{ fontSize: 13.5 }}>并排对比</strong>
           <span style={{ fontSize: 11.5, color: '#9a9bab' }}>{index + 1} / {total}</span>
-          <span style={{ fontSize: 11, color: '#b8b9c6' }}>J/K 切换 · Enter 同款 · D 否决 · 空格/点击图 缩放 · Esc 关闭</span>
+          <span style={{ fontSize: 11, color: '#b8b9c6' }}>J/K 切换 · Enter 同款 · Esc 否决 · 空格/点击图 缩放</span>
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
             <button className="button secondary small" onClick={onPrev} disabled={index <= 0}>
               <ChevronLeft size={13} /> 上一个
@@ -193,7 +193,7 @@ function CompareOverlay({
             <Check size={15} /> 是同款（Enter）
           </button>
           <button className="button secondary" onClick={onReject} style={{ color: '#b3261e', borderColor: '#f0b3ad' }}>
-            <ThumbsDown size={14} /> 不是同款（D）
+            <ThumbsDown size={14} /> 不是同款（Esc）
           </button>
         </div>
       </div>
@@ -378,16 +378,25 @@ export function MatchBoard({
           e.preventDefault(); step(1); return;
         case 'k': case 'K': case 'ArrowUp':
           e.preventDefault(); step(-1); return;
-        case 'Enter': case 'y': case 'Y':
+        case 'Enter':
           if (rk) { e.preventDefault(); togglePick(rk); step(1); } return;
-        case 'd': case 'D': case 'n': case 'N':
-          if (rk) { e.preventDefault(); toggleReject(rk); step(1); } return;
+        case 'Escape':
+          // Esc = 不是同款（并前进），这是最常用的判断，所以放在最顺手的键上。
+          // 到末尾或没有候选时，Esc 依次退化为「关大图 / 关核对台」，留一个出口。
+          e.preventDefault();
+          if (rk) {
+            toggleReject(rk);
+            // 已是最后一条：直接收起大图，避免停在空位
+            if (cursor >= flat.length - 1) setOverlay(false);
+            step(1);
+          } else if (overlay) {
+            setOverlay(false);
+          } else {
+            onClose();
+          }
+          return;
         case ' ':
           e.preventDefault(); setOverlay((v) => !v); return;
-        case 'Escape':
-          e.preventDefault();
-          if (overlay) setOverlay(false); else onClose();
-          return;
         default:
       }
     };
@@ -434,7 +443,7 @@ export function MatchBoard({
           右键任意商品「标为货源」→ 右边勾选同款对比项
         </span>
         <span style={{ fontSize: 11, color: '#b8b9c6' }}>
-          J/K 切换 · Enter 同款 · D 否决 · 空格 大图
+          J/K 切换 · Enter 同款 · Esc 否决 · 空格 大图
         </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
           <span style={{ fontSize: 11.5, color: '#7d6bf5' }}>
@@ -706,7 +715,7 @@ export function MatchBoard({
                         <Check size={15} />
                       </button>
                       <button
-                        title="确认不是同款（D）"
+                        title="确认不是同款（Esc）"
                         onClick={() => toggleReject(rk)}
                         disabled={!activeK}
                         style={{
