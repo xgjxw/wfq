@@ -234,8 +234,15 @@ function hardExit(code) {
   exiting = true;
   process.exitCode = code;
   releaseLock();
-  try { app.quit(); } catch { /* ignore */ }
-  setTimeout(() => process.exit(code), 250);
+  // 不要先调 app.quit()：它会立刻以 0 退出，抢在定时器前面把真实退出码吃掉。
+  // 留一点时间给 stdout flush，再用 app.exit(码) 带码退出。
+  setTimeout(() => {
+    try {
+      app.exit(code);
+    } catch {
+      process.exit(code);
+    }
+  }, 150);
 }
 
 app.on('window-all-closed', () => {});
