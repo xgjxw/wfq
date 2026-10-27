@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Check, ChevronRight, ImageOff, Link2, Star, ThumbsDown, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ImageOff, Link2, Star, ThumbsDown, X } from 'lucide-react';
 import type { CompareCandidate, CompareCandidates } from './domain';
 import { platforms as platformMeta } from './domain';
 
@@ -130,6 +130,34 @@ export function MatchBoard({
       return c.title.toLowerCase().includes(kw);
     });
   }, [all, filter, activeK]);
+
+  // 按平台分组：平台内部按价格升序，平台之间按各自最低价升序（便宜的排前面）
+  const grouped = useMemo(() => {
+    const m = new Map<string, CompareCandidate[]>();
+    for (const t of targetsShown) {
+      if (!m.has(t.platform)) m.set(t.platform, []);
+      m.get(t.platform)!.push(t);
+    }
+    return [...m.entries()]
+      .map(([platform, list]) => {
+        const sorted = [...list].sort(
+          (a, b) => (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity)
+        );
+        const prices = sorted.map((x) => x.priceLow ?? x.price ?? Infinity).filter((x) => Number.isFinite(x));
+        return { platform, list: sorted, minPrice: prices.length ? Math.min(...prices) : Infinity };
+      })
+      .sort((a, b) => a.minPrice - b.minPrice);
+  }, [targetsShown]);
+
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (platform: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(platform)) next.delete(platform);
+      else next.add(platform);
+      return next;
+    });
+  const allCollapsed = grouped.length > 0 && grouped.every((g) => collapsed.has(g.platform));
 
   const totalPicked = Object.values(picked).reduce((n, s) => n + s.size, 0);
 
@@ -277,88 +305,138 @@ export function MatchBoard({
               对比项候选 · {targetsShown.length} 个
               {active ? `（勾给「${active.title.slice(0, 12)}…」）` : '（先标一个货源）'}
             </span>
+            <button
+              className="button ghost small"
+              style={{ marginLeft: 'auto', fontSize: 11, color: '#7d6bf5' }}
+              onClick={() =>
+                setCollapsed(allCollapsed ? new Set() : new Set(grouped.map((g) => g.platform)))
+              }
+            >
+              {allCollapsed ? '全部展开' : '全部折叠'}
+            </button>
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="筛选标题"
-              style={{ marginLeft: 'auto', width: 130, padding: '4px 8px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 11.5 }}
+              style={{ width: 120, padding: '4px 8px', borderRadius: 7, border: '1px solid #e6e7ee', fontSize: 11.5 }}
             />
           </div>
 
-          {targetsShown.map((r) => {
-            const rk = keyOf(r);
-            const isPicked = !!activeK && picked[activeK]?.has(rk);
-            const isRejected = !!activeK && rejected[activeK]?.has(rk);
-            const isSource = sourceKeys.has(rk);
+          {grouped.length === 0 && (
+            <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: '#9a9bab' }}>
+              没有匹配的候选
+            </div>
+          )}
+
+          {grouped.map((g) => {
+            const isCollapsed = collapsed.has(g.platform);
+            const pickedInGroup = activeK ? g.list.filter((r) => picked[activeK]?.has(keyOf(r))).length : 0;
+            const rejectedInGroup = activeK ? g.list.filter((r) => rejected[activeK]?.has(keyOf(r))).length : 0;
+            const meta = platformMeta[g.platform];
             return (
-              <div
-                key={rk}
-                onContextMenu={(e) => { e.preventDefault(); if (isSource) onUnmarkSource(r); else onMarkSource(r); }}
-                style={{
-                  display: 'flex', gap: 10, padding: '9px 12px', alignItems: 'center',
-                  borderTop: '1px solid #f7f7fa',
-                  background: isPicked ? '#f2fbf6' : isRejected ? '#fdf3f2' : isSource ? '#fffdf2' : '#fff',
-                }}
-              >
-                <Thumb src={r.image} alt={r.title} onOpen={r.url ? () => onOpenUrl(r.platform, r.url as string) : undefined} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div title={r.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
-                    {r.title}
-                  </div>
-                  <div style={{ fontSize: 12.5, marginTop: 3 }}>
-                    <span style={{ color: platformMeta[r.platform]?.color || '#7a7a8c', fontWeight: 600 }}>
-                      {platformMeta[r.platform]?.label || r.platform}
+              <div key={g.platform}>
+                {/* 平台组头：可折叠 */}
+                <button
+                  onClick={() => toggleGroup(g.platform)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
+                    padding: '7px 12px', border: 0, borderTop: '1px solid #eef0f5',
+                    background: '#fbfbfd', cursor: 'pointer', position: 'sticky', top: 33, zIndex: 1,
+                  }}
+                >
+                  {isCollapsed ? <ChevronRight size={13} color="#9a9bab" /> : <ChevronDown size={13} color="#9a9bab" />}
+                  <span style={{ fontSize: 12, fontWeight: 600, color: meta?.color || '#6b6c80' }}>
+                    {meta?.label || g.platform}
+                  </span>
+                  <span style={{ fontSize: 11, color: '#9a9bab' }}>
+                    {g.list.length} 个{g.minPrice !== Infinity ? ` · 最低 ¥${g.minPrice}` : ''}
+                  </span>
+                  {pickedInGroup > 0 && (
+                    <span style={{ fontSize: 10.5, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '0 5px' }}>
+                      已勾 {pickedInGroup}
                     </span>
-                    <span style={{ fontWeight: 600, marginLeft: 6 }}>{priceOf(r)}</span>
-                    {r.mall && (
-                      <span title={r.mall} style={{ ...CLAMP_ONE, display: 'inline-block', maxWidth: 140, verticalAlign: 'bottom', color: '#9a9bab', fontSize: 11, marginLeft: 6 }}>
-                        {r.mall}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  title={isSource ? '取消货源标记' : '标为货源（也可右键）'}
-                  onClick={() => (isSource ? onUnmarkSource(r) : onMarkSource(r))}
-                  style={{
-                    ...btn,
-                    border: `1px solid ${isSource ? '#f0d79b' : '#e6e7ee'}`,
-                    background: isSource ? '#fff3d1' : '#fff',
-                    color: isSource ? '#a9751a' : '#b8b9c6',
-                  }}
-                >
-                  <Star size={15} fill={isSource ? '#f0b429' : 'none'} />
+                  )}
+                  {rejectedInGroup > 0 && (
+                    <span style={{ fontSize: 10.5, color: '#b3261e', background: '#fdecea', borderRadius: 6, padding: '0 5px' }}>
+                      排除 {rejectedInGroup}
+                    </span>
+                  )}
                 </button>
 
-                <button
-                  title="确认是同款对比项"
-                  onClick={() => togglePick(rk)}
-                  disabled={!activeK}
-                  style={{
-                    ...btn,
-                    border: `1px solid ${isPicked ? '#8fd7b0' : '#e6e7ee'}`,
-                    background: isPicked ? '#12805a' : '#fff',
-                    color: isPicked ? '#fff' : '#9a9bab',
-                    opacity: activeK ? 1 : 0.45,
-                  }}
-                >
-                  <Check size={15} />
-                </button>
-                <button
-                  title="确认不是同款"
-                  onClick={() => toggleReject(rk)}
-                  disabled={!activeK}
-                  style={{
-                    ...btn,
-                    border: `1px solid ${isRejected ? '#f0b3ad' : '#e6e7ee'}`,
-                    background: isRejected ? '#b3261e' : '#fff',
-                    color: isRejected ? '#fff' : '#9a9bab',
-                    opacity: activeK ? 1 : 0.45,
-                  }}
-                >
-                  <ThumbsDown size={14} />
-                </button>
+                {!isCollapsed && g.list.map((r) => {
+                  const rk = keyOf(r);
+                  const isPicked = !!activeK && picked[activeK]?.has(rk);
+                  const isRejected = !!activeK && rejected[activeK]?.has(rk);
+                  const isSource = sourceKeys.has(rk);
+                  return (
+                    <div
+                      key={rk}
+                      onContextMenu={(e) => { e.preventDefault(); if (isSource) onUnmarkSource(r); else onMarkSource(r); }}
+                      style={{
+                        display: 'flex', gap: 10, padding: '9px 12px', alignItems: 'center',
+                        borderTop: '1px solid #f7f7fa',
+                        background: isPicked ? '#f2fbf6' : isRejected ? '#fdf3f2' : isSource ? '#fffdf2' : '#fff',
+                      }}
+                    >
+                      <Thumb src={r.image} alt={r.title} onOpen={r.url ? () => onOpenUrl(r.platform, r.url as string) : undefined} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div title={r.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
+                          {r.title}
+                        </div>
+                        <div style={{ fontSize: 12.5, marginTop: 3 }}>
+                          <span style={{ fontWeight: 600 }}>{priceOf(r)}</span>
+                          {r.mall && (
+                            <span title={r.mall} style={{ ...CLAMP_ONE, display: 'inline-block', maxWidth: 160, verticalAlign: 'bottom', color: '#9a9bab', fontSize: 11, marginLeft: 6 }}>
+                              {r.mall}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        title={isSource ? '取消货源标记' : '标为货源（也可右键）'}
+                        onClick={() => (isSource ? onUnmarkSource(r) : onMarkSource(r))}
+                        style={{
+                          ...btn,
+                          border: `1px solid ${isSource ? '#f0d79b' : '#e6e7ee'}`,
+                          background: isSource ? '#fff3d1' : '#fff',
+                          color: isSource ? '#a9751a' : '#b8b9c6',
+                        }}
+                      >
+                        <Star size={15} fill={isSource ? '#f0b429' : 'none'} />
+                      </button>
+
+                      <button
+                        title="确认是同款对比项"
+                        onClick={() => togglePick(rk)}
+                        disabled={!activeK}
+                        style={{
+                          ...btn,
+                          border: `1px solid ${isPicked ? '#8fd7b0' : '#e6e7ee'}`,
+                          background: isPicked ? '#12805a' : '#fff',
+                          color: isPicked ? '#fff' : '#9a9bab',
+                          opacity: activeK ? 1 : 0.45,
+                        }}
+                      >
+                        <Check size={15} />
+                      </button>
+                      <button
+                        title="确认不是同款"
+                        onClick={() => toggleReject(rk)}
+                        disabled={!activeK}
+                        style={{
+                          ...btn,
+                          border: `1px solid ${isRejected ? '#f0b3ad' : '#e6e7ee'}`,
+                          background: isRejected ? '#b3261e' : '#fff',
+                          color: isRejected ? '#fff' : '#9a9bab',
+                          opacity: activeK ? 1 : 0.45,
+                        }}
+                      >
+                        <ThumbsDown size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
