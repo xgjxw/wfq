@@ -659,8 +659,11 @@ function saveDetailToCache(platformId, itemId, data) {
  * @param {object} [opts.assumptions] 覆盖默认假设
  */
 async function compareProducts(opts = {}) {
-  const keyword = String(opts.keyword || '').trim();
-  if (!keyword) throw new Error('缺少关键词');
+  const historyId = opts.historyId ? String(opts.historyId) : null;
+  let keyword = String(opts.keyword || '').trim();
+  // 复用历史时可以不给关键词 —— 标题从快照里取。
+  // 之前先检查关键词，导致界面点「用这份比价」直接报「缺少关键词」。
+  if (!keyword && !historyId) throw new Error('缺少关键词（或给 historyId 复用一次搜索）');
 
   const platforms = (opts.platforms && opts.platforms.length ? opts.platforms : Object.keys(extractors)).filter(Boolean);
   const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 20;
@@ -676,18 +679,19 @@ async function compareProducts(opts = {}) {
   let listMs = 0;
   let fromHistory = null;
 
-  if (opts.historyId) {
+  if (historyId) {
     // 复用搜索历史：跳过列表拉取，不用等 4 个平台的限频间隔。
     // 货源详情仍然可能要抓（走 6 小时缓存），所以成本核算不会因此失真。
-    onProgress({ phase: 'history', message: `复用搜索历史 ${opts.historyId}（不重新拉列表）…` });
-    const snap = getSearch(String(opts.historyId));
+    onProgress({ phase: 'history', message: `复用搜索历史 ${historyId}（不重新拉列表）…` });
+    const snap = getSearch(historyId);
+    if (!keyword) keyword = String(snap.keyword || '').trim();
     batch = {
       keyword: snap.keyword || keyword,
       results: snap.results || [],
       observedAt: snap.observedAt || new Date().toISOString(),
       durationMs: snap.durationMs || 0,
     };
-    fromHistory = String(opts.historyId);
+    fromHistory = historyId;
     onProgress({ phase: 'list', message: `已载入历史快照（${(snap.results || []).length} 个平台）` });
   } else {
     onProgress({ phase: 'list', message: `正在拉取 ${platforms.length} 个平台的列表…` });

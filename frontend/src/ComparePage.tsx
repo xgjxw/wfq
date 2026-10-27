@@ -364,7 +364,10 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         notify(failed.length ? `${failed.length} 个平台没拉到数据，结论会偏` : '没归到同款组，换个词或加平台');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // Electron 会给 IPC 错误加一层 "Error invoking remote method 'x': Error: " 前缀，
+      // 直接展示给用户没法看，剥掉
+      const raw = err instanceof Error ? err.message : String(err);
+      setError(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''));
     } finally {
       setRunning(false);
     }
