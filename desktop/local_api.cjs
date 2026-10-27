@@ -48,6 +48,7 @@ function buildHandlers(core) {
     compare: async ({ platforms, keyword, limit, detailTop, assumptions } = {}) =>
       core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions }),
     'queue-state': async () => core.queueState(),
+    'compare-progress': async () => core.compareProgressState(),
     'history-list': async ({ limit, keyword } = {}) => core.listSearches({ limit, keyword }),
     'history-get': async ({ id } = {}) => core.getSearch(id),
     'history-delete': async ({ id } = {}) => core.deleteSearch(id),
@@ -94,8 +95,13 @@ async function start(core) {
 
   server = http.createServer(async (req, res) => {
     const send = (code, obj) => {
-      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(obj));
+      const body = JSON.stringify(obj);
+      res.writeHead(code, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body),
+        Connection: 'close',
+      });
+      res.end(body);
     };
 
     if (req.method !== 'POST' || req.url !== '/rpc') return send(404, { ok: false, error: 'not found' });
@@ -176,17 +182,27 @@ async function call(action, params = {}, timeoutMs = 180000) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-WFQ-Token': ep.token, 'Content-Length': Buffer.byteLength(body) },
         timeout: timeoutMs,
+        // 关键：禁用连接复用。
+        // 启用 keep-alive 时，服务端在响应后关闭了空闲连接，客户端仍把新请求
+        // 塞进那条已死的 socket，回包永远收不到 —— 表现为「日志显示已完成，CLI 一直不返回」。
+        agent: false,
       },
       (res) => {
         const chunks = [];
-        res.on('data', (c) => chunks.push(c));
+        let bytes = 0;
+        res.on('data', (c) => {
+          chunks.push(c);
+          bytes += c.length;
+        });
+        res.on('aborted', () => reject(new Error('RPC 连接被中断（可能是响应体过大或服务端提前关闭）')));
         res.on('end', () => {
+          if (!bytes) return reject(new Error('RPC 返回空响应'));
           try {
             const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
             if (!payload.ok) return reject(new Error(payload.error || 'RPC 调用失败'));
             resolve(payload.result);
           } catch (err) {
-            reject(new Error(`RPC 响应不是合法 JSON：${err.message}`));
+            reject(new Error(`RPC 响应不是合法 JSON：${err.message}（${bytes} 字节）`));
           }
         });
       }

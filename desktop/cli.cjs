@@ -25,6 +25,8 @@
  */
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { app } = require('electron');
 
 // 统一 userData：必须与 main.cjs 一致，否则 CLI 与界面看到两套 Cookie
@@ -157,12 +159,98 @@ function printLogin(rows) {
   }
 }
 
+// ───────────────────────── 单实例锁 + 强制退出 ─────────────────────────
+
+/**
+ * CLI 锁。
+ *
+ * 每次 CLI 都会起一个独立 Electron 进程。多个进程同时抓同一批平台，
+ * 既会撞浏览器会话目录的文件锁（表现为「卡住」），又会让请求密度翻倍触发限频。
+ * 这里用 pid 文件做互斥：已有任务时直接报错，而不是默默排队。
+ */
+const CLI_LOCK_PATH = path.join(PATHS.ROOT, 'data', 'cli.lock');
+
+function readLock() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(CLI_LOCK_PATH, 'utf8'));
+    return raw && raw.pid ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+}
+
+function acquireLock(command) {
+  const existing = readLock();
+  if (existing && existing.pid !== process.pid && isAlive(existing.pid)) {
+    const age = Math.round((Date.now() - (existing.startedAt || 0)) / 1000);
+    const who = existing.command ? '（' + existing.command + '，已 ' + age + ' 秒）' : '';
+    const err = new Error(
+      '已有 CLI 任务在运行' + who + '，pid ' + existing.pid + '。请等它结束，或结束该进程后重试。'
+    );
+    err.code = 'WFQ_CLI_BUSY';
+    throw err;
+  }
+  try {
+    fs.mkdirSync(path.dirname(CLI_LOCK_PATH), { recursive: true });
+    fs.writeFileSync(
+      CLI_LOCK_PATH,
+      JSON.stringify({ pid: process.pid, startedAt: Date.now(), command }, null, 2),
+      'utf8'
+    );
+  } catch {
+    /* 锁写不进去不阻断主流程 */
+  }
+}
+
+function releaseLock() {
+  const existing = readLock();
+  if (existing && existing.pid === process.pid) {
+    try {
+      fs.unlinkSync(CLI_LOCK_PATH);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * 强制退出。
+ *
+ * 只设 process.exitCode 不够：Electron 主进程有自己的事件循环（隐藏窗口、定时器），
+ * 不会自己结束 —— 之前几次中断就留下了一堆僵尸进程在后台继续抓页面。
+ */
+let exiting = false;
+function hardExit(code) {
+  if (exiting) return;
+  exiting = true;
+  process.exitCode = code;
+  releaseLock();
+  try { app.quit(); } catch { /* ignore */ }
+  setTimeout(() => process.exit(code), 250);
+}
+
 app.on('window-all-closed', () => {});
 
 app.whenReady().then(async () => {
   const core = require('./core.cjs');
   const localApi = require('./local_api.cjs');
   const cmd = command();
+
+  try {
+    acquireLock(argv.join(' '));
+  } catch (err) {
+    console.error('错误：', err.message);
+    process.exit(6);
+  }
 
   if (has('verbose')) console.log('userData:', app.getPath('userData'));
 
@@ -290,7 +378,28 @@ app.whenReady().then(async () => {
       const detailTop = Number(flag('detail-top', 3)) || 3;
       const format = String(flag('format', 'text'));
 
-      const payload = await call('compare', { platforms, keyword: String(keyword), limit, detailTop });
+      // 比价可能在等 1688 的 20 秒间隔，进度打到 stderr，避免用户以为卡死
+      process.stderr.write('开始比价（货源会逐条取详情，每条可能要等 20 秒）…\n');
+      let progressTimer = null;
+      let lastMessage = '';
+      if (viaRpc) {
+        progressTimer = setInterval(async () => {
+          try {
+            const p = await localApi.call('compare-progress', {}, 5000);
+            if (p && p.message && p.message !== lastMessage) {
+              lastMessage = p.message;
+              process.stderr.write('  · ' + p.message + '\n');
+            }
+          } catch { /* ignore */ }
+        }, 1500);
+      }
+
+      let payload;
+      try {
+        payload = await call('compare', { platforms, keyword: String(keyword), limit, detailTop });
+      } finally {
+        if (progressTimer) clearInterval(progressTimer);
+      }
 
       const color = !has('no-color') && !process.env.NO_COLOR && process.stdout.isTTY === true;
       const output = render.render(payload, { format, color });
@@ -355,6 +464,19 @@ app.whenReady().then(async () => {
     process.exitCode = 2;
   }
 
-  core.closeAllWindows();
-  app.quit();
+  // 注意：各分支里大量 return，这里不能直接收尾；
+  // 真正的退出交给下面的 .then() 兜底，否则 return 会跳过收尾导致进程挂着不退出。
+})
+  .then(() => hardExit(process.exitCode || 0))
+  .catch((err) => {
+    console.error('错误：', err && err.message ? err.message : err);
+    hardExit(2);
+  });
+
+// 被中断时必须清掉锁，否则下次启动会误判「已有任务」
+process.on('SIGINT', () => hardExit(130));
+process.on('SIGTERM', () => hardExit(143));
+process.on('uncaughtException', (err) => {
+  console.error('错误：', err && err.message ? err.message : err);
+  hardExit(2);
 });

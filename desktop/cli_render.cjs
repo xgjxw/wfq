@@ -754,14 +754,35 @@ function platformName(id) {
 function renderCompareText(payload, painter) {
   const out = [];
   const s = payload.summary || {};
+  const t = payload.timing || {};
+  const secs = (ms) => (ms == null ? '—' : (ms / 1000).toFixed(1) + 's');
+  const timeBits = t.totalMs != null
+    ? `总耗时 ${secs(t.totalMs)}（列表 ${secs(t.listMs)} + 详情 ${secs(t.detailMs)}${t.detailCached ? `，${t.detailCached} 个命中缓存` : ''}）`
+    : payload.durationMs ? `总耗时 ${secs(payload.durationMs)}` : '';
   out.push(
     `${painter.bold(payload.keyword || '')}  ·  ${s.groupCount || 0} 个同款组  ·  ` +
-      `${s.recommendedCount || 0} 组有上架空间  ·  ${payload.durationMs ? Math.round(payload.durationMs / 1000) + 's' : ''}`
+      `${s.recommendedCount || 0} 组有上架空间` + (timeBits ? `  ·  ${timeBits}` : '')
   );
   if (payload.observedAt) {
     out.push(painter.grey(`ⓘ 页面抓取值 ${new Date(payload.observedAt).toLocaleString('zh-CN', { hour12: false })}`));
   }
   out.push(painter.grey('ⓘ 货源＝1688 详情 SKU 价；零售＝列表价；未核同款，非利润'));
+
+  // 平台状态：有平台失败时必须显式说明，否则「0 个同款组」会被误解成算法不行
+  const failed = (payload.platformStatus || []).filter((p) => !p.ok);
+  if (failed.length) {
+    out.push('');
+    out.push(painter.yellow(`⚠ ${failed.length} 个平台没拉到数据，结论会偏：`));
+    for (const f of failed) {
+      const hint =
+        f.guard === 'verification' || f.needsVerification
+          ? ' → 需要你在内置视窗里人工过验证，60 秒后再跑'
+          : f.guard === 'throttled'
+            ? ` → 限频，等 ${f.retryAfterSeconds || 60} 秒`
+            : '';
+      out.push(painter.yellow(`   ${platformName(f.platform)}：${truncate(f.error || '未知原因', 60)}${hint}`));
+    }
+  }
 
   for (const group of payload.groups || []) {
     out.push('');
@@ -830,11 +851,30 @@ function renderCompareText(payload, painter) {
     }
     const parts = [...byPlatform].map(([p, prices]) => `${platformName(p)} ¥${prices.join(' / ¥')}`);
     if (parts.length) out.push(painter.grey(`  零售对照  ${parts.join(' · ')}`));
+
+    // 有划线原价时单独提示，避免把「到手价」当标价
+    const withList = (group.retails || []).filter((r) => r.listPrice && r.listPrice > (r.price || 0));
+    if (withList.length) {
+      const samples = withList.slice(0, 3).map((r) => `标价 ¥${r.listPrice} → 到手 ¥${r.price}`);
+      out.push(painter.grey(`  到手价说明  ${samples.join(' · ')}${withList.length > 3 ? ` 等 ${withList.length} 条` : ''}`));
+    }
   }
 
   if (!(payload.groups || []).length) {
     out.push('');
-    out.push(painter.yellow('没有能归组的商品。可能原因：品类跨度大、或只有单个平台有货。'));
+    const srcCount = payload.sourceCount || 0;
+    const rsCount = payload.retailCount || 0;
+    if (!srcCount) {
+      out.push(painter.yellow('没有货源（1688）数据，无法比价。'));
+    } else if (!rsCount) {
+      out.push(painter.yellow(`有 ${srcCount} 条货源，但没有零售对照 —— 零售平台可能全部失败。`));
+    } else {
+      out.push(
+        painter.yellow(
+          `货源 ${srcCount} 条、零售 ${rsCount} 条，但没有归到同一组。通常是品类跨度大或标题差异过大。`
+        )
+      );
+    }
   }
 
   out.push('');

@@ -595,6 +595,57 @@ function deleteSearch(id) {
   return { ok: true, id: safe };
 }
 
+// 比价进度（跨进程查不到回调，用状态轮询代替）
+let compareProgress = null;
+
+function compareProgressState() {
+  return compareProgress;
+}
+
+// ───────────────────────── 详情缓存 ─────────────────────────
+
+/**
+ * 详情页缓存。
+ *
+ * 为什么必须有：1688 最小间隔 20 秒，每取一个详情要等 20 秒。
+ * 同一个 offer 反复查（换关键词但命中同一批商品）时，缓存能把等待降到 0。
+ * TTL 默认 6 小时 —— 价格不会 6 小时内大变，但也不会拿到几周前的旧价。
+ */
+const DETAIL_CACHE_PATH = path.join(PATHS.ROOT, 'data', 'detail-cache.json');
+const DETAIL_TTL_MS = 6 * 60 * 60 * 1000;
+
+function readDetailCache() {
+  try {
+    const data = JSON.parse(fs.readFileSync(DETAIL_CACHE_PATH, 'utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDetailCache(cache) {
+  try {
+    fs.mkdirSync(path.dirname(DETAIL_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(DETAIL_CACHE_PATH, JSON.stringify(cache), 'utf8');
+  } catch (err) {
+    logger.warn('compare', 'detail-cache-write-fail', `详情缓存写入失败：${err.message}`);
+  }
+}
+
+function cachedDetail(platformId, itemId) {
+  const cache = readDetailCache();
+  const hit = cache[`${platformId}:${itemId}`];
+  if (!hit || !hit.savedAt) return null;
+  if (Date.now() - hit.savedAt > DETAIL_TTL_MS) return null;
+  return hit.data;
+}
+
+function saveDetailToCache(platformId, itemId, data) {
+  const cache = readDetailCache();
+  cache[`${platformId}:${itemId}`] = { savedAt: Date.now(), data };
+  writeDetailCache(cache);
+}
+
 // ───────────────────────── 智能比价 ─────────────────────────
 
 /**
@@ -613,10 +664,17 @@ async function compareProducts(opts = {}) {
 
   const platforms = (opts.platforms && opts.platforms.length ? opts.platforms : Object.keys(extractors)).filter(Boolean);
   const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 20;
-  const detailTop = Number(opts.detailTop) > 0 ? Number(opts.detailTop) : 3;
+  const detailTop = Number(opts.detailTop) >= 0 ? Number(opts.detailTop) : 3;
+  const onProgress =
+    typeof opts.onProgress === 'function'
+      ? opts.onProgress
+      : (event) => { compareProgress = { ...event, at: Date.now() }; };
 
-  // 1) 列表拉取（不写搜索历史，避免把比价当普通搜索记录）
+  // 1) 列表拉取
+  const t0 = Date.now();
+  onProgress({ phase: 'list', message: `正在拉取 ${platforms.length} 个平台的列表…` });
   const batch = await fetchMany(platforms, keyword, limit, { record: false, sort: 'price-asc' });
+  const listMs = Date.now() - t0;
 
   const sources = [];
   const retails = [];
@@ -631,49 +689,94 @@ async function compareProducts(opts = {}) {
         mall: item.mall,
         shipping: item.shipping && !item.shipping.included ? item.shipping.value : null,
         moq: item.moq ? item.moq.minQty : null,
+        // 零售侧：列表价可能是「到手价」，把原价一起带上做对照
+        listPrice: item.price && item.price.list != null ? item.price.list : null,
+        // 列表里出现这类标签，说明展示价是「到手价」而非标价
+        isConditionalPrice: (item.signals || []).some((t) =>
+          /券后|到手|立减|淘金币|补贴|新人价|会员价/.test(String(t))
+        ),
+        signals: item.signals || [],
       };
       if (compareLib.SOURCE_PLATFORMS.has(item.platform)) sources.push(entry);
       else retails.push(entry);
     }
   }
 
-  // 2) 货源取详情（确切 SKU 价）；列表价只是「约价」
-  sources.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-  const detailed = [];
-  const detailStats = { requested: 0, ok: 0, fallback: 0 };
+  // 2) 先按列表价做一次预分组，找出「值得花 20 秒取详情」的组
+  const preview = compareLib.compare({ keyword, sources, retails, assumptions: opts.assumptions || {}, observedAt: batch.observedAt });
+  const previewGroups = preview.groups.filter((g) => g.sources.length && g.retails.length);
 
-  for (const source of sources.slice(0, detailTop)) {
+  // 3) 只对入选组里最便宜的 offer 取详情（每组 1 个 offer，避免同一商品重复抓）
+  const pickedOffers = [];
+  const seenOffers = new Set();
+  for (const group of previewGroups) {
+    const cheapest = group.sources[0];
+    const key = `${cheapest.platform}:${cheapest.itemId}`;
+    if (seenOffers.has(key)) continue;
+    seenOffers.add(key);
+    pickedOffers.push(cheapest);
+    if (pickedOffers.length >= detailTop) break;
+  }
+
+  const detailT0 = Date.now();
+  const detailStats = { requested: 0, ok: 0, cached: 0, fallback: 0 };
+  const byOffer = new Map(); // `${platform}:${itemId}` → sku 列表
+
+  for (const [index, offer] of pickedOffers.entries()) {
+    const key = `${offer.platform}:${offer.itemId}`;
     detailStats.requested += 1;
-    let detail = null;
-    try {
-      detail = await fetchDetail(source.platform, source.itemId);
-    } catch (err) {
-      logger.warn('compare', 'detail-failed', `详情拉取异常：${err.message}`, { platform: source.platform });
+
+    const hit = cachedDetail(offer.platform, offer.itemId);
+    let detail = hit;
+    if (hit) {
+      detailStats.cached += 1;
+      onProgress({ phase: 'detail', message: `详情 ${index + 1}/${pickedOffers.length}：命中缓存 ${offer.itemId}` });
+    } else {
+      onProgress({
+        phase: 'detail',
+        message: `详情 ${index + 1}/${pickedOffers.length}：正在打开 ${offer.itemId}（受 20 秒间隔限制，可能需等待）…`,
+      });
+      try {
+        detail = await fetchDetail(offer.platform, offer.itemId);
+      } catch (err) {
+        logger.warn('compare', 'detail-failed', `详情拉取异常：${err.message}`, { platform: offer.platform });
+        detail = null;
+      }
+      if (detail && detail.ok) saveDetailToCache(offer.platform, offer.itemId, detail);
     }
 
     if (detail && detail.ok && Array.isArray(detail.skus) && detail.skus.length) {
       detailStats.ok += 1;
-      for (const sku of detail.skus) {
-        detailed.push({
-          ...source,
-          offerId: detail.offerId || source.itemId,
+      byOffer.set(
+        key,
+        detail.skus.map((sku) => ({
+          ...offer,
+          offerId: detail.offerId || offer.itemId,
           specName: sku.spec,
           price: sku.price,
           stock: sku.stock,
-          moq: detail.moq != null ? detail.moq : source.moq,
+          moq: detail.moq != null ? detail.moq : offer.moq,
           priceSource: 'detail-sku',
-        });
-      }
+        }))
+      );
     } else {
       detailStats.fallback += 1;
+      byOffer.set(key, null);
+    }
+  }
+
+  // 4) 用详情 SKU 替换 list 价重算
+  const detailed = [];
+  for (const source of sources) {
+    const key = `${source.platform}:${source.itemId}`;
+    if (byOffer.has(key) && byOffer.get(key)) {
+      detailed.push(...byOffer.get(key));
+    } else {
       detailed.push({ ...source, specName: '', priceSource: 'list-approx' });
     }
   }
 
-  // 3) 剩余货源用列表价（标注为约价）
-  for (const source of sources.slice(detailTop)) {
-    detailed.push({ ...source, specName: '', priceSource: 'list-approx' });
-  }
+  onProgress({ phase: 'compare', message: '正在聚合同款并核算成本…' });
 
   const report = compareLib.compare({
     keyword,
@@ -683,7 +786,32 @@ async function compareProducts(opts = {}) {
     observedAt: batch.observedAt,
   });
 
-  report.durationMs = (batch.durationMs || 0) + 0;
+  // 平台状态必须一起返回：某个平台失败时用户看到的是「0 个同款组」，
+  // 不告诉他哪个平台挂了，他会以为算法不行。
+  report.platformStatus = (batch.results || []).map((row) => ({
+    platform: row.platform,
+    ok: row.ok === true,
+    count: (row.items || row.shaped || []).length,
+    error: row.message || row.error || null,
+    // guard 区分「限频」「要验证」「解析失败」，提示方式不一样
+    guard: row.guard || (row.ok ? null : 'error'),
+    needsVerification: row.needsVerification === true,
+    retryAfterSeconds: row.retryAfterSeconds || null,
+    role: compareLib.SOURCE_PLATFORMS.has(row.platform) ? 'source' : 'retail',
+  }));
+  report.sourceCount = sources.length;
+  report.retailCount = retails.length;
+
+  const detailMs = Date.now() - detailT0;
+  report.timing = {
+    listMs,
+    detailMs,
+    totalMs: Date.now() - t0,
+    detailCount: pickedOffers.length,
+    detailCached: detailStats.cached,
+  };
+  // 兼容旧字段：以前这里是「列表耗时」，容易误读成总耗时
+  report.durationMs = report.timing.totalMs;
   report.detailStats = detailStats;
   report.platforms = platforms;
   logger.info('compare', 'compare-done', `比价完成：${report.summary.groupCount} 组`, {
@@ -692,6 +820,7 @@ async function compareProducts(opts = {}) {
       groups: report.summary.groupCount,
       recommended: report.summary.recommendedCount,
       detailOk: detailStats.ok,
+      detailCached: detailStats.cached,
       detailFallback: detailStats.fallback,
     },
   });
@@ -762,6 +891,7 @@ module.exports = {
   fetchLowest,
   fetchDetail,
   compareProducts,
+  compareProgressState,
   viewBatch,
   fetchState,
   // 结构化
