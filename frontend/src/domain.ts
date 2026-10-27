@@ -223,6 +223,10 @@ export interface CompareCandidate {
   url?: string | null;
   image?: string | null;
   mall?: string | null;
+  /** 阿里图床图片唯一 id：卖家复用同一张主图时相同 */
+  imageId?: string | null;
+  /** dHash 图片指纹（十六进制），用于算相似度 */
+  imageHash?: string | null;
   /** 经由哪个聚合站发现（购物党/慢慢买），真实平台已还原 */
   via?: string | null;
   /** 真实平台是从打开落地链接学到的（而非抓取时识别） */
@@ -372,6 +376,7 @@ export interface ConfirmedReport {
   platformStatus?: ComparePlatformStatus[];
   manualStats?: { total: number; confirmed: number; rejected: number };
   sourceStats?: { total: number; path: string };
+  imageHashStats?: { total: number; hashed: number };
   timing?: { listMs: number; detailMs: number; totalMs: number; detailCount: number; detailCached: number } | null;
   orphanSources?: number;
   awaitingTargets?: number;

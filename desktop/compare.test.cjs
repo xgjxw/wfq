@@ -276,6 +276,29 @@ console.log('平台三分用例通过');
 
 console.log('聚合站还原用例通过');
 
+
+// ── 图片指纹（辅助人工核验，不自动判定）──
+{
+  const ih = require('./image_hash.cjs');
+  // 阿里图床唯一图片 id：卖家复用同一张主图时相同
+  assert.strictEqual(
+    ih.imageId('https://cbu01.alicdn.com/img/ibank/O1CN01sNDGU51VVsIMR6C6R_!!2217946392659-0-cib.jpg'),
+    'o1cn01sndgu51vvsimr6c6r'
+  );
+  assert.strictEqual(ih.imageId('https://example.com/a.jpg'), null);
+
+  // 同一哈希相似度 1，完全不同最低 0
+  assert.strictEqual(ih.similarity('87aec2ea7a7ab6fa', '87aec2ea7a7ab6fa'), 1);
+  assert.ok(ih.similarity('87aec2ea7a7ab6fa', '0123010c0c0c0c98') < 0.7);
+
+  // webp 后缀要能转成可解码地址
+  const dec = ih.toDecodable('https://x/O1CN01abc_!!1-0-cib.jpg_460x460q100.jpg_.webp');
+  assert.ok(!dec.endsWith('.webp'), 'webp 要去掉');
+  assert.ok(dec.endsWith('.jpg'), '应落到 jpg');
+}
+
+console.log('图片指纹用例通过');
+
 console.log('compare 自检全部通过');
 console.log('组数:', report.groups.length, '| 推荐组:', report.summary.recommendedCount);
 report.groups.forEach((g) => {

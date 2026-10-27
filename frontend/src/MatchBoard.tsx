@@ -67,6 +67,17 @@ const CLAMP_ONE: CSSProperties = {
 
 const keyOf = (c: { platform: string; itemId: string }) => `${c.platform}:${c.itemId}`;
 
+/** 两个 dHash 的相似度（0~1）：逐位汉明距离 */
+function hashSimilarity(h1: string, h2: string): number {
+  if (!h1 || !h2 || h1.length !== h2.length) return 0;
+  let diff = 0;
+  for (let i = 0; i < h1.length; i++) {
+    let x = parseInt(h1[i], 16) ^ parseInt(h2[i], 16);
+    while (x) { diff += x & 1; x >>= 1; }
+  }
+  return 1 - diff / (h1.length * 4);
+}
+
 function priceOf(c: CompareCandidate) {
   const lo = c.priceLow ?? c.price ?? null;
   const hi = c.priceHigh ?? c.price ?? null;
@@ -122,14 +133,37 @@ export function MatchBoard({
   const active = markedSources.find((s) => keyOf(s) === activeKey) || markedSources[0] || null;
   const activeK = active ? keyOf(active) : null;
 
+  // 排序/筛选：默认价格升序；可切到「图相似」优先（人工核验主要靠看，图先对齐更省眼）
+  const [sortBy, setSortBy] = useState<'price' | 'image'>('price');
+  const [onlySimilar, setOnlySimilar] = useState(false);
+
+  /** 与当前货源的图片相似度（0~1）。同一 imageId 直接视为 1。 */
+  const simOf = (c: CompareCandidate): number => {
+    const src = all.find((x) => keyOf(x) === activeK);
+    if (!src || !c) return 0;
+    if (src.imageId && c.imageId && src.imageId === c.imageId) return 1;
+    if (!src.imageHash || !c.imageHash) return 0;
+    return hashSimilarity(src.imageHash, c.imageHash);
+  };
+
   const targetsShown = useMemo(() => {
     const kw = filter.trim().toLowerCase();
-    return all.filter((c) => {
+    let list = all.filter((c) => {
       if (activeK && keyOf(c) === activeK) return false;
       if (!kw) return true;
       return c.title.toLowerCase().includes(kw);
     });
-  }, [all, filter, activeK]);
+    if (onlySimilar && activeK) {
+      list = list.filter((c) => simOf(c) >= 0.7);
+    }
+    return list;
+  }, [all, filter, activeK, onlySimilar, sortBy]);
+
+  /** 高于阈值且未被人工否决的建议项 */
+  const suggestions = useMemo(() => {
+    if (!activeK) return [] as CompareCandidate[];
+    return targetsShown.filter((c) => simOf(c) >= 0.7 && !rejected[activeK]?.has(keyOf(c)));
+  }, [targetsShown, activeK, picked, rejected, sortBy]);
 
   // 参考源（聚合站 / 批发站）默认收起：它们不卖货，混在零售渠道里会误导
   const [showRefs, setShowRefs] = useState(false);
@@ -143,9 +177,13 @@ export function MatchBoard({
     }
     return [...m.entries()]
       .map(([platform, list]) => {
-        const sorted = [...list].sort(
-          (a, b) => (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity)
-        );
+        const sorted = [...list].sort((a, b) => {
+          if (sortBy === 'image') {
+            const d = simOf(b) - simOf(a);
+            if (Math.abs(d) > 0.02) return d;
+          }
+          return (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity);
+        });
         const prices = sorted.map((x) => x.priceLow ?? x.price ?? Infinity).filter((x) => Number.isFinite(x));
         const kind = platformKind(platform);
         return { platform, list: sorted, minPrice: prices.length ? Math.min(...prices) : Infinity, kind };
@@ -154,6 +192,11 @@ export function MatchBoard({
         // 零售渠道永远排前面；参考源内部再按价格
         const rank = (k: string) => (k === 'retail' ? 0 : 1);
         if (rank(a.kind) !== rank(b.kind)) return rank(a.kind) - rank(b.kind);
+        if (sortBy === 'image') {
+          const sa = Math.max(0, ...a.list.map(simOf));
+          const sb = Math.max(0, ...b.list.map(simOf));
+          if (Math.abs(sa - sb) > 0.02) return sb - sa;
+        }
         return a.minPrice - b.minPrice;
       })
       .filter((g) => showRefs || g.kind === 'retail');
@@ -324,6 +367,42 @@ export function MatchBoard({
               对比项候选 · {targetsShown.length} 个
               {active ? `（勾给「${active.title.slice(0, 12)}…」）` : '（先标一个货源）'}
             </span>
+            <span style={{ display: 'inline-flex', gap: 4, background: '#f2f2f7', borderRadius: 7, padding: 2 }}>
+              {([['price', '价格'], ['image', '图相似']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setSortBy(k)}
+                  style={{
+                    padding: '2px 8px', borderRadius: 6, border: 0, fontSize: 11,
+                    background: sortBy === k ? '#fff' : 'transparent',
+                    color: sortBy === k ? '#5a4bd6' : '#8a8b9c',
+                    fontWeight: sortBy === k ? 600 : 400,
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#6b6c80', whiteSpace: 'nowrap' }}>
+              <input type="checkbox" checked={onlySimilar} onChange={(e) => setOnlySimilar(e.target.checked)} />
+              只看相似
+            </label>
+            {activeK && suggestions.length > 0 && (
+              <button
+                className="button tinted small"
+                style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                title="把图片相似度 ≥70% 的候选一次性勾上（仍可逐条取消）"
+                onClick={() => {
+                  setPicked((prev) => {
+                    const cur = new Set(prev[activeK] || []);
+                    for (const c of suggestions) cur.add(keyOf(c));
+                    return { ...prev, [activeK]: cur };
+                  });
+                }}
+              >
+                采用建议 {suggestions.length}
+              </button>
+            )}
             {refGroupCount > 0 && (
               <button
                 className="button ghost small"

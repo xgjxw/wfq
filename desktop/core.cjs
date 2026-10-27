@@ -53,6 +53,8 @@ const compareLib = require('./compare.cjs');
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
 const urlResolve = require('./url_resolve.cjs');
+const imageHash = require('./image_hash.cjs');
+const { BrowserWindow } = require('electron');
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 
@@ -849,9 +851,28 @@ async function collectCandidates(opts = {}) {
     };
   });
 
+  // ── 图片指纹：辅人工核验用（排序 + 给建议，不自动判定同款）──
+  onProgress({ phase: 'image', message: '正在计算图片指纹（辅助核对）…' });
+  let imgHashes = new Map();
+  try {
+    if (!imageHash.__hasher) {
+      imageHash.__hasher = imageHash.createCanvasHasher(BrowserWindow);
+    }
+    imgHashes = await imageHash.ensureHashes(candidates, { hasher: imageHash.__hasher, limit: 80 });
+  } catch (err) {
+    logger.warn('compare', 'image-hash-fail', `图片指纹计算失败：${err.message}`);
+  }
+  for (const c of candidates) {
+    const h = imgHashes.get(c.image || '');
+    c.imageId = h ? h.imageId : imageHash.imageId(c.image);
+    c.imageHash = h && h.dhash ? h.dhash : null;
+  }
+  const hashOk = candidates.filter((c) => c.imageHash).length;
+
   return {
     keyword: batch.keyword || keyword,
     observedAt: batch.observedAt,
+    imageHashStats: { total: candidates.length, hashed: hashOk },
     platforms: (batch.results || []).map((r) => r.platform),
     fromHistory: historyId,
     candidates: { sources: candidates, retails: retailItems },
