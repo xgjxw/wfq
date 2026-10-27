@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Check, ChevronRight, ImageOff, Link2, ThumbsDown, X } from 'lucide-react';
 import type { CompareCandidate, CompareCandidates } from './domain';
 import { platforms as platformMeta } from './domain';
@@ -23,12 +23,18 @@ export interface MatchPair {
   targetTitle?: string;
 }
 
+/** 缩略图：人工核对靠图判断，尺寸给足 */
+const THUMB = 76;
+
 function Thumb({ src, alt }: { src?: string | null; alt: string }) {
   const [failed, setFailed] = useState(false);
+  const box: CSSProperties = {
+    width: THUMB, height: THUMB, borderRadius: 9, flexShrink: 0,
+  };
   if (!src || failed) {
     return (
-      <div style={{ width: 52, height: 52, borderRadius: 8, background: '#f4f4f7', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-        <ImageOff size={16} color="#c0c1cd" />
+      <div style={{ ...box, background: '#f4f4f7', display: 'grid', placeItems: 'center' }}>
+        <ImageOff size={20} color="#c0c1cd" />
       </div>
     );
   }
@@ -38,10 +44,19 @@ function Thumb({ src, alt }: { src?: string | null; alt: string }) {
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8, background: '#fff', border: '1px solid #eee', flexShrink: 0 }}
+      style={{ ...box, objectFit: 'cover', background: '#fff', border: '1px solid #eee' }}
     />
   );
 }
+
+/** 单行截断 + 悬停看全文 */
+const CLAMP_ONE: CSSProperties = {
+  display: '-webkit-box',
+  WebkitLineClamp: 1,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
 
 function priceLabel(c: CompareCandidate) {
   if (c.priceLow != null && c.priceHigh != null && c.priceLow !== c.priceHigh) return `¥${c.priceLow}~${c.priceHigh}`;
@@ -75,11 +90,15 @@ export function MatchBoard({
   const [activeSource, setActiveSource] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
 
-  const sources = candidates.sources;
+  // 两边都按价格从低到高：找便宜货是主线，贵的排后面
+  const sortByPrice = (a: CompareCandidate, b: CompareCandidate) =>
+    (a.priceLow ?? a.price ?? Infinity) - (b.priceLow ?? b.price ?? Infinity);
+
+  const sources = useMemo(() => [...candidates.sources].sort(sortByPrice), [candidates.sources]);
   const retails = useMemo(() => {
     const kw = filter.trim().toLowerCase();
-    if (!kw) return candidates.retails;
-    return candidates.retails.filter((r) => r.title.toLowerCase().includes(kw));
+    const list = kw ? candidates.retails.filter((r) => r.title.toLowerCase().includes(kw)) : candidates.retails;
+    return [...list].sort(sortByPrice);
   }, [candidates.retails, filter]);
 
   const key = (c: CompareCandidate) => `${c.platform}:${c.itemId}`;
@@ -166,7 +185,7 @@ export function MatchBoard({
         </span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 0.9fr) minmax(330px, 1.4fr)', minHeight: 320 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(270px, 1fr) minmax(360px, 1.5fr)', minHeight: 320 }}>
         {/* 左：货源 */}
         <div style={{ borderRight: '1px solid #f2f3f5', maxHeight: 520, overflowY: 'auto' }}>
           <div style={{ padding: '8px 12px', fontSize: 11, color: '#9a9bab', background: '#fbfbfd', position: 'sticky', top: 0 }}>
@@ -187,13 +206,15 @@ export function MatchBoard({
               >
                 <Thumb src={s.image} alt={s.title} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: '#16213e', overflow: 'hidden', display2: '-webkit-box' } as never}>
+                  <span title={s.title} style={{ ...CLAMP_ONE, fontSize: 12.5, lineHeight: 1.45, color: '#16213e' }}>
                     {s.title}
                   </span>
-                  <span style={{ display: 'block', fontSize: 11.5, color: '#6b6c80', marginTop: 2 }}>
+                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#16213e', marginTop: 4 }}>
                     {priceLabel(s)}
-                    {(s.specs?.length || 0) > 1 ? ` · ${s.specs?.length} 个规格` : ''}
                   </span>
+                  {(s.specs?.length || 0) > 1 && (
+                    <span style={{ display: 'block', fontSize: 11, color: '#9a9bab' }}>{s.specs?.length} 个规格</span>
+                  )}
                 </span>
                 {n > 0 && (
                   <span style={{ alignSelf: 'center', fontSize: 11, color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '1px 6px' }}>
@@ -242,20 +263,28 @@ export function MatchBoard({
               >
                 <Thumb src={r.image} alt={r.title} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>{r.title}</div>
-                  <div style={{ fontSize: 11.5, color: '#6b6c80', marginTop: 2 }}>
+                  <div title={r.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
+                    {r.title}
+                  </div>
+                  <div style={{ fontSize: 12.5, marginTop: 4 }}>
                     <span style={{ color: platformMeta[r.platform]?.color || '#7a7a8c', fontWeight: 600 }}>
                       {platformMeta[r.platform]?.label || r.platform}
                     </span>
-                    {' '}{r.price == null ? '价格未知' : `¥${r.price}`}
-                    {r.mall ? ` · ${r.mall}` : ''}
+                    <span style={{ fontWeight: 600, color: '#16213e', marginLeft: 6 }}>
+                      {r.price == null ? '价格未知' : `¥${r.price}`}
+                    </span>
+                    {r.mall && (
+                      <span title={r.mall} style={{ ...CLAMP_ONE, display: 'inline-block', maxWidth: 150, verticalAlign: 'bottom', color: '#9a9bab', fontSize: 11.5, marginLeft: 6 }}>
+                        {r.mall}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <button
                   onClick={() => toggle(sk, rk)}
                   title="确认是同款"
                   style={{
-                    width: 30, height: 30, borderRadius: 8, display: 'grid', placeItems: 'center',
+                    width: 34, height: 34, borderRadius: 9, display: 'grid', placeItems: 'center', flexShrink: 0,
                     border: `1px solid ${isPicked ? '#8fd7b0' : '#e6e7ee'}`,
                     background: isPicked ? '#12805a' : '#fff', color: isPicked ? '#fff' : '#9a9bab',
                   }}
@@ -266,7 +295,7 @@ export function MatchBoard({
                   onClick={() => toggleReject(sk, rk)}
                   title="确认不是同款（以后不再归到这一组）"
                   style={{
-                    width: 30, height: 30, borderRadius: 8, display: 'grid', placeItems: 'center',
+                    width: 34, height: 34, borderRadius: 9, display: 'grid', placeItems: 'center', flexShrink: 0,
                     border: `1px solid ${isRejected ? '#f0b3ad' : '#e6e7ee'}`,
                     background: isRejected ? '#b3261e' : '#fff', color: isRejected ? '#fff' : '#9a9bab',
                   }}
