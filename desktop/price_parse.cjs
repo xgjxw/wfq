@@ -212,6 +212,70 @@ function extractSignals(text, extra) {
 }
 
 /**
+ * 条件词（= 到手价，不进价带）
+ *
+ * 计划 2.3：带附加条件的价单独显示，只有「没有附加条件的成交价」才参与
+ * 最低价 / 中位价 / 先涨后降的判断。这里只做**识别**，不做条件还原。
+ *
+ * 顺序有意义：先长词后短词，「限时价」命中后不再重复计「限时」。
+ */
+const CONDITION_WORDS = [
+  { word: '新人价', kind: 'newcomer' },
+  { word: '新人专享', kind: 'newcomer' },
+  { word: '新客价', kind: 'newcomer' },
+  { word: '首单价', kind: 'firstOrder' },
+  { word: '首单', kind: 'firstOrder' },
+  { word: '限时价', kind: 'limited' },
+  { word: '限时秒杀', kind: 'flash' },
+  { word: '秒杀', kind: 'flash' },
+  { word: '限时', kind: 'limited' },
+  { word: '券后价', kind: 'coupon' },
+  { word: '券后', kind: 'coupon' },
+  { word: '需用券', kind: 'coupon' },
+  { word: '到手价', kind: 'finalPrice' },
+  { word: '满减', kind: 'threshold' },
+  { word: '满件减', kind: 'threshold' },
+  { word: '会员价', kind: 'member' },
+  { word: 'VIP价', kind: 'member' },
+  { word: '补贴价', kind: 'subsidy' },
+  { word: '官方补贴', kind: 'subsidy' },
+  { word: '预售', kind: 'presale' },
+  { word: '定金', kind: 'deposit' },
+  { word: '促销价', kind: 'promo' },
+];
+
+/**
+ * 从若干段文本里找条件词，返回 [{word, kind}]（按出现顺序、不重复）。
+ * 长词优先，命中后把这几个字抠掉，避免「限时价」再被算一次「限时」。
+ */
+function extractConditions(...texts) {
+  let hay = texts.flat().filter(Boolean).map((t) => String(t)).join(' ');
+  if (!hay) return [];
+
+  const words = CONDITION_WORDS.slice().sort((a, b) => b.word.length - a.word.length);
+  const hits = [];
+  for (const { word, kind } of words) {
+    if (!hay.includes(word)) continue;
+    hits.push({ word, kind });
+    hay = hay.split(word).join(' '.repeat(word.length));
+  }
+  return hits;
+}
+
+/**
+ * 价格口径：可比价 / 到手价（有条件）/ 区间价 / 未知
+ *
+ * 区间价（¥19.90~29.90）单独一类：它不是「带条件的价」，但也**不能**当成交价，
+ * 按计划 §5.2 的验收要求，区间价永远不能成为组内最低价。
+ */
+function priceBasisOf(price, conditions) {
+  if (!price || price.value == null || !Number.isFinite(price.value)) return 'unknown';
+  if (price.kind === 'ranged' || price.kind === 'range') return 'range';
+  if (Array.isArray(conditions) && conditions.length) return 'conditional';
+  return 'plain';
+}
+
+/**
  * 主入口：把平台返回的原始价格文本解析成结构体。
  * @param {string} rawPriceText 原始 price_text（未压平）
  * @param {{rawListPrice?:string, signals?:string[]}} extra
@@ -244,6 +308,12 @@ function parseItemPrice(rawPriceText, extra = {}) {
 
   const signals = extractSignals(raw + ' ' + listRaw, extra.signals);
 
+  // 条件词：价格文本 + 划价文本 + 平台标签，三处都要看
+  const conditionHits = extractConditions(raw, listRaw, signals);
+  const conditions = conditionHits.map((c) => c.word);
+  const priceBasis = priceBasisOf(price, conditions);
+  const signalRaw = Array.isArray(extra.signals) ? extra.signals.filter(Boolean).join(' ') || null : null;
+
   return {
     raw,
     price: { ...price, list },
@@ -254,6 +324,15 @@ function parseItemPrice(rawPriceText, extra = {}) {
     signals,
     // 历史新低信号：界面与 CLI 都用它做「只看新低」筛选
     historicalLow: extractHistoricalLow(raw, listRaw, signals),
+    // ---- V2 价格口径（计划 3.1）----
+    priceBasis, // plain | conditional | range | unknown
+    conditions, // 命中的条件词原文，例如 ['新人价']
+    conditionKinds: conditionHits.map((c) => c.kind),
+    comparablePrice: priceBasis === 'plain' ? price.value : null,
+    finalPrice: priceBasis === 'conditional' ? price.value : null,
+    listPrice: list,
+    listPriceRaw: listRaw ? String(extra.rawListPrice) : null,
+    signalRaw,
   };
 }
 
@@ -274,6 +353,8 @@ function money(value) {
 
 module.exports = {
   parseItemPrice,
+  extractConditions,
+  priceBasisOf,
   extractHistoricalLow,
   extractTiers,
   extractMoq,

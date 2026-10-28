@@ -113,3 +113,51 @@ const withLow = p.parseItemPrice('¥46.80', { signals: ['30天低价'] });
 assert.strictEqual(withLow.historicalLow.isLow, true);
 assert.strictEqual(withLow.historicalLow.days, 30);
 console.log('历史新低用例通过');
+
+// ── V2 价格口径：可比价 / 到手价 / 区间价 / 未知（计划 2.3、3.1）──
+const basisCases = [
+  // [price_text, extra, 期望 priceBasis, 期望 comparablePrice, 期望 finalPrice, 期望 conditions]
+  ['¥18.60', {}, 'plain', 18.6, null, []],
+  ['¥10.8\n运费3元\n全网7.4万+件', {}, 'plain', 10.8, null, []],
+  ['新人价 9.9元', {}, 'conditional', null, 9.9, ['新人价']],
+  ['¥9.9 新人专享', {}, 'conditional', null, 9.9, ['新人专享']],
+  ['¥56.46', { signals: ['限时价'] }, 'conditional', null, 56.46, ['限时价']],
+  ['券后价 ¥8.90', {}, 'conditional', null, 8.9, ['券后价']],
+  ['到手价 12.5元', {}, 'conditional', null, 12.5, ['到手价']],
+  ['满减后 15.9', {}, 'conditional', null, 15.9, ['满减']],
+  ['会员价 20.00', {}, 'conditional', null, 20, ['会员价']],
+  ['预售定金 10 元', {}, 'conditional', null, 10, ['预售', '定金']],
+  ['¥19.90~29.90', {}, 'range', null, null, []],
+  ['面议', {}, 'unknown', null, null, []],
+  ['￥', {}, 'unknown', null, null, []],
+  // 1688 阶梯价：第一档是对外报价，算可比价
+  ['¥5.60\n2~119台\n¥5.50\n120~41999台\n¥5.40\n≥42000台', {}, 'plain', 5.6, null, []],
+];
+
+for (const [text, extra, basis, comparable, final, conditions] of basisCases) {
+  const r = p.parseItemPrice(text, extra);
+  assert.strictEqual(r.priceBasis, basis, `${text} priceBasis`);
+  assert.strictEqual(r.comparablePrice, comparable, `${text} comparablePrice`);
+  assert.strictEqual(r.finalPrice, final, `${text} finalPrice`);
+  assert.deepStrictEqual(r.conditions, conditions, `${text} conditions`);
+  // 硬约束：可比价与到手价不可能同时有值
+  assert.ok(!(r.comparablePrice != null && r.finalPrice != null), `${text} 两种价不能并存`);
+}
+
+// 条件词长词优先，不要重复计数
+const longFirst = p.parseItemPrice('限时秒杀 ¥9.90');
+assert.deepStrictEqual(longFirst.conditions, ['限时秒杀'], '长词优先');
+
+// 划价原文要带出来（迭代 1 之前根本没存）
+const withList = p.parseItemPrice('¥46.80', { rawListPrice: '¥129.00' });
+assert.strictEqual(withList.listPrice, 129);
+assert.strictEqual(withList.listPriceRaw, '¥129.00');
+assert.strictEqual(withList.priceBasis, 'plain');
+
+// 划价 + 条件：条件成立，可比价为空
+const listAndCond = p.parseItemPrice('¥46.80', { rawListPrice: '¥129.00', signals: ['限时价'] });
+assert.strictEqual(listAndCond.priceBasis, 'conditional');
+assert.strictEqual(listAndCond.comparablePrice, null);
+assert.strictEqual(listAndCond.listPrice, 129);
+
+console.log('价格口径用例通过');

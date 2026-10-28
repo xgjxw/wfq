@@ -17,6 +17,7 @@ const path = require('path');
 const os = require('os');
 
 const PATHS = require('../desktop/paths.cjs');
+const schema = require('../desktop/snapshot_schema.cjs');
 
 // 计划 2.3 的条件词表（带条件的价 = 到手价，不进价带）
 const CONDITION_WORDS = [
@@ -25,15 +26,6 @@ const CONDITION_WORDS = [
 ];
 
 const SEARCH_DIR = path.join(PATHS.DATA, 'searches');
-
-function hasNumber(text) {
-  return /[0-9]/.test(String(text || ''));
-}
-
-function hitConditions(priceText, signal, listText) {
-  const blob = [priceText, signal, listText].filter(Boolean).join(' ');
-  return CONDITION_WORDS.filter((w) => blob.includes(w));
-}
 
 function main() {
   const jsonOut = (() => {
@@ -55,7 +47,7 @@ function main() {
 
   const bump = (platform) => {
     if (!per.has(platform)) {
-      per.set(platform, { n: 0, plain: 0, conditional: 0, noNumber: 0, hasListPrice: 0, cond: 0 });
+      per.set(platform, { n: 0, plain: 0, conditional: 0, range: 0, noNumber: 0, hasListPrice: 0, cond: 0 });
     }
     return per.get(platform);
   };
@@ -75,27 +67,21 @@ function main() {
     for (const r of snap.results || []) {
       const platform = r.platform || 'unknown';
       const o = bump(platform);
-      for (const it of r.items || []) {
+      for (const rawItem of r.items || []) {
         totalItems += 1;
         o.n += 1;
 
-        const priceText = it.price_text != null ? it.price_text : it.priceRaw;
-        const signal = Array.isArray(it.signals) ? it.signals.join(' ') : it.price_signal;
-        const listText = it.list_price_text || it.listPriceRaw;
-        const conds = hitConditions(priceText, signal, listText);
+        // 统一走 snapshot_schema：旧快照（两种字段形态）也能算出同样的口径
+        const it = schema.normalizeSnapshotItem(rawItem, { platform });
+        if (it.priceBasis === 'plain') o.plain += 1;
+        else if (it.priceBasis === 'conditional') o.conditional += 1;
+        else if (it.priceBasis === 'range') o.range += 1;
+        else o.noNumber += 1;
 
-        if (listText) o.hasListPrice += 1;
-        if (conds.length) o.cond += 1;
+        if (it.listPriceRaw || it.listPrice != null) o.hasListPrice += 1;
+        if (it.conditions && it.conditions.length) o.cond += 1;
 
-        if (!hasNumber(priceText)) {
-          o.noNumber += 1;
-        } else if (conds.length) {
-          o.conditional += 1;
-        } else {
-          o.plain += 1;
-        }
-
-        const key = `${platform}:${it.id || it.itemId || '?'}`;
+        const key = `${platform}:${it.itemId || '?'}`;
         if (!itemSeen.has(key)) itemSeen.set(key, new Set());
         if (day) itemSeen.get(key).add(day);
       }
@@ -107,22 +93,22 @@ function main() {
 
   const total = rows.reduce(
     (acc, [, o]) => {
-      acc.n += o.n; acc.plain += o.plain; acc.conditional += o.conditional;
+      acc.n += o.n; acc.plain += o.plain; acc.conditional += o.conditional; acc.range += o.range;
       acc.noNumber += o.noNumber; acc.hasListPrice += o.hasListPrice; acc.cond += o.cond;
       return acc;
     },
-    { n: 0, plain: 0, conditional: 0, noNumber: 0, hasListPrice: 0, cond: 0 }
+    { n: 0, plain: 0, conditional: 0, range: 0, noNumber: 0, hasListPrice: 0, cond: 0 }
   );
 
   console.log('价格口径基线审计（只读）');
   console.log('快照目录：' + SEARCH_DIR);
   console.log(`快照 ${files.length} 份 · 商品 ${totalItems} 条 · 关键词 ${keywords.size} 个 · 覆盖 ${days.size} 天\n`);
 
-  const head = ['平台', '条数', '可比价', '条件价', '无数字价', '带标价'];
+  const head = ['平台', '条数', '可比价', '条件价', '区间价', '未知价', '带标价'];
   const table = rows.map(([p, o]) => [
-    p, String(o.n), pct(o.plain, o.n), pct(o.conditional, o.n), pct(o.noNumber, o.n), pct(o.hasListPrice, o.n),
+    p, String(o.n), pct(o.plain, o.n), pct(o.conditional, o.n), pct(o.range, o.n), pct(o.noNumber, o.n), pct(o.hasListPrice, o.n),
   ]);
-  table.push(['合计', String(total.n), pct(total.plain, total.n), pct(total.conditional, total.n), pct(total.noNumber, total.n), pct(total.hasListPrice, total.n)]);
+  table.push(['合计', String(total.n), pct(total.plain, total.n), pct(total.conditional, total.n), pct(total.range, total.n), pct(total.noNumber, total.n), pct(total.hasListPrice, total.n)]);
 
   const widths = head.map((h, i) => Math.max(h.length * 2, ...table.map((r) => String(r[i]).length)));
   const fmt = (r) => r.map((c, i) => String(c).padEnd(widths[i])).join('  ');
