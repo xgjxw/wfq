@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Power, RefreshCw, ShieldCheck, FolderOpen, HardDriveDownload } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
 import { LogsPage } from './LogsPage';
+import { errorLine } from './errorText';
 import { UpdatePill } from './UpdatePill';
 import type { ElectronPlatformStatus } from './domain';
 
@@ -47,7 +48,7 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       const r = await window.electronAPI?.platformFingerprint?.(platformId);
       notify(r?.ok ? `环境自检通过（${r.durationMs ?? '?'}ms）` : `环境自检发现问题：${(r?.issues || []).slice(0, 2).join('；') || r?.message || '未知'}`);
     } catch (e) {
-      notify('自检失败：' + (e as Error).message);
+      notify(errorLine(e));
     } finally {
       setAuditing(false);
     }
@@ -67,7 +68,7 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       if (res?.ok) notify(`已导出 ${res.files} 个文件 → ${res.file}`);
       else notify('导出失败：' + (res?.error || '未知错误'));
     } catch (e) {
-      notify('导出失败：' + (e as Error).message);
+      notify(errorLine(e));
     }
   }, [notify]);
 
@@ -86,7 +87,7 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
         else notify('恢复失败：' + (res?.error || '未知错误'));
       }
     } catch (e) {
-      notify('恢复失败：' + (e as Error).message);
+      notify(errorLine(e));
     }
   }, [notify]);
 

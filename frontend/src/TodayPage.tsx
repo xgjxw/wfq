@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
 import { Badge, Modal, PageHeading, Platform } from './components';
 import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
+import { errorLine } from './errorText';
 import { PriceChart } from './PriceChart';
 
 /**
@@ -72,7 +73,7 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
           days: row.days,
         });
       } catch (e) {
-        notify('读取价格历史失败：' + (e as Error).message);
+        notify(errorLine(e));
       } finally {
         setDetailLoading(false);
       }
@@ -232,7 +233,7 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
       notify(`刷新完成：${res.requests} 次请求 · 命中 ${res.updated} · 未出现 ${res.missing}` + (stopped ? ` · ${stopped.text}` : ''));
       await load();
     } catch (e) {
-      notify('刷新失败：' + (e as Error).message);
+      notify(errorLine(e));
     } finally {
       setRefreshing(false);
     }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Star, Trash2, ExternalLink } from 'lucide-react';
 import { Badge, Empty, Modal, Notice, PageHeading, Platform } from './components';
 import { PriceChart } from './PriceChart';
+import { errorLine } from './errorText';
 import type { PricePoint, WatchEstimate, WatchItem, WatchRefreshResult } from './domain';
 
 /**
@@ -70,7 +71,7 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
       const res = await window.electronAPI?.history?.series?.(item.platform, item.itemId);
       setDetailPoints(res?.points || []);
     } catch (e) {
-      notify('读取价格历史失败：' + (e as Error).message);
+      notify(errorLine(e));
     } finally {
       setDetailLoading(false);
     }
@@ -90,7 +91,7 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
       );
       await load();
     } catch (e) {
-      notify('刷新失败：' + (e as Error).message);
+      notify(errorLine(e));
     } finally {
       setRefreshing(false);
     }

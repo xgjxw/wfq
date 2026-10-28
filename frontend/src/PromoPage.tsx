@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronRight, RefreshCw, Save, Tag } from 'lucide-react';
+import { errorLine } from './errorText';
 import { Badge, Empty, Notice, PageHeading, Platform } from './components';
 
 /**
@@ -268,7 +269,7 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
       }
       await loadRules();
     } catch (e) {
-      notify('保存失败：' + (e as Error).message);
+      notify(errorLine(e));
     }
   };
 

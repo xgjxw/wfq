@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Copy, Download, RefreshCw } from 'lucide-react';
+import { errorLine } from './errorText';
 import { Badge, Notice, PageHeading } from './components';
 
 /**
@@ -152,7 +153,7 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         await compute();
         notify(`已记住：${FIELD_LABEL[field] || field} = ${value}`);
       } catch (e) {
-        notify('保存失败：' + (e as Error).message);
+        notify(errorLine(e));
       }
     },
     [compute, notify]

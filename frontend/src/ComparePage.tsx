@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { PageHeading, Platform } from './components';
 import { MatchBoard } from './MatchBoard';
+import { errorLine, humanizeError } from './errorText';
 import { MatchManager } from './MatchManager';
 import type { MatchPair } from './MatchBoard';
 import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
@@ -472,8 +473,8 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       if (failed.length) notify(`${failed.length} 个平台没拉到数据`);
       else notify(`已拉到 ${res.candidates.sources.length} 个候选，请人工核对同款`);
     } catch (err) {
-      const raw = err instanceof Error ? err.message : String(err);
-      setError(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''));
+      const f = humanizeError(err);
+      setError(f.reason ? `${f.title}：${f.reason}` : f.title);
     } finally {
       setRunning(false);
     }
@@ -508,7 +509,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       setBoardOpen(false);
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
-      setError(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''));
+      setError(humanizeError(raw).title);
     } finally {
       setRunning(false);
     }
@@ -532,7 +533,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       notify(`已记录 ${r?.saved ?? 0} 对`);
       await loadManual();
     } catch (err) {
-      notify(err instanceof Error ? err.message : '保存失败');
+      notify(errorLine(err));
     }
   }, [loadManual, notify]);
 
@@ -555,7 +556,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         notify(r?.message || '导出失败');
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : '导出失败');
+      notify(errorLine(err));
     } finally {
       setExporting(false);
     }

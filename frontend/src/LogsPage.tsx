@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Bug, Download, FolderOpen, Pause, Play, RefreshCw, Search, Trash2, XCircle, Info, ChevronDown } from 'lucide-react';
 import { Badge, Notice, PageHeading } from './components';
+import { errorLine } from './errorText';
 import type { LogEntry, LogFilter } from './domain';
 
 const LEVELS = [
@@ -62,7 +63,7 @@ export function LogsPage({ notify }: { notify: (msg: string) => void }) {
       const rows = await window.electronAPI.logs.query(filter);
       setEntries(Array.isArray(rows) ? rows : []);
     } catch (err: any) {
-      notify(`读取日志失败：${err.message}`);
+      notify(errorLine(err));
     } finally {
       setLoading(false);
     }

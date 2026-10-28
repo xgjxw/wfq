@@ -8,6 +8,7 @@ import { Badge, Notice, PageHeading, Platform } from './components';
 import { GroupCard, summarizeGroup } from './GroupCard';
 import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
+import { errorLine } from './errorText';
 import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
 import {
@@ -316,7 +317,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         }
         await reloadWatch();
       } catch (e) {
-        notify('关注失败：' + (e as Error).message);
+        notify(errorLine(e));
       }
     },
     [watchKeys, keyword, notify, reloadWatch]
@@ -362,7 +363,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       );
       await reloadWatch();
     } catch (e) {
-      notify('刷新失败：' + (e as Error).message);
+      notify(errorLine(e));
     } finally {
       setRefreshingWatch(false);
     }
@@ -508,7 +509,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       });
       notify(res.issues?.length ? `自检发现 ${res.issues.length} 处差异` : '自检通过：无 Electron 痕迹');
     } catch (err: any) {
-      notify(`自检出错：${err.message}`);
+      notify(errorLine(err));
     } finally {
       setAuditing(false);
     }
@@ -545,7 +546,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       setHistoryOpen(false);
       notify(`已回看：${entry.keyword}（${entry.totalCount} 条）`);
     } catch (err: any) {
-      notify(`读取历史失败：${err.message}`);
+      notify(errorLine(err));
     }
   };
 
@@ -599,12 +600,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       );
       void loadHistory();
     } catch (err: any) {
-      const message = String(err?.message || '');
-      notify(
-        message.includes('已有任务')
-          ? message
-          : `拉取失败：${message}`
-      );
+      // 统一翻译：不把 "Error invoking remote method…" 抛给用户
+      notify(errorLine(err));
     } finally {
       setRunning(false);
     }
