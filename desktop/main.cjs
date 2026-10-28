@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -34,6 +34,7 @@ const grouping = require('./grouping.cjs');
 const assumptions = require('./assumptions.cjs');
 const costing = require('./costing.cjs');
 const promo = require('./promo.cjs');
+const backup = require('./backup.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -436,6 +437,44 @@ ipcMain.handle('watch:refresh', async () => {
     },
   });
   return res;
+});
+
+// ── 数据备份 / 恢复（V2 迭代 6）──
+ipcMain.handle('backup:export', async () => {
+  try {
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const res = await dialog.showSaveDialog({
+      title: '导出数据备份',
+      defaultPath: path.join(app.getPath('downloads'), `wangfengqi-backup-${stamp}.zip`),
+      filters: [{ name: 'Zip 备份包', extensions: ['zip'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    const out = backup.exportZip(PATHS.DATA, res.filePath);
+    logger.info('app', 'backup-export', `已导出备份：${out.file}（${out.files} 个文件）`);
+    return { ok: true, ...out };
+  } catch (err) {
+    logger.error('app', 'backup-export-fail', `导出失败：${err.message}`);
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('backup:import', async (_e, { confirm } = {}) => {
+  try {
+    const res = await dialog.showOpenDialog({
+      title: '选择备份包恢复',
+      properties: ['openFile'],
+      filters: [{ name: 'Zip 备份包', extensions: ['zip'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return { ok: false, canceled: true };
+    if (!confirm) return { ok: false, needConfirm: true, file: res.filePaths[0] };
+    const out = backup.importZip(res.filePaths[0], PATHS.DATA);
+    logger.info('app', 'backup-import', `已恢复 ${out.restored} 个文件；恢复前备份在 ${out.safetyBackup}`);
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('backup:restored', out);
+    return { ok: true, ...out };
+  } catch (err) {
+    logger.error('app', 'backup-import-fail', `恢复失败：${err.message}`);
+    return { ok: false, error: err.message };
+  }
 });
 
 // ── 大促（V2 迭代 5）：规则读写、到手价估算、先涨后降、候选打分 ──

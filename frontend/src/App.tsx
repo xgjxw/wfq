@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Calculator, CalendarDays, CheckCircle2, ChevronRight, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
+import { ArrowLeftRight, Calculator, CalendarDays, CheckCircle2, ChevronRight, Home, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
@@ -10,6 +10,7 @@ import { ComparePage } from './ComparePage';
 import { WatchPage } from './WatchPage';
 import { CostingPage } from './CostingPage';
 import { PromoPage } from './PromoPage';
+import { TodayPage } from './TodayPage';
 import { HealthBar, buildHealthItems } from './HealthBar';
 import { SettingsPage } from './SettingsPage';
 
@@ -19,6 +20,7 @@ import { SettingsPage } from './SettingsPage';
  * 没做完的页面（今日 / 零货源测算 / 大促）先不显示。
  */
 const navigation = [
+  { id: 'today' as const, name: '今日', english: 'Today', icon: Home },
   { id: 'search' as const, name: '查价', english: 'Search', icon: Search },
   { id: 'watch' as const, name: '关注', english: 'Watch', icon: Star },
   { id: 'costing' as const, name: '测算', english: 'Costing', icon: Calculator },
@@ -42,7 +44,7 @@ function hashPage(rewriteLegacy = true): Page {
     if (rewriteLegacy) window.location.replace('#' + legacy);
     return legacy;
   }
-  return 'search';
+  return 'today'; // 默认首页（§4 迭代6 第 1 条）
 }
 
 export default function App() {
@@ -224,6 +226,7 @@ export default function App() {
         />
 
         <main id="main-content" tabIndex={-1}>
+          {page === 'today' && <TodayPage notify={notify} />}
           {page === 'search' && <PlatformsPage notify={notify} />}
           {page === 'watch' && <WatchPage notify={notify} />}
           {page === 'costing' && <CostingPage notify={notify} />}

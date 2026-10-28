@@ -74,6 +74,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     series: (platform, itemId) => ipcRenderer.invoke('history:series', { platform, itemId }),
   },
 
+  // ── 数据备份 / 恢复（V2 迭代 6）────────────
+  backup: {
+    export: () => ipcRenderer.invoke('backup:export'),
+    import: (opts) => ipcRenderer.invoke('backup:import', opts || {}),
+    onRestored: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on('backup:restored', handler);
+      return () => ipcRenderer.removeListener('backup:restored', handler);
+    },
+  },
+
   // ── 大促（V2 迭代 5）──────────────────────
   promo: {
     rules: () => ipcRenderer.invoke('promo:rules'),

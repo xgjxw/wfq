@@ -13,7 +13,7 @@
  *   settings 设置（原「运行日志」并入这里）
  *   compare  智能比价（不再占导航位，从查价结果点「去比价」进入；旧地址仍可直达）
  */
-export type Page = 'search' | 'watch' | 'costing' | 'promo' | 'compare' | 'settings';
+export type Page = 'today' | 'search' | 'watch' | 'costing' | 'promo' | 'compare' | 'settings';
 
 /** 旧地址 → 新地址（书签和 CLI 文档里的老链接不能 404） */
 export const LEGACY_HASH: Record<string, Page> = {
@@ -727,6 +727,11 @@ declare global {
         remove: (id: string) => Promise<{ ok: boolean; id: string }>;
         /** V2：价格曲线数据 */
         series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
+      };
+      backup?: {
+        export: () => Promise<{ ok: boolean; canceled?: boolean; file?: string; files?: number; bytes?: number; error?: string }>;
+        import: (opts?: { confirm?: boolean }) => Promise<{ ok: boolean; canceled?: boolean; needConfirm?: boolean; file?: string; restored?: number; safetyBackup?: string | null; skipped?: string[]; error?: string }>;
+        onRestored?: (cb: (p: { restored: number; safetyBackup: string | null }) => void) => () => void;
       };
       promo?: {
         rules: () => Promise<{ rules: unknown[]; events: unknown[]; path: string; copied?: boolean; error?: string }>;

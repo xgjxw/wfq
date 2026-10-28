@@ -59,6 +59,37 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
     await window.electronAPI?.relaunchApp?.('settings');
   }, [restarting]);
 
+  /** 数据备份：导出 zip / 从 zip 恢复（恢复前桌面端会自动备份当前数据） */
+  const handleBackupExport = useCallback(async () => {
+    try {
+      const res = await window.electronAPI?.backup?.export?.();
+      if (res?.canceled) return;
+      if (res?.ok) notify(`已导出 ${res.files} 个文件 → ${res.file}`);
+      else notify('导出失败：' + (res?.error || '未知错误'));
+    } catch (e) {
+      notify('导出失败：' + (e as Error).message);
+    }
+  }, [notify]);
+
+  const handleBackupImport = useCallback(async () => {
+    try {
+      const first = await window.electronAPI?.backup?.import?.({});
+      if (first?.canceled) return;
+      // 二次确认：恢复会覆盖当前数据（桌面端会先自动备份到 data/_backup/pre-restore-*）
+      if (first?.needConfirm) {
+        const okConfirm = window.confirm(
+          '恢复会用备份包覆盖当前数据。覆盖前会自动把当前数据备份到 data/_backup/pre-restore-*，出问题可以退回去。继续吗？'
+        );
+        if (!okConfirm) return;
+        const res = await window.electronAPI?.backup?.import?.({ confirm: true });
+        if (res?.ok) notify(`已恢复 ${res.restored} 个文件（恢复前的备份在 data/_backup 下）`);
+        else notify('恢复失败：' + (res?.error || '未知错误'));
+      }
+    } catch (e) {
+      notify('恢复失败：' + (e as Error).message);
+    }
+  }, [notify]);
+
   const toggleDaily = async (next: boolean) => {
     setDailyRefresh(next);
     localStorage.setItem('wfq.watch.daily', next ? '1' : '0');
@@ -163,8 +194,11 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
           <button className="button ghost small" onClick={() => void window.electronAPI?.logs?.openFolder?.()}>
             <FolderOpen size={13} /> 打开数据目录
           </button>
-          <button className="button ghost small" disabled title="整目录导出/导入在迭代 6 实现">
-            <HardDriveDownload size={13} /> 导出备份（迭代 6）
+          <button className="button ghost small" onClick={() => void handleBackupExport()} title="把整个 data 目录打成 zip（不含 logs / _backup）">
+            <HardDriveDownload size={13} /> 导出备份
+          </button>
+          <button className="button ghost small" onClick={() => void handleBackupImport()} title="导入前会自动备份当前数据">
+            <FolderOpen size={13} /> 从备份恢复
           </button>
         </div>
       </section>
