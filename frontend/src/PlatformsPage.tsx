@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   ArrowRight, ArrowUpRight, ImageOff,
   MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
 import { GroupCard, summarizeGroup } from './GroupCard';
+import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
 import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
 import {
@@ -57,9 +58,12 @@ function ItemRow({
   onOpenInApp,
   onCopy,
   onZoom,
+  groupMedian,
 }: {
   item: ShapedItem;
   index: number;
+  /** 同款组内可比价中位数：用来判异常价（跨组不比较） */
+  groupMedian?: number | null;
   /** 是否已加入关注清单（V2 迭代 1） */
   watched: boolean;
   onToggleWatch: (item: ShapedItem) => void;
@@ -69,6 +73,8 @@ function ItemRow({
 }) {
   const tiers = tierTexts(item);
   const meta = [moqText(item), shippingText(item), salesText(item)].filter(Boolean);
+  const unit = unitPrice(item);
+  const abnormal = abnormalPrice(item, groupMedian ?? null);
 
   return (
     <div
@@ -147,6 +153,24 @@ function ItemRow({
           <div style={{ marginTop: 3 }}>
             <span style={{ fontSize: 10.5, color: '#fff', background: '#e0305c', borderRadius: 999, padding: '1px 7px' }}>
               {lowLabel(item)}
+            </span>
+          </div>
+        )}
+        {unit && (
+          <div
+            title={`按 ${unit.basis} 折算${unit.confidence < 1 ? '（标题里有多个规格数字，仅供参考）' : ''}`}
+            style={{ marginTop: 3, fontSize: 11, color: unit.confidence >= 1 ? '#4b3fd0' : '#a0a1ad' }}
+          >
+            ≈ {unit.text}
+          </div>
+        )}
+        {abnormal && (
+          <div style={{ marginTop: 3 }}>
+            <span
+              title={abnormal === 'too-low' ? '低于 0.5 元，通常是占位价' : '高于同组中位价 20 倍，疑似标错'}
+              style={{ fontSize: 10.5, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 999, padding: '1px 7px' }}
+            >
+              异常价
             </span>
           </div>
         )}
@@ -607,6 +631,66 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     });
   }, [batch, sortKey, pricedOnly, withImageOnly, lowOnly, topN]);
 
+  // ── 同款分组（V2 迭代 3）：分组在桌面端算（grouping.cjs），这里只拿结果 ──
+  const [sameItemGroups, setSameItemGroups] = useState<Array<{
+    key: string;
+    items: ShapedItem[];
+    confidence: number;
+    needsReview: number;
+    title: string;
+  }> | null>(null);
+
+  useEffect(() => {
+    if (!batch || view !== 'group') return;
+    const all = batch.results.filter((r) => r.ok).flatMap((r) => r.shaped || []);
+    if (!all.length) {
+      setSameItemGroups([]);
+      return;
+    }
+    const payload = all.map((it) => ({
+      platform: it.platform,
+      itemId: it.itemId,
+      title: it.title,
+      price: typeof it.comparablePrice === 'number' ? it.comparablePrice : null,
+      imageHash: it.imageHash || null,
+    }));
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await window.electronAPI?.group?.suggest?.(payload);
+        if (!alive) return;
+        if (!res || !res.ok) {
+          setSameItemGroups([]); // 桌面端没有这个方法（旧版本）→ 退回按平台分组
+          return;
+        }
+        const byKey = new Map(all.map((it) => [`${it.platform}:${it.itemId}`, it]));
+        const groups = (res.groups || []).map((g: any, i: number) => {
+          const items = (g.members || [])
+            .map((m: any) => byKey.get(`${m.platform}:${m.itemId}`))
+            .filter(Boolean) as ShapedItem[];
+          const decisions = (g.members || []).slice(1).map((m: any) => {
+            const d = g.decisionByHead?.[`${m.platform}:${m.itemId}`];
+            return d;
+          });
+          void decisions;
+          return {
+            key: `S${i + 1}`,
+            items,
+            confidence: typeof g.confidence === 'number' ? g.confidence : 0.5,
+            needsReview: 0,
+            title: g.head?.title || items[0]?.title || '同款组',
+          };
+        });
+        setSameItemGroups(groups);
+      } catch {
+        if (alive) setSameItemGroups([]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [batch, view]);
+
   const summary = batch?.summary;
 
   return (
@@ -971,66 +1055,170 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             </div>
           </div>
 
-          {/* 分组结果卡（§5.2）：迭代 2 按平台分组，迭代 3 换成同款组，结构不变 */}
+          {/* 分组结果卡（§5.2 / §4 迭代3）：有同款分组就用同款组，否则退回按平台 */}
           {view === 'group'
-            ? visibleResults.map((row) => {
-                const key = row.platform;
-                const { minComparable, minSource } = summarizeGroup(row.shown);
-                return (
-                  <GroupCard
-                    key={key}
-                    model={{
-                      key,
-                      name: row.name || row.platform,
-                      platform: row.platform,
-                      count: row.shaped?.length || 0,
-                      minComparable,
-                      minSource,
-                      durationMs: row.durationMs,
-                      ok: row.ok,
-                    }}
-                    collapsed={collapsed.has(key)}
-                    onToggle={() => toggleGroup(key)}
-                    onCompare={goCompare}
-                    errorSlot={
-                      <div style={{ padding: '14px 16px' }}>
-                        <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
-                        {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <ShieldAlert size={14} color="#b26a00" />
-                            <span style={{ fontSize: 12.5, color: '#7a4b00' }}>需要你在内置视窗里手动处理一次</span>
-                            <button className="button primary small" onClick={() => void handleGoVerify(row.platform, row.verifyUrl)}>
-                              <ArrowRight size={13} /> 去验证
-                            </button>
-                            <button className="button secondary small" onClick={() => void handleSolveSlider(row.platform)} disabled={solving}>
-                              <RefreshCw size={13} className={solving ? 'spin' : ''} /> 尝试拖滑块
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    }
-                  >
-                    {row.shown.length === 0 ? (
-                      <div style={{ padding: '20px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
-                        当前筛选条件下没有商品
-                      </div>
-                    ) : (
-                      row.shown.map((item, i) => (
-                        <ItemRow
-                          key={`${item.platform}-${item.itemId}`}
-                          item={item}
-                          index={i}
-                          watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                          onToggleWatch={handleToggleWatch}
-                          onOpenInApp={handleOpenInApp}
-                          onCopy={handleCopy}
-                          onZoom={setZoomImage}
-                        />
-                      ))
-                    )}
-                  </GroupCard>
-                );
-              })
+            ? (() => {
+                const filter = { pricedOnly, withImageOnly, lowOnly };
+
+                // 1) 同款分组（桌面端算好）
+                if (sameItemGroups && sameItemGroups.length) {
+                  const groupedKeys = new Set<string>();
+                  const cards: ReactElement[] = [];
+                  sameItemGroups.forEach((g) => {
+                    const items = sortItems(filterItems(g.items, filter), sortKey);
+                    items.forEach((it) => groupedKeys.add(`${it.platform}:${it.itemId}`));
+                    if (!items.length) return;
+                    const platforms = [...new Set(items.map((it) => it.platform))];
+                    const { minComparable, minSource } = summarizeGroup(items);
+                    cards.push(
+                      <GroupCard
+                        key={g.key}
+                        model={{
+                          key: g.key,
+                          name: g.title.length > 26 ? g.title.slice(0, 26) + '…' : g.title,
+                          platform: platforms[0],
+                          platformExtra: Math.max(0, platforms.length - 1),
+                          count: items.length,
+                          minComparable,
+                          minSource,
+                          ok: true,
+                          kind: 'same-item',
+                          confidence: g.confidence,
+                          needsReview: items.filter((it) => !it.imageHash).length,
+                        }}
+                        collapsed={collapsed.has(g.key)}
+                        onToggle={() => toggleGroup(g.key)}
+                        onCompare={goCompare}
+                      >
+                        {items.map((item, i) => (
+                          <ItemRow
+                            key={`${item.platform}-${item.itemId}`}
+                            item={item}
+                            index={i}
+                            groupMedian={comparableMedian(items)}
+                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                            onToggleWatch={handleToggleWatch}
+                            onOpenInApp={handleOpenInApp}
+                            onCopy={handleCopy}
+                            onZoom={setZoomImage}
+                          />
+                        ))}
+                      </GroupCard>
+                    );
+                  });
+
+                  // 2) 未归组：没被任何同款组收走的商品（§4 迭代3 第 4 条）
+                  const leftovers = sortItems(
+                    filterItems(
+                      batch!.results
+                        .filter((r) => r.ok)
+                        .flatMap((r) => r.shaped || [])
+                        .filter((it) => !groupedKeys.has(`${it.platform}:${it.itemId}`)),
+                      filter
+                    ),
+                    sortKey
+                  );
+                  if (leftovers.length) {
+                    const { minComparable, minSource } = summarizeGroup(leftovers);
+                    cards.push(
+                      <GroupCard
+                        key="__ungrouped"
+                        model={{
+                          key: '__ungrouped',
+                          name: '未归组',
+                          platform: leftovers[0].platform,
+                          count: leftovers.length,
+                          minComparable,
+                          minSource,
+                          ok: true,
+                          kind: 'same-item',
+                          confidence: 0,
+                        }}
+                        collapsed={collapsed.has('__ungrouped')}
+                        onToggle={() => toggleGroup('__ungrouped')}
+                        onCompare={goCompare}
+                      >
+                        {leftovers.map((item, i) => (
+                          <ItemRow
+                            key={`${item.platform}-${item.itemId}`}
+                            item={item}
+                            index={i}
+                            groupMedian={comparableMedian(leftovers)}
+                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                            onToggleWatch={handleToggleWatch}
+                            onOpenInApp={handleOpenInApp}
+                            onCopy={handleCopy}
+                            onZoom={setZoomImage}
+                          />
+                        ))}
+                      </GroupCard>
+                    );
+                  }
+                  return <>{cards}</>;
+                }
+
+                // 3) 退化：按平台分组（桌面端还没有 group:suggest 时）
+                return visibleResults.map((row) => {
+                  const key = row.platform;
+                  const { minComparable, minSource } = summarizeGroup(row.shown);
+                  return (
+                    <GroupCard
+                      key={key}
+                      model={{
+                        key,
+                        name: row.name || row.platform,
+                        platform: row.platform,
+                        count: row.shaped?.length || 0,
+                        minComparable,
+                        minSource,
+                        durationMs: row.durationMs,
+                        ok: row.ok,
+                        kind: 'platform',
+                      }}
+                      collapsed={collapsed.has(key)}
+                      onToggle={() => toggleGroup(key)}
+                      onCompare={goCompare}
+                      errorSlot={
+                        <div style={{ padding: '14px 16px' }}>
+                          <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
+                          {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <ShieldAlert size={14} color="#b26a00" />
+                              <span style={{ fontSize: 12.5, color: '#7a4b00' }}>需要你在内置视窗里手动处理一次</span>
+                              <button className="button primary small" onClick={() => void handleGoVerify(row.platform, row.verifyUrl)}>
+                                <ArrowRight size={13} /> 去验证
+                              </button>
+                              <button className="button secondary small" onClick={() => void handleSolveSlider(row.platform)} disabled={solving}>
+                                <RefreshCw size={13} className={solving ? 'spin' : ''} /> 尝试拖滑块
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      }
+                    >
+                      {row.shown.length === 0 ? (
+                        <div style={{ padding: '20px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
+                          当前筛选条件下没有商品
+                        </div>
+                      ) : (
+                        row.shown.map((item, i) => (
+                          <ItemRow
+                            key={`${item.platform}-${item.itemId}`}
+                            item={item}
+                            index={i}
+                            groupMedian={comparableMedian(row.shown)}
+                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                            onToggleWatch={handleToggleWatch}
+                            onOpenInApp={handleOpenInApp}
+                            onCopy={handleCopy}
+                            onZoom={setZoomImage}
+                          />
+                        ))
+                      )}
+                    </GroupCard>
+                  );
+                });
+              })()
             : (() => {
                 const flat = visibleResults.filter((r) => r.ok).flatMap((r) => r.shown);
                 return (

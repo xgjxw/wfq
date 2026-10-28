@@ -30,6 +30,7 @@ const watchRefresh = require('./watch_refresh.cjs');
 const migrations = require('./migrations.cjs');
 const settings = require('./settings.cjs');
 const scheduler = require('./scheduler.cjs');
+const grouping = require('./grouping.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -432,6 +433,23 @@ ipcMain.handle('watch:refresh', async () => {
     },
   });
   return res;
+});
+
+// ── 同款分组建议（V2 迭代 3）──
+ipcMain.handle('group:suggest', async (_e, items) => {
+  const list = Array.isArray(items) ? items : [];
+  try {
+    return { ok: true, groups: grouping.suggestGroups(list) };
+  } catch (err) {
+    return { ok: false, error: err.message, groups: [] };
+  }
+});
+ipcMain.handle('group:pair', async (_e, { a, b }) => {
+  try {
+    return { ok: true, decision: grouping.pairDecision(a || {}, b || {}) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 // ── 用户设置（V2 迭代 2：每日刷新开关等）──

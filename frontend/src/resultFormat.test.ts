@@ -14,6 +14,9 @@ import {
   shippingText,
   sortItems,
   tierTexts,
+  abnormalPrice,
+  comparableMedian,
+  unitPrice,
 } from './resultFormat';
 
 function item(over: Partial<ShapedItem> = {}): ShapedItem {
@@ -158,5 +161,78 @@ describe('历史新低', () => {
     const items = [low(30), normal, low(180, '180天新低')];
     expect(filterItems(items, { pricedOnly: false, withImageOnly: false, lowOnly: true })).toHaveLength(2);
     expect(filterItems(items, { pricedOnly: false, withImageOnly: false })).toHaveLength(3);
+  });
+});
+
+// ── V2 迭代 3：异常价 / 单位价 ──
+describe('abnormalPrice', () => {
+  const mk = (price: number | null) => ({ comparablePrice: price } as any);
+
+  it('≤0.5 元算异常（1688 常见的 1 分钱占位）', () => {
+    expect(abnormalPrice(mk(0.5), 20)).toBe('too-low');
+    expect(abnormalPrice(mk(0.52), 20)).toBe(null);
+  });
+
+  it('高于中位价 20 倍算异常', () => {
+    expect(abnormalPrice(mk(500), 20)).toBe('too-high');
+    expect(abnormalPrice(mk(399), 20)).toBe(null);
+  });
+
+  it('没有可比价就不判', () => {
+    expect(abnormalPrice(mk(null), 20)).toBe(null);
+  });
+});
+
+describe('comparableMedian', () => {
+  it('只用可比价，忽略条件价', () => {
+    const items = [
+      { comparablePrice: 10 } as any,
+      { comparablePrice: 20 } as any,
+      { comparablePrice: null } as any,
+    ];
+    expect(comparableMedian(items)).toBe(15);
+  });
+  it('没有可比价返回 null', () => {
+    expect(comparableMedian([{ comparablePrice: null } as any])).toBe(null);
+  });
+});
+
+describe('unitPrice', () => {
+  it('杯壶：按 100ml 折算', () => {
+    const r = unitPrice({ title: '不锈钢保温杯 500ml', comparablePrice: 18.6 } as any);
+    expect(r?.text).toBe('¥3.72/100ml');
+    expect(r?.confidence).toBe(1);
+  });
+
+  it('纸品：按 100 抽折算', () => {
+    const r = unitPrice({ title: '抽纸 120抽 3层', comparablePrice: 9.9 } as any);
+    expect(r?.text).toBe('¥8.25/100抽');
+  });
+
+  it('纸品：卷纸按卷折算', () => {
+    const r = unitPrice({ title: '卷纸 12卷 加厚', comparablePrice: 24 } as any);
+    expect(r?.text).toBe('¥2.00/卷');
+  });
+
+  it('米面：按 500g 折算', () => {
+    const r = unitPrice({ title: '大米 5kg', comparablePrice: 39.9 } as any);
+    expect(r?.text).toBe('¥3.99/500g');
+  });
+
+  it('规格抽不到 → 不显示（宁可不给，也不给错数）', () => {
+    expect(unitPrice({ title: '保温杯 加厚款', comparablePrice: 20 } as any)).toBe(null);
+  });
+
+  it('不认识的类目 → 不显示', () => {
+    expect(unitPrice({ title: '儿童磁力积木 100片', comparablePrice: 20 } as any)).toBe(null);
+  });
+
+  it('标题里有多个数字时置信度打折', () => {
+    const r = unitPrice({ title: '保温杯 500ml 送 350ml 小杯', comparablePrice: 30 } as any);
+    expect(r?.confidence).toBeLessThan(1);
+  });
+
+  it('条件价不参与单位价计算', () => {
+    expect(unitPrice({ title: '保温杯 500ml', comparablePrice: null, finalPrice: 9.9 } as any)).toBe(null);
   });
 });

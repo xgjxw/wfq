@@ -728,6 +728,19 @@ declare global {
         /** V2：价格曲线数据 */
         series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
       };
+      group?: {
+        suggest: (items: Array<{ platform: string; itemId: string; title: string; price?: number | null; imageHash?: string | null }>) => Promise<{
+          ok: boolean;
+          error?: string;
+          groups: Array<{
+            head: { platform: string; itemId: string; title: string };
+            members: Array<{ platform: string; itemId: string; title: string; price?: number | null }>;
+            confidence: number;
+            basis: string;
+          }>;
+        }>;
+        pair: (a: unknown, b: unknown) => Promise<{ ok: boolean; decision?: unknown; error?: string }>;
+      };
       settings?: {
         get: () => Promise<AppSettings>;
         update: (patch: { dailyRefresh?: Partial<AppSettings['dailyRefresh']> }) => Promise<AppSettings>;

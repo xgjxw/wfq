@@ -136,3 +136,102 @@ export function conclusionText(summary?: {
   if (summary.multiple >= 1.3) return `零售约为货源的 ${summary.multiple} 倍，价差偏薄（未核同款）`;
   return `零售仅约为货源的 ${summary.multiple} 倍，基本没有价差`;
 }
+
+// ───────────────────────── V2 迭代 3：异常价 / 单位价 ─────────────────────────
+
+/** 组内价格中位数（只用可比价） */
+export function comparableMedian(items: ShapedItem[]): number | null {
+  const vals = items.map((it) => it.comparablePrice).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
+  if (!vals.length) return null;
+  const mid = Math.floor(vals.length / 2);
+  return vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+}
+
+/**
+ * 异常价（计划 §2.3）：≤0.5 元，或高于同组中位价 20 倍 → 标「异常」，不参与统计
+ * @returns 'too-low' | 'too-high' | null
+ */
+export function abnormalPrice(item: ShapedItem, median: number | null): 'too-low' | 'too-high' | null {
+  const v = typeof item.comparablePrice === 'number' ? item.comparablePrice : null;
+  if (v == null) return null;
+  if (v <= 0.5) return 'too-low';
+  if (median != null && median > 0 && v > median * 20) return 'too-high';
+  return null;
+}
+
+/**
+ * 单位价（计划 §4 迭代3 第 6 条）
+ *
+ * 只做三类，别的类目一律返回 null（界面上显示「—」）：
+ *   杯壶 → 元/100ml　纸品 → 元/100 抽、元/卷　米面 → 元/500g
+ * 规格抽不到或有歧义 → 返回 null，**宁可不显示，也不给错数**
+ */
+export interface UnitPrice {
+  text: string;
+  /** 抽到的规格原文，界面上说明「按什么折算」 */
+  basis: string;
+  /** 0~1：只有单一明确数字时为 1，区间或多数字时降低 */
+  confidence: number;
+}
+
+const UNIT_RULES: Array<{ name: string; test: (t: string) => boolean; extract: (t: string) => { value: number; unit: string; label: string; per: number; perLabel: string } | null }> = [
+  {
+    name: '杯壶',
+    test: (t) => /杯|壶|保温|水杯|焖烧/.test(t),
+    extract: (t) => {
+      const mm = /(\d+(?:\.\d+)?)\s*(ml|毫升|l|升)/i.exec(t);
+      if (!mm) return null;
+      const raw = Number(mm[1]);
+      if (!Number.isFinite(raw) || raw <= 0) return null;
+      const ml = /^(l|升)$/i.test(mm[2]) ? raw * 1000 : raw;
+      if (ml < 50 || ml > 20000) return null; // 明显不是杯壶容量
+      return { value: ml, unit: 'ml', label: `${ml}ml`, per: 100, perLabel: '100ml' };
+    },
+  },
+  {
+    name: '纸品',
+    test: (t) => /抽纸|卷纸|纸抽|卫生纸|纸巾/.test(t),
+    extract: (t) => {
+      const draw = /(\d{2,4})\s*抽/.exec(t);
+      if (draw) return { value: Number(draw[1]), unit: '抽', label: `${draw[1]}抽`, per: 100, perLabel: '100抽' };
+      const roll = /(\d+)\s*卷/.exec(t);
+      if (roll) return { value: Number(roll[1]), unit: '卷', label: `${roll[1]}卷`, per: 1, perLabel: '卷' };
+      return null;
+    },
+  },
+  {
+    name: '米面',
+    test: (t) => /大米|香米|面粉|挂面|面包粉|糯米/.test(t),
+    extract: (t) => {
+      const kgm = /(\d+(?:\.\d+)?)\s*(kg|千克|公斤|g|克)/i.exec(t);
+      if (!kgm) return null;
+      const raw = Number(kgm[1]);
+      if (!Number.isFinite(raw) || raw <= 0) return null;
+      const g = /^(kg|千克|公斤)$/i.test(kgm[2]) ? raw * 1000 : raw;
+      if (g < 200 || g > 50000) return null;
+      return { value: g, unit: 'g', label: `${g}g`, per: 500, perLabel: '500g' };
+    },
+  },
+];
+
+export function unitPrice(item: ShapedItem): UnitPrice | null {
+  const price = typeof item.comparablePrice === 'number' ? item.comparablePrice : null;
+  if (price == null || price <= 0) return null;
+  const title = String(item.title || '');
+  for (const rule of UNIT_RULES) {
+    if (!rule.test(title)) continue;
+    const spec = rule.extract(title);
+    if (!spec) return null;
+    const per = price / (spec.value / spec.per);
+    if (!Number.isFinite(per) || per <= 0 || per > 100000) return null;
+    // 标题里出现多个不同容量/重量时，置信度打折（避免按错那个数字折算）
+    const numbers = (title.match(/\d+(?:\.\d+)?\s*(?:ml|毫升|l|升|g|克|kg|抽|卷)/gi) || []).length;
+    const confidence = numbers <= 1 ? 1 : numbers === 2 ? 0.6 : 0.4;
+    return {
+      text: `¥${per.toFixed(2)}/${spec.perLabel}`,
+      basis: spec.label,
+      confidence,
+    };
+  }
+  return null;
+}

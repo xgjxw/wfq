@@ -15,13 +15,22 @@ import type { ShapedItem } from './domain';
 export interface GroupCardModel {
   key: string;
   name: string;
+  /** 组头左侧平台标识（同款组用组内第一个平台） */
   platform: string;
+  /** 同款组：组内还有几个平台（显示 +N） */
+  platformExtra?: number;
   count: number;
   /** 组内可比最低价（没有可比价时为 null） */
   minComparable: number | null;
   minSource: string | null;
   durationMs?: number | null;
   ok: boolean;
+  /** 同款分组：组内需人工确认的条数（缺主图证据） */
+  needsReview?: number;
+  /** 同款分组：建议置信度 0~1 */
+  confidence?: number | null;
+  /** 分组依据：platform=按平台（迭代2）　same-item=按同款（迭代3） */
+  kind?: 'platform' | 'same-item';
 }
 
 export function GroupCard({
@@ -61,8 +70,28 @@ export function GroupCard({
             {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           </button>
           <Platform name={model.platform} />
-          <strong style={{ fontSize: 13.5, whiteSpace: 'nowrap' }}>{model.name}</strong>
+          {model.platformExtra ? (
+            <span style={{ fontSize: 11, color: '#8a8b9c' }}>+{model.platformExtra}</span>
+          ) : null}
+          <strong style={{ fontSize: 13.5, whiteSpace: 'nowrap', maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {model.name}
+          </strong>
           <Badge tone={model.ok ? 'green' : 'amber'}>{model.ok ? `${model.count} 条` : '失败'}</Badge>
+
+          {/* 同款组：可信度 + 待确认（缺主图证据的不冒充结论） */}
+          {model.kind === 'same-item' && typeof model.confidence === 'number' && (
+            <span style={{ fontSize: 11, color: model.confidence >= 0.75 ? '#127a45' : model.confidence >= 0.5 ? '#8a5a00' : '#a0a1ad' }}>
+              可信 {Math.round(model.confidence * 100)}%
+            </span>
+          )}
+          {model.kind === 'same-item' && (model.needsReview || 0) > 0 && (
+            <span
+              title="这几条标题很像但缺主图证据，建议点开看一眼主图再确认"
+              style={{ fontSize: 10.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 999, padding: '0 7px' }}
+            >
+              待确认 {model.needsReview}
+            </span>
+          )}
 
           {model.minComparable != null && (
             <span style={{ fontSize: 12, color: '#6b6c80' }}>

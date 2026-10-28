@@ -74,6 +74,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     series: (platform, itemId) => ipcRenderer.invoke('history:series', { platform, itemId }),
   },
 
+  // ── 同款分组（V2 迭代 3）──────────────────
+  group: {
+    suggest: (items) => ipcRenderer.invoke('group:suggest', items),
+    pair: (a, b) => ipcRenderer.invoke('group:pair', { a, b }),
+  },
+
   // ── 用户设置（V2 迭代 2）──────────────────
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
