@@ -12,7 +12,7 @@
  *   node tools/build_grouping_review.cjs --limit-groups 40
  *
  * 产物：
- *   desktop/fixtures/grouping/pending-review.csv    ← 人改这一份
+ *   desktop/fixtures/grouping/review.csv            ← 复核台读写这一份
  *   desktop/fixtures/grouping/pending-review.md     ← 阅读用，按组排版
  */
 'use strict';
@@ -146,6 +146,27 @@ function cluster(items, threshold, maxSize = 4) {
   return { groups: [...groups.values()], edges };
 }
 
+/** Windows 上文件被 Excel 打开时会 EBUSY：重试几次，还不行就换个名字写 */
+function writeSafe(file, content) {
+  const fsx = require('fs');
+  for (let i = 0; i < 3; i += 1) {
+    try {
+      fsx.writeFileSync(file, content, 'utf8');
+      return file;
+    } catch (err) {
+      if (err.code !== 'EBUSY' && err.code !== 'EPERM') throw err;
+      const until = Date.now() + 300;
+      while (Date.now() < until) {
+        /* 短暂等待，给 Excel 松手的时间 */
+      }
+    }
+  }
+  const alt = file.replace(/\.csv$/, '.new.csv');
+  fsx.writeFileSync(alt, content, 'utf8');
+  console.warn('⚠ ' + file + ' 正在被其它程序占用，已写到 ' + alt);
+  return alt;
+}
+
 function main() {
   const threshold = Number(arg('threshold', 0.55));
   const limitGroups = Number(arg('limit-groups', 36));
@@ -223,15 +244,30 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   // CSV（人改 human 列：1=同款，0=不同款）
-  const csv = ['group_id,keyword,platform,itemId,title,price,sim_to_head,length,human'];
+  const csv = ['group_id,keyword,platform,itemId,title,price,image,url,sim_to_head,length,human'];
   finalGroups.forEach((g, gi) => {
     const gid = `G${String(gi + 1).padStart(2, '0')}`;
     g.members.forEach((m) => {
       const t = `"${String(m.title).replace(/"/g, '""')}"`;
-      csv.push([gid, g.keyword, m.platform, m.itemId, t, m.price == null ? '' : m.price, m.simToHead.toFixed(3), g.members.length, g.negative ? '0' : ''].join(','));
+      const esc = (v) => (/[",]/.test(String(v || '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v || ''));
+      csv.push(
+        [
+          gid,
+          g.keyword,
+          m.platform,
+          m.itemId,
+          t,
+          m.price == null ? '' : m.price,
+          esc(m.image || ''),
+          esc(m.url || ''),
+          m.simToHead.toFixed(3),
+          g.members.length,
+          g.negative ? '0' : '',
+        ].join(',')
+      );
     });
   });
-  fs.writeFileSync(path.join(OUT_DIR, 'pending-review.csv'), csv.join('\n') + '\n', 'utf8');
+  const csvPath = writeSafe(path.join(OUT_DIR, 'review.csv'), csv.join(String.fromCharCode(10)) + String.fromCharCode(10));
 
   // Markdown（阅读用）
   const md = [];
@@ -243,14 +279,16 @@ function main() {
     const tag = g.negative ? '【硬负例 · 预先标为不同款：规格冲突】' : g.cross >= 2 ? `跨 ${g.cross} 平台` : '同平台';
     md.push(`## G${String(gi + 1).padStart(2, '0')} · ${g.keyword} · ${tag} · ${g.members.length} 个 · 平均相似度 ${g.avg.toFixed(2)}`);
     for (const m of g.members) {
-      md.push(`- [${m.platform}] ${m.title}　${m.price == null ? '价格未知' : '¥' + m.price}　相似 ${m.simToHead.toFixed(2)}　\`${m.itemId}\``);
+      md.push(
+        `- [${m.platform}] [${m.title}](${m.url || '#'})　${m.price == null ? '价格未知' : '¥' + m.price}　相似 ${m.simToHead.toFixed(2)}　\`${m.itemId}\``
+      );
     }
     md.push('');
   });
-  fs.writeFileSync(path.join(OUT_DIR, 'pending-review.md'), md.join('\n'), 'utf8');
+  writeSafe(path.join(OUT_DIR, 'pending-review.md'), md.join(String.fromCharCode(10)));
 
   console.log(`已写出：`);
-  console.log('  ' + path.join(OUT_DIR, 'pending-review.csv'));
+  console.log('  ' + csvPath);
   console.log('  ' + path.join(OUT_DIR, 'pending-review.md'));
   console.log(`组数 ${finalGroups.length}，商品 ${finalGroups.reduce((n, g) => n + g.members.length, 0)} 个`);
 }

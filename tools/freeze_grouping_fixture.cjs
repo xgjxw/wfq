@@ -17,8 +17,25 @@ const path = require('path');
 const PATHS = require('../desktop/paths.cjs');
 
 const DIR = path.join(PATHS.ROOT, 'desktop', 'fixtures', 'grouping');
-const CSV = path.join(DIR, 'pending-review.csv');
 const OUT = path.join(DIR, 'cases.json');
+const JUDGE = path.join(DIR, 'judgments.json');
+
+/** 取最新一份复核清单（CSV 被 Excel 占用时脚本会写 .new.csv） */
+function pickCsv() {
+  const candidates = ['review.csv', 'pending-review.new.csv', 'review.csv']
+    .map((f) => path.join(DIR, f))
+    .filter((f) => fs.existsSync(f))
+    .sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs);
+  return candidates[0] || null;
+}
+
+function readJudgments() {
+  try {
+    return JSON.parse(fs.readFileSync(JUDGE, 'utf8'));
+  } catch (e) {
+    return {};
+  }
+}
 
 function parseCsv(text) {
   const rows = [];
@@ -57,10 +74,12 @@ function parseCsv(text) {
 }
 
 function main() {
-  if (!fs.existsSync(CSV)) {
-    console.error('找不到 ' + CSV + '，先跑 node tools/build_grouping_review.cjs');
+  const CSV = pickCsv();
+  if (!CSV) {
+    console.error('找不到 pending-review.csv，先跑 node tools/build_grouping_review.cjs');
     process.exit(2);
   }
+  const judgments = readJudgments();
   const rows = parseCsv(fs.readFileSync(CSV, 'utf8').trim());
   const header = rows.shift();
   const col = (name) => header.indexOf(name);
@@ -79,11 +98,13 @@ function main() {
     if (!gid) continue;
     const human = String(r[iHuman] || '').trim();
     const pi = iPi >= 0 ? String(r[iPi] || '').trim() : '';
-    const verdict = human || pi;
+    const fromUi = judgments[`${gid}|${r[iId]}`] || '';
+    const verdict = fromUi || human || pi;
     if (verdict !== '0' && verdict !== '1') continue; // 没标注的丢掉
-    if (!groups.has(gid)) groups.set(gid, { id: gid, keyword: r[iKw], rows: [], source: human ? 'human' : 'pi' });
+    if (!groups.has(gid)) groups.set(gid, { id: gid, keyword: r[iKw], rows: [], source: fromUi ? 'review-ui' : human ? 'human' : 'pi' });
     const g = groups.get(gid);
-    if (human) g.source = 'human';
+    if (fromUi) g.source = 'review-ui';
+    else if (human) g.source = 'human';
     g.rows.push({
       platform: r[iPlat],
       itemId: r[iId],
@@ -112,6 +133,8 @@ function main() {
   const neg = cases.reduce((n, c) => n + c.members.filter((m) => !m.expectSame).length, 0);
   console.log(`已写出 ${OUT}`);
   console.log(`样本组 ${cases.length} 个 · 正例 ${pos} 对 · 负例 ${neg} 对 · 来源 ${[...new Set(cases.map((c) => c.source))].join('/')}`);
+  console.log(`清单：${CSV}`);
+  console.log(`复核台判定 ${Object.keys(readJudgments()).length} 条（judgments.json 优先，其次 human 列，最后 pi 列）`);
 }
 
 main();

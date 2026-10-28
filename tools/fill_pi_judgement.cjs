@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const PATHS = require('../desktop/paths.cjs');
 
-const FILE = path.join(PATHS.ROOT, 'desktop', 'fixtures', 'grouping', 'pending-review.csv');
+const FILE = path.join(PATHS.ROOT, 'desktop', 'fixtures', 'grouping', 'review.csv');
 
 /** 组号 → 判为 0 的成员下标（0 基），以及补充说明 */
 const VERDICTS = {
