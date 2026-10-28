@@ -440,9 +440,10 @@ ipcMain.handle('watch:refresh', async () => {
 // ── 测算 2.0（V2 迭代 4）：假设值与单方案测算 ──
 ipcMain.handle('cost:assumptions', async () => assumptions.read());
 ipcMain.handle('cost:set-assumptions', async (_e, patch) => assumptions.write(patch || {}));
-ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform }) => {
+ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform, mode }) => {
   try {
     const eff = assumptions.effective(platform);
+    if (mode === 'stock' || mode === 'dropship') eff.values.mode = mode; // 界面上的模式切换优先
     return { ok: true, result: costing.compute(source || {}, listPrice == null ? null : Number(listPrice), platform, eff) };
   } catch (err) {
     return { ok: false, error: err.message };

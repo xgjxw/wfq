@@ -11,7 +11,7 @@ import { Badge, Notice, PageHeading } from './components';
  *   3. 系统不替人拍板：结论只说「达标 / 勉强 / 不达标 / 还不能定价」
  */
 
-type Source = 'page' | 'user' | 'default' | 'calc' | 'unknown';
+type Source = 'page' | 'user' | 'default' | 'calc' | 'unknown' | 'na';
 
 interface Figure {
   value: number | null;
@@ -45,6 +45,7 @@ const SOURCE_LABEL: Record<Source, string> = {
   default: '默认值',
   calc: '计算得出',
   unknown: '未知',
+  na: '代发不承担',
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -79,6 +80,8 @@ const pct = (v: number | null) => (v == null ? '—' : (v * 100).toFixed(1) + '%
 export function CostingPage({ notify }: { notify: (msg: string) => void }) {
   const [carry, setCarry] = useState<Carry | null>(null);
   const [platform, setPlatform] = useState('taobao');
+  // 一件代发 / 自备货：决定「包装、退货、退货运费」算不算你的成本
+  const [mode, setMode] = useState<'dropship' | 'stock'>('dropship');
   const [goodsPrice, setGoodsPrice] = useState<string>('');
   const [shipPrice, setShipPrice] = useState<string>('');
   const [listPrice, setListPrice] = useState<string>('');
@@ -124,14 +127,15 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
       const res = await api.compute(
         { price: goodsPrice === '' ? null : Number(goodsPrice), shipping: shipPrice === '' ? undefined : Number(shipPrice) },
         listPrice === '' ? null : Number(listPrice),
-        platform
+        platform,
+        mode
       );
       if (res?.ok) setResult((res.result as unknown) as CostResult);
       else if (res?.error) notify('测算失败：' + res.error);
     } finally {
       setBusy(false);
     }
-  }, [goodsPrice, shipPrice, listPrice, platform, notify]);
+  }, [goodsPrice, shipPrice, listPrice, platform, mode, notify]);
 
   useEffect(() => {
     void compute();
@@ -286,6 +290,21 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         <section className="card" style={{ padding: 16 }}>
           <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>输入</h3>
 
+          <label style={{ display: 'block', fontSize: 12, color: '#6b6c80', marginBottom: 4 }}>经营方式</label>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+            {([['dropship', '一件代发'], ['stock', '自备货']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setMode(k)}
+                className={`button ${mode === k ? 'primary' : 'ghost'} small`}
+                style={{ fontSize: 12 }}
+                title={k === 'dropship' ? '供应商直发：包装、退货、退货运费都不算你的成本' : '自己囤货发货：包装和退货都要算进去'}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <label style={{ display: 'block', fontSize: 12, color: '#6b6c80', marginBottom: 4 }}>上架平台</label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {SELL_PLATFORMS.map((p) => (
@@ -359,6 +378,7 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
                 ) : (
                   <button
                     onClick={() => {
+                      if (fig.source === 'na') return;
                       if (!editable || !assumptionField) return;
                       setEditing(key);
                       setEditValue(String(fig.value ?? ''));
@@ -371,21 +391,21 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
                       textDecoration: editable ? 'underline dotted' : 'none',
                     }}
                   >
-                    {key === 'feeRate' ? pct(fig.value) : money(fig.value)}
+                    {fig.source === 'na' ? '不适用' : key === 'feeRate' ? pct(fig.value) : money(fig.value)}
                   </button>
                 )}
 
                 <span
                   style={{
                     fontSize: 10.5,
-                    color: fig.source === 'default' ? '#8a5a00' : '#a0a1ad',
+                    color: fig.source === 'default' ? '#8a5a00' : fig.source === 'na' ? '#b8b9c6' : '#a0a1ad',
                     background: fig.source === 'default' ? '#fff8e6' : fig.source === 'page' ? '#eefaf2' : '#f6f6fa',
                     border: '1px solid #f0f0f6',
                     borderRadius: 999,
                     padding: '0 6px',
                   }}
                 >
-                  {SOURCE_LABEL[fig.source]}
+                  {fig.source === 'na' ? '代发不承担' : SOURCE_LABEL[fig.source]}
                   {fig.source === 'default' ? '·未确认' : ''}
                 </span>
 

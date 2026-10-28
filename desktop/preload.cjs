@@ -78,7 +78,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cost: {
     assumptions: () => ipcRenderer.invoke('cost:assumptions'),
     setAssumptions: (patch) => ipcRenderer.invoke('cost:set-assumptions', patch),
-    compute: (source, listPrice, platform) => ipcRenderer.invoke('cost:compute', { source, listPrice, platform }),
+    compute: (source, listPrice, platform, mode) => ipcRenderer.invoke('cost:compute', { source, listPrice, platform, mode }),
   },
 
   // ── 同款分组（V2 迭代 3）──────────────────

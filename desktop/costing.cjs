@@ -28,7 +28,17 @@ const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.to
  * @param {string} [formula]
  */
 function figure(value, source, formula) {
-  return { value: value == null ? null : round2(value), source, formula: formula || null, known: value != null && Number.isFinite(value) };
+  return {
+    value: value == null ? null : round2(value),
+    source, // page | user | default | calc | unknown | na（不适用）
+    formula: formula || null,
+    known: value != null && Number.isFinite(value),
+  };
+}
+
+/** 代发模式下不归你承担的项：给 0 并标 na，界面显示「不适用」而不是一个假成本 */
+function notApplicable(reason) {
+  return figure(0, 'na', reason);
 }
 
 /**
@@ -54,19 +64,40 @@ function compute(source, listPrice, platform, assumptions) {
   const shipFig = shipValue != null ? figure(shipValue, shipSource, source && source.shipping != null ? '页面运费' : dropship ? '一件代发每单运费' : '自备货发货运费') : figure(null, 'unknown');
   if (shipValue == null) notes.push('运费未知');
 
-  const packFig = a.packaging != null ? figure(a.packaging, from.packaging || 'default', '包装成本') : figure(null, 'unknown');
-  const returnRateFig = a.returnRate != null ? figure(a.returnRate, from.returnRate || 'default', '退货率') : figure(null, 'unknown');
-  const returnShipFig = a.returnShipping != null ? figure(a.returnShipping, from.returnShipping || 'default', '退货运费（你承担）') : figure(null, 'unknown');
+  // 一件代发：包装由供应商做、退货由供应商处理 —— 这两块**不归你承担**，
+  // 不能算进成本，否则代发的账永远算不平（用户明确反馈过）。
+  const dropshipMode = a.mode !== 'stock';
+  const packFig = dropshipMode
+    ? notApplicable('代发不承担：供应商包装')
+    : a.packaging != null
+      ? figure(a.packaging, from.packaging || 'default', '包装成本')
+      : figure(null, 'unknown');
+  const returnRateFig = dropshipMode
+    ? notApplicable('代发不承担：退货由供应商 / 平台规则处理')
+    : a.returnRate != null
+      ? figure(a.returnRate, from.returnRate || 'default', '退货率')
+      : figure(null, 'unknown');
+  const returnShipFig = dropshipMode
+    ? notApplicable('代发不承担：退货运费不由你出')
+    : a.returnShipping != null
+      ? figure(a.returnShipping, from.returnShipping || 'default', '退货运费（你承担）')
+      : figure(null, 'unknown');
   const adFig = a.adCostPerUnit != null ? figure(a.adCostPerUnit, from.adCostPerUnit || 'default', '单件获客成本') : figure(null, 'unknown');
   const targetFig = a.targetContribution != null ? figure(a.targetContribution, from.targetContribution || 'default', '目标单件贡献') : figure(null, 'unknown');
 
   // 退货计提：需要三个数都在
   let returnCost = null;
-  if (goodsPrice != null && shipValue != null && returnRateFig.known && returnShipFig.known) {
+  if (dropshipMode) {
+    returnCost = 0;
+  } else if (goodsPrice != null && shipValue != null && returnRateFig.known && returnShipFig.known) {
     returnCost = (goodsPrice + shipValue + returnShipFig.value) * returnRateFig.value;
   }
-  const returnFig = returnCost != null ? figure(returnCost, 'calc', `退货率 ${returnRateFig.value} ×(进货价 + 运费 + 退货运费)`) : figure(null, 'unknown');
-  if (returnCost == null) notes.push('退货计提算不出来（缺进货价 / 运费 / 退货率）');
+  const returnFig = dropshipMode
+    ? notApplicable('代发不承担：退货计提为 0')
+    : returnCost != null
+      ? figure(returnCost, 'calc', `退货率 ${returnRateFig.value} ×(进货价 + 运费 + 退货运费)`)
+      : figure(null, 'unknown');
+  if (!dropshipMode && returnCost == null) notes.push('退货计提算不出来（缺进货价 / 运费 / 退货率）');
 
   const landedCost = priceFig.known && shipFig.known && packFig.known && returnFig.known
     ? goodsPrice + shipValue + packFig.value + returnCost
@@ -110,8 +141,8 @@ function compute(source, listPrice, platform, assumptions) {
   if (!totalFig.known) {
     if (!priceFig.known) unknownFields.push('进货价');
     if (!shipFig.known) unknownFields.push('运费');
-    if (!packFig.known) unknownFields.push('包装');
-    if (!returnFig.known) unknownFields.push('退货计提');
+    if (!dropshipMode && !packFig.known) unknownFields.push('包装');
+    if (!dropshipMode && !returnFig.known) unknownFields.push('退货计提');
     if (!adFig.known) unknownFields.push('获客成本');
   }
   // 运费用默认 0：不阻塞结论（代发确实是 0），但要在文案里说清"按 0 计算"，
@@ -135,13 +166,15 @@ function compute(source, listPrice, platform, assumptions) {
   }
 
   // 默认值没确认过的字段要醒目（界面据此上色）
+  const NOT_APPLICABLE_IN_DROPSHIP = ['packaging', 'returnRate', 'returnShipping'];
   const unconfirmed = Object.entries(from)
     .filter(([, src]) => src === 'default')
-    .map(([k]) => k);
+    .map(([k]) => k)
+    .filter((k) => !(dropshipMode && NOT_APPLICABLE_IN_DROPSHIP.includes(k)));
 
   return {
     platform,
-    mode: a.mode || 'dropship',
+    mode: dropshipMode ? 'dropship' : 'stock',
     figures: {
       goodsPrice: priceFig,
       shipping: shipFig,

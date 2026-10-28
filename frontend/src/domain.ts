@@ -734,7 +734,8 @@ declare global {
         compute: (
           source: { price: number | null; shipping?: number | null },
           listPrice: number | null,
-          platform: string
+          platform: string,
+          mode?: 'dropship' | 'stock'
         ) => Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }>;
       };
       group?: {

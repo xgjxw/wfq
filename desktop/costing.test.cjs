@@ -51,7 +51,7 @@ ok('完整参数能算出保本价 / 目标价 / 最大获客', () => {
   assert.ok(r.figures.maxAd.value != null);
   // 每个数字都有来源
   for (const [k, f] of Object.entries(r.figures)) {
-    assert.ok(['page', 'user', 'default', 'calc', 'unknown'].includes(f.source), k + ' 缺来源');
+    assert.ok(['page', 'user', 'default', 'calc', 'unknown', 'na'].includes(f.source), k + ' 缺来源');
   }
 });
 
@@ -77,6 +77,31 @@ ok('贡献达标 → ok；低于目标但为正 → tight；为负 → bad', () 
   const bad = costing.compute({ price: 60, shipping: 5 }, 30, 'taobao', eff);
   assert.strictEqual(bad.verdict, 'bad');
   assert.ok(/低于保本价/.test(bad.verdictText));
+});
+
+ok('一件代发：包装 / 退货 / 退货运费 不归你承担（标 na，不计成本）', () => {
+  const e = assumptions.effective('taobao', tmp);
+  const r = costing.compute({ price: 100, shipping: 0 }, 150, 'taobao', e);
+  assert.strictEqual(r.mode, 'dropship');
+  for (const k of ['packaging', 'returnCost', 'returnRate', 'returnShipping']) {
+    assert.strictEqual(r.figures[k].value, 0, k + ' 在代发模式应为 0');
+    assert.strictEqual(r.figures[k].source, 'na', k + ' 应标不适用');
+  }
+  // 到手成本 = 进货价 + 运费（没有包装和退货）
+  assert.strictEqual(r.figures.landedCost.value, 100);
+  // 也不该出现在"待确认默认值"里
+  assert.ok(!r.unconfirmed.includes('packaging'));
+  assert.ok(!r.unconfirmed.includes('returnRate'));
+});
+
+ok('自备货模式：包装 / 退货 / 退货运费照算', () => {
+  const e = assumptions.effective('taobao', tmp);
+  const stock = { values: { ...e.values, mode: 'stock' }, source: e.source };
+  const r = costing.compute({ price: 100, shipping: 0 }, 150, 'taobao', stock);
+  assert.strictEqual(r.mode, 'stock');
+  assert.notStrictEqual(r.figures.returnCost.source, 'na');
+  assert.ok(r.figures.returnCost.value > 0, '自备货要计提退货');
+  assert.ok(r.figures.landedCost.value > 100);
 });
 
 // ── costing：未知项 ──
