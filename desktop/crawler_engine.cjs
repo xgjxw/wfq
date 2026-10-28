@@ -467,6 +467,7 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       st.needsVerification = true;
       st.verifyUrl = finalUrl;
       st.cooldownUntil = Date.now() + VERIFY_COOLDOWN_MS;
+      quota.recordBlock(platformId);
       return fail(
         `[${platformName}] 搜索需要登录。请在已打开的内置视窗里登录 ${platformName} 账号（手机号或微信扫码），登录后等 ${Math.round(VERIFY_COOLDOWN_MS / 1000)} 秒再点拉取。`,
         'needs-login',
@@ -481,6 +482,7 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       st.needsVerification = true;
       st.verifyUrl = finalUrl;
       st.cooldownUntil = Date.now() + VERIFY_COOLDOWN_MS;
+      quota.recordBlock(platformId); // 余悸期：之后 30 分钟预算打折
       return fail(
         `[${platformName}] 触发人机验证或登录拦截。请在已打开的内置视窗里滑过验证，${Math.round(VERIFY_COOLDOWN_MS / 1000)} 秒后再点拉取（冷却期内的重复请求会加重风控）。`,
         'verification',
@@ -549,8 +551,12 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
 
       // 白屏 / 骨架屏：与「结构变化」区分开，给能直接照做的建议
       if (settled.reason === 'timeout' && bodyLen < 300) {
+        // 空页是 1688 的静默限流形态（比验证码更隐蔽），按「被打」处理：
+        // 之后 30 分钟收紧预算，避免继续加码把它推到验证码
+        quota.recordBlock(platformId);
+        resurface(platformId);
         return fail(
-          `[${platformName}] 页面几乎空白（正文 ${bodyLen} 字，等了 ${settled.waitedMs}ms），很可能仍在加载或已被静默拦截。` +
+          `[${platformName}] 页面几乎空白（正文 ${bodyLen} 字，等了 ${settled.waitedMs}ms），很可能已被静默限流（1688 常见，约 10 分钟恢复）。` +
             `请在内置视窗里手动刷新一下，看是否出现滑块验证或需要登录；完成后重新拉取。`,
           'blank-page',
           'warn',

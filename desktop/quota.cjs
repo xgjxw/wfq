@@ -66,6 +66,37 @@ function key(platform, kind) {
   return `${platform}:${kind}`;
 }
 
+/**
+ * 被拦后的「余悸期」。
+ *
+ * 实测：1688 触发验证/空页后约 10~12 分钟恢复，但**恢复后并不等于回到干净状态** ——
+ * 恢复后只发 2 次请求就又被拦。所以挨过打之后要把预算收紧一段时间。
+ */
+const AFTER_BLOCK_MS = 30 * 60 * 1000;
+const AFTER_BLOCK_FACTOR = 0.4;
+
+function blockKey(platform) {
+  return `__block:${platform}`;
+}
+
+/** 记一次「被打」：之后 30 分钟内预算打折 */
+function recordBlock(platform) {
+  const store = read();
+  store[blockKey(platform)] = Date.now();
+  write(store);
+  return { platform, until: new Date(Date.now() + AFTER_BLOCK_MS).toISOString() };
+}
+
+/** 余悸系数：1 = 正常，<1 = 刚被打过要收紧 */
+function budgetFactor(platform) {
+  const store = read();
+  const at = Number(store[blockKey(platform)]);
+  if (!Number.isFinite(at)) return { factor: 1, remainingMs: 0 };
+  const left = at + AFTER_BLOCK_MS - Date.now();
+  if (left <= 0) return { factor: 1, remainingMs: 0 };
+  return { factor: AFTER_BLOCK_FACTOR, remainingMs: left };
+}
+
 /** 清掉 1 小时前的记录 */
 function prune(list, now) {
   return (Array.isArray(list) ? list : []).filter((t) => Number.isFinite(t) && now - t < HOUR);
@@ -83,19 +114,24 @@ function limitOf(platform, kind) {
  * @returns {{allowed:boolean, used:number, limit:number|null, resetInSeconds:number}}
  */
 function check(platform, kind = 'search') {
-  const limit = limitOf(platform, kind);
+  const base = limitOf(platform, kind);
   const store = read();
   const now = Date.now();
   const list = prune(store[key(platform, kind)], now);
 
-  if (limit == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
+  if (base == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
 
+  const { factor, remainingMs } = budgetFactor(platform);
+  const limit = factor < 1 ? Math.max(1, Math.floor(base * factor)) : base;
   const allowed = list.length < limit;
   const oldest = list.length ? Math.min(...list) : now;
   return {
     allowed,
     used: list.length,
     limit,
+    baseLimit: base,
+    degraded: factor < 1,
+    degradedForSeconds: Math.ceil(remainingMs / 1000),
     resetInSeconds: allowed ? 0 : Math.max(1, Math.ceil((oldest + HOUR - now) / 1000)),
   };
 }
@@ -132,4 +168,4 @@ function snapshot() {
   return out;
 }
 
-module.exports = { LIMITS, check, consume, snapshot, STORE_PATH };
+module.exports = { LIMITS, check, consume, snapshot, recordBlock, budgetFactor, STORE_PATH };
