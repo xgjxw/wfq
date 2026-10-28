@@ -85,8 +85,23 @@ export function GroupCard({
 
           {/* 同款组：可信度 + 待确认（缺主图证据的不冒充结论） */}
           {model.kind === 'same-item' && typeof model.confidence === 'number' && (
-            <span style={{ fontSize: 11, color: model.confidence >= 0.75 ? '#127a45' : model.confidence >= 0.5 ? '#8a5a00' : '#a0a1ad' }}>
-              可信 {Math.round(model.confidence * 100)}%
+            <span
+              title={
+                model.confidence < 0.6
+                  ? '仅凭标题相似得出，证据偏弱：建议点开主图再确认'
+                  : '标题重合 + 主图指纹（有的话）综合得出'
+              }
+              style={{
+                fontSize: 10.5,
+                color: model.confidence >= 0.75 ? '#127a45' : model.confidence >= 0.6 ? '#8a5a00' : '#a13a1c',
+                background: model.confidence >= 0.75 ? '#eafaf1' : model.confidence >= 0.6 ? '#fff8e6' : '#fdeee8',
+                border: '1px solid #f0f0f6',
+                borderRadius: 999,
+                padding: '0 7px',
+              }}
+            >
+              {model.confidence < 0.6 ? '低可信 ' : '可信 '}
+              {Math.round(model.confidence * 100)}%
             </span>
           )}
           {model.kind === 'same-item' && (model.needsReview || 0) > 0 && (

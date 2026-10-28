@@ -23,6 +23,7 @@ const DEFAULTS = {
   noImagePenalty: 0.9, // 没有主图 hash 时，置信度打折
   imageVeto: 0.6, // 两边都有主图 hash 且相似度低于它 → 一票否决
   titleNeedsImage: 0.85, // 标题极像但没有主图证据 → 只能给"待确认"
+  specGapPenalty: 0.12, // 一边写了规格（40件套/500ml）、另一边没写 → 阈值上抬
 };
 
 /** 中文按二字组切，英文数字按词切 */
@@ -145,6 +146,22 @@ function specConflicts(a, b) {
   return out;
 }
 
+/**
+ * 一边有规格、另一边没有 → 「规格不明」
+ *
+ * 实测坑：`儿童水果蔬菜切切乐玩具` 与 `…果蔬40件套` 标题重合 64%，被判成同款，
+ * 但一个是单品、一个是 40 件套，价格差 3 倍。单边缺规格必须提高门槛。
+ */
+function specGapOf(pa, pb) {
+  const aHas = pa.counts.length > 0 || pa.capacity != null || pa.weight != null;
+  const bHas = pb.counts.length > 0 || pb.capacity != null || pb.weight != null;
+  if (!aHas && !bHas) return null;
+  if (aHas === bHas) return null;
+  const present = aHas ? pa : pb;
+  const spec = present.counts.length ? `${present.counts[0].n}${present.counts[0].unit}` : present.capacity ? `${present.capacity}ml` : `${present.weight}g`;
+  return `一边标了 ${spec}，另一边没写规格`;
+}
+
 /** 单对判定：给建议 + 理由 + 冲突 */
 function pairDecision(a, b, opts = {}) {
   const cfg = { ...DEFAULTS, ...opts };
@@ -158,6 +175,7 @@ function pairDecision(a, b, opts = {}) {
   if (a.imageHash && b.imageHash) imageSim = imageHash.similarity(a.imageHash, b.imageHash);
 
   const conflicts = specConflicts(a, b);
+  const specGap = specGapOf(specProfile(a.title), specProfile(b.title));
   // 两边都有主图 hash 且不像 → 同标题也可能是不同商品（G19 就是标题一模一样、主图不同）
   if (imageSim != null && imageSim < cfg.imageVeto) {
     conflicts.push(`主图不像（相似 ${(imageSim * 100).toFixed(0)}%）`);
@@ -175,6 +193,7 @@ function pairDecision(a, b, opts = {}) {
   }
 
   const reasons = [];
+  if (specGap) reasons.push(specGap);
   if (imageSim != null) reasons.push(`主图相似 ${(imageSim * 100).toFixed(0)}%`);
   reasons.push(`标题重合 ${(titleSim * 100).toFixed(0)}%`);
   if (conflicts.length) reasons.push(...conflicts);
@@ -183,14 +202,18 @@ function pairDecision(a, b, opts = {}) {
   // 这种只能给"待确认"，不让它冒充确定结论。
   const needsImageCheck = imageSim == null && titleSim >= cfg.titleNeedsImage && conflicts.length === 0;
 
-  const same = conflicts.length === 0 && score >= cfg.threshold;
+  // 单边缺规格时把门槛抬高（宁可漏并，也不要把单品和 40 件套并在一起）
+  const effectiveThreshold = cfg.threshold + (specGap ? cfg.specGapPenalty : 0);
+  const same = conflicts.length === 0 && score >= effectiveThreshold;
   let confBase = imageSim != null ? score : score * cfg.noImagePenalty;
   if (needsImageCheck) confBase = Math.min(confBase, 0.5); // 压低，界面显示"待确认"
+  if (specGap) confBase *= 0.8; // 规格不明，置信度打八折
   const confidence = Math.max(0, Math.min(1, conflicts.length ? Math.min(confBase, 0.35) : confBase));
 
   return {
     same,
     needsImageCheck,
+    specGap,
     score: Number(score.toFixed(3)),
     confidence: Number(confidence.toFixed(3)),
     titleSim: Number(titleSim.toFixed(3)),

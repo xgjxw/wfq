@@ -1070,7 +1070,11 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 10px', flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontSize: 12.5, color: '#8a8b9c' }}>
               {visibleResults.filter((r) => r.ok).length} 个平台 · {visibleResults.reduce((n, r) => n + r.shown.length, 0)} 条
-              {view === 'group' ? ' · 按平台分组' : ' · 平铺'}
+              {view === 'group'
+                ? sameItemGroups && sameItemGroups.length
+                  ? ' · 按同款分组'
+                  : ' · 按平台分组（桌面端未返回分组建议，已降级）'
+                : ' · 平铺'}
             </span>
             <div style={{ display: 'inline-flex', border: '1px solid #e4e4ec', borderRadius: 8, overflow: 'hidden' }}>
               {([['group', '分组'], ['flat', '平铺']] as const).map(([k, label]) => (
