@@ -46,16 +46,20 @@ ${bits.join(' · ')}
 ${item.url || ''}`;
 }
 
+const THUMB = 96;
+
 function ItemRow({
   item,
   index,
   onOpenInApp,
   onCopy,
+  onZoom,
 }: {
   item: ShapedItem;
   index: number;
   onOpenInApp: (item: ShapedItem) => void;
   onCopy: (item: ShapedItem) => void;
+  onZoom: (src: string) => void;
 }) {
   const tiers = tierTexts(item);
   const meta = [moqText(item), shippingText(item), salesText(item)].filter(Boolean);
@@ -67,7 +71,7 @@ function ItemRow({
         alignItems: 'flex-start',
       }}
     >
-      <span style={{ width: 22, color: '#b8b9c6', fontSize: 12, textAlign: 'right', paddingTop: 12, flexShrink: 0 }}>
+      <span style={{ width: 22, color: '#b8b9c6', fontSize: 12, textAlign: 'right', paddingTop: 36, flexShrink: 0 }}>
         {index + 1}
       </span>
 
@@ -76,14 +80,23 @@ function ItemRow({
           src={item.image}
           alt=""
           referrerPolicy="no-referrer"
-          style={{ width: 48, height: 48, objectFit: 'contain', borderRadius: 6, border: '1px solid #eee', background: '#fff', flexShrink: 0 }}
+          title="点击放大看图"
+          onClick={() => onZoom(item.image as string)}
+          style={{
+            width: THUMB, height: THUMB, objectFit: 'contain', borderRadius: 8,
+            border: '1px solid #eee', background: '#fff', flexShrink: 0, cursor: 'zoom-in',
+          }}
         />
       ) : (
         <div
           title="该来源本次未采集图片"
-          style={{ width: 48, height: 48, borderRadius: 6, background: '#f6f6f8', border: '1px dashed #e2e2e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          style={{
+            width: THUMB, height: THUMB, borderRadius: 8, background: '#f6f6f8',
+            border: '1px dashed #e2e2e8', display: 'flex', alignItems: 'center',
+            justifyContent: 'center', flexShrink: 0,
+          }}
         >
-          <ImageOff size={16} color="#c2c2cc" />
+          <ImageOff size={20} color="#c2c2cc" />
         </div>
       )}
 
@@ -183,6 +196,16 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [lowOnly, setLowOnly] = useState(false);
   // 每平台显示条数：默认 10（全平台混排会被最低价那家垄断）
   const [topN, setTopN] = useState(10);
+
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
+
+  // 放大图支持 Esc 关闭
+  useEffect(() => {
+    if (!zoomImage) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setZoomImage(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomImage]);
 
   const handleOpenInApp = useCallback(
     async (item: ShapedItem) => {
@@ -833,6 +856,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                     index={i}
                     onOpenInApp={handleOpenInApp}
                     onCopy={handleCopy}
+                    onZoom={setZoomImage}
                   />
                 ))
               )}
@@ -854,6 +878,24 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           任务执行中{queue?.keyword ? `：${queue.keyword}` : ''}（已 {queue?.elapsedSeconds ?? 0} 秒）。
           被限流的平台会自动排队，**不需要重复点击**；排队期间提交新查询会被拒绝。
         </Notice>
+      )}
+
+      {/* 点缩略图放大看图：1688 主图在 96px 下看不清细节 */}
+      {zoomImage && (
+        <div
+          onClick={() => setZoomImage(null)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(16,16,24,0.72)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out',
+          }}
+        >
+          <img
+            src={zoomImage}
+            alt=""
+            referrerPolicy="no-referrer"
+            style={{ maxWidth: '88vw', maxHeight: '86vh', borderRadius: 12, background: '#fff', boxShadow: '0 18px 60px rgba(0,0,0,0.4)' }}
+          />
+        </div>
       )}
     </div>
   );

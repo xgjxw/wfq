@@ -35,6 +35,7 @@ config/local.json
 /frontend/screenshots/
 /frontend/test-results/
 /frontend/playwright-report/
+/frontend/tsconfig.tsbuildinfo
 # Generated from data/local.sqlite3 by tools/export_frontend_snapshots.py
 /frontend/public/snapshots.json
 /frontend/public/latest-run.json
@@ -52,3 +53,9 @@ config/local.json
 /desktop/build/certs/*.pfx
 /desktop/build/certs/*.p12
 /dist-installer/SHA256SUMS.txt
+
+# 前端热更新发布目录（manifest + zip，属于产物不入库）
+/releases/
+
+# 安装包产物
+/dist-installer/

@@ -26,8 +26,12 @@ const LEVELS = ['debug', 'info', 'warn', 'error'];
 const LEVEL_RANK = { debug: 10, info: 20, warn: 30, error: 40 };
 const MAX_MEMORY = 3000;
 
-const ROOT = path.resolve(__dirname, '..');
-const LOG_DIR = path.join(ROOT, 'data', 'logs');
+// 日志目录必须走 PATHS.LOG_DIR（%APPDATA%/wangfengqi-desktop/data/logs）。
+// 早先这里是 path.resolve(__dirname, '..') + '/data/logs'，开发态没问题，
+// 但安装后 __dirname 在 app.asar 里，实际写到了 <安装目录>/resources/data/logs ——
+// 绕过了「运行时状态一律不写程序目录」的约定（装到 C:\Program Files 时直接写失败）。
+const PATHS = require('./paths.cjs');
+const LOG_DIR = PATHS.LOG_DIR;
 
 let memory = [];
 let listeners = [];

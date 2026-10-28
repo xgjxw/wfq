@@ -473,6 +473,35 @@ export function platformKind(id: string): PlatformKind {
 
 // ───────────────────────── Electron 桥 ─────────────────────────
 
+/** 前端热更新：当前生效版本与配置 */
+export type FrontendUpdateStatus = {
+  configured: boolean;
+  source: string;
+  autoCheck: boolean;
+  configPath: string;
+  dev: boolean;
+  local: { version: string | null; builtAt: string; bundle: string | null; dir: string } | null;
+  hot: { version: string | null; builtAt: string; bundle: string | null; dir: string } | null;
+};
+
+/** 前端热更新：一次检查的结果 */
+export type FrontendUpdateCheck = {
+  configured: boolean;
+  source: string;
+  available: boolean;
+  message: string;
+  local: { version: string | null; builtAt: string; bundle: string | null; dir: string } | null;
+  remote: {
+    version: string | null;
+    builtAt: string | null;
+    commit: string;
+    bundle: string;
+    notes: string;
+    size: number | null;
+  } | null;
+  hotActive?: boolean;
+};
+
 declare global {
   interface Window {
     electronAPI?: {
@@ -563,6 +592,15 @@ declare global {
         dev: boolean;
       }>;
       relaunchApp?: (page?: string) => Promise<{ ok: boolean }>;
+      updates?: {
+        status: () => Promise<FrontendUpdateStatus>;
+        check: () => Promise<FrontendUpdateCheck>;
+        apply: () => Promise<{ ok: boolean; message: string; reloadRequired?: boolean }>;
+        rollback: () => Promise<{ ok: boolean; message: string }>;
+        setSource: (source: string) => Promise<{ ok: boolean; source: string }>;
+        onAvailable: (cb: (info: FrontendUpdateCheck) => void) => () => void;
+        onStage: (cb: (payload: { stage: string; detail?: Record<string, unknown> }) => void) => () => void;
+      };
       copyText?: (text: string) => Promise<{ ok: boolean; length?: number }>;
       searchPlatform: (platformId: string, keyword: string, limit: number) => Promise<ElectronSearchResult>;
       searchPlatforms?: (

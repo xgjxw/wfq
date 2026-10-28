@@ -176,6 +176,11 @@ function usage() {
     wfq state --platform 1688 | quota | window-diag | logs [--level warn]
     wfq open --platform 1688
 
+  前端热更新（改的是 resources/frontend 那套静态文件，不重装）:
+    wfq update           看当前版本与有没有新版
+    wfq update --check   强制查一次更新源
+    wfq update --apply   下载 + 校验 + 切换 + 重载窗口
+
   输出: --format text|table|md|share|json   --no-color   --save out.md
   退出码: 0 有推荐 / 2 只有可行 / 3 全没空间 / 4 没归组或没候选 / 6 已有任务在跑`);
 }
@@ -382,6 +387,38 @@ async function main() {
       }
       const sm = payload.summary || {};
       return !sm.groupCount ? 4 : sm.recommendedCount > 0 ? 0 : sm.conservativePositiveCount > 0 ? 2 : 3;
+    }
+
+    case 'update': {
+      if (has('apply')) {
+        const r = await rpc('update-apply', {});
+        if (fmt === 'json') { console.log(JSON.stringify(r, null, 2)); return r.ok ? 0 : 7; }
+        console.log(r.ok ? `✓ ${r.message}` : `✗ ${r.message}`);
+        if (r.applied) {
+          console.log(`  已切换到 ${r.applied.version || '（无版本号）'} · ${r.applied.builtAt} · ${r.applied.bundle || ''}`);
+          console.log('  窗口已重新加载，不需要重启进程');
+        }
+        return r.ok ? 0 : 7;
+      }
+      // 先拿状态（本机是哪一版），配了源再顺手查一次，省得敲两遍
+      const status = await rpc('update-status', {});
+      const r = status.configured ? await rpc('update-check', {}) : status;
+      r.local = r.local || status.local;
+      if (fmt === 'json') { console.log(JSON.stringify(r, null, 2)); return 0; }
+      if (!r.configured) {
+        console.log('未配置更新源。');
+        console.log(`  在 ${r.configPath} 里写：{ "source": "https://你的地址/releases" }`);
+        console.log('  source 也可以填局域网目录，例如 \\nas\\share\\wfq-releases');
+        return 5;
+      }
+      const local = r.local || (r.local === null ? null : null);
+      const localLine = local ? `${local.version || '（无版本号）'} · ${local.builtAt} · ${local.bundle || ''}` : '（读不到）';
+      console.log(`更新源 ${r.source}`);
+      console.log(`本机   ${localLine}`);
+      if (r.remote) console.log(`远端   ${r.remote.version || '（无版本号）'} · ${r.remote.builtAt || ''} · ${r.remote.bundle || ''}`);
+      console.log(r.message || (r.available ? '发现新构建' : '已是最新'));
+      if (r.available) console.log('\n执行 wfq update --apply 立即更新（不重启进程）');
+      return r.available ? 2 : 0;
     }
 
     case 'quota': {

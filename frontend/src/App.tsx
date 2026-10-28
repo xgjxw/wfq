@@ -6,6 +6,7 @@ import type { Page } from './domain';
 import { PlatformsPage } from './PlatformsPage';
 import { ComparePage } from './ComparePage';
 import { LogsPage } from './LogsPage';
+import { UpdatePill } from './UpdatePill';
 
 const navigation = [
   // 三个导航图标取同一视觉家族（等重线条、同为「物件」类），
@@ -137,6 +138,7 @@ export default function App() {
                 核心待重启
               </span>
             )}
+            <UpdatePill notify={notify} />
             <button
               className="button ghost small"
               onClick={reloadPage}

@@ -38,9 +38,11 @@ let port = null;
  * 允许通过 RPC 调用的动作。
  * 新增能力时在这里登记，CLI 与 Python 就能直接复用。
  */
-function buildHandlers(core) {
+function buildHandlers(core, extraHandlers) {
   return {
     ping: async () => ({ ok: true, chromium: core.chromiumVersion() }),
+    // 主进程注入的扩展动作（例如前端热更新：它要动 BrowserWindow，核心层管不了）
+    ...(extraHandlers || {}),
     'platform-list': async () => core.listPlatforms(),
     'login-state': async () => core.loginState(),
     'env-audit': async ({ platform } = {}) => core.envAudit(platform || null),
@@ -113,13 +115,14 @@ function readJsonBody(req, limitBytes = 1024 * 256) {
 /**
  * 启动本机 RPC。
  * @param {object} core 核心层
+ * @param {object} [extraHandlers] 主进程注入的动作（如 update-apply，需要窗口能力）
  * @returns {Promise<{port:number, token:string, file:string}>}
  */
-async function start(core) {
+async function start(core, extraHandlers) {
   if (server) return { port, token, file: PORT_FILE };
 
   token = crypto.randomBytes(16).toString('hex');
-  const handlers = buildHandlers(core);
+  const handlers = buildHandlers(core, extraHandlers);
 
   server = http.createServer(async (req, res) => {
     const send = (code, obj) => {

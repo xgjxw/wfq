@@ -26,6 +26,7 @@ const localApi = require('./local_api.cjs');
 const matchStore = require('./matches.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
+const updater = require('./updater.cjs');
 
 let mainWindow = null;
 
@@ -58,26 +59,41 @@ const PROCESS_STARTED_AT = Date.now();
 /**
  * 前端构建产物位置。
  * 开发态：<项目>/frontend/dist/index.html
- * 打包态：由 electron-builder 的 extraResources 放到 <resources>/frontend/dist
- *         （__dirname 在 asar 内部，../frontend/dist 不存在）
+ * 打包态：由 electron-builder 的 extraResources 放到 <resources>/frontend/dist；
+ *         另有前端热更新那份在 %APPDATA%/wangfengqi-desktop/frontend/dist，谁新用谁
  */
 function resolveDistPath() {
-  const candidates = [
-    path.resolve(__dirname, '../frontend/dist/index.html'),
-    path.join(process.resourcesPath || '', 'frontend', 'dist', 'index.html'),
-    path.resolve(__dirname, 'frontend/dist/index.html'),
-  ];
-  for (const c of candidates) {
+  const candidates = [];
+
+  // 开发态：仓库里的构建产物优先（改完 npm run build 立刻能看）。
+  // 注意一定要用 app.isPackaged 卡住：打包后 __dirname 在 asar 根，
+  // 它的 ../frontend/dist 正好等于 resources/frontend/dist（随包那份），
+  // 若当成"开发态"插到队首，热更新就永远生效不了（表现为更新成功但界面还是旧的）。
+  const devDist = path.resolve(__dirname, '../frontend/dist');
+  if (!app.isPackaged && fs.existsSync(path.join(devDist, 'index.html'))) candidates.push(devDist);
+
+  // 打包态：随包那份 vs 前端热更新那份，按 build.json 的 builtAt 取新的。
+  // 热更新落在 userData（不在安装目录），所以安装目录只读也没关系；
+  // 重装安装包后随包版本变新时，这里会自动改回用随包那份，不会卡在旧热更新上。
+  const bundledDist = path.join(process.resourcesPath || '', 'frontend', 'dist');
+  const hotDist = updater.ACTIVE_DIST;
+  const newest = updater.pickNewest([bundledDist, hotDist]);
+  if (newest) candidates.push(newest.dir);
+  candidates.push(bundledDist, path.resolve(__dirname, 'frontend/dist'));
+
+  for (const dir of candidates) {
     try {
-      if (c && fs.existsSync(c)) return c;
+      const file = path.join(dir, 'index.html');
+      if (fs.existsSync(file)) return file;
     } catch {
       /* 忽略 */
     }
   }
-  return candidates[0];
+  return path.join(devDist, 'index.html');
 }
 
-const DIST_PATH = resolveDistPath();
+/** 当前生效的前端入口（热更新后会重新算，所以不是 const） */
+let DIST_PATH = resolveDistPath();
 // 统一品牌图标：侧边栏、浏览器标签、任务栏用同一份字形
 const APP_ICON = path.resolve(__dirname, 'assets/icon.png');
 
@@ -268,6 +284,113 @@ ipcMain.handle('app-info', async () => {
   };
 });
 
+/** 随包的前端目录（有热更新时它可能被 userData 那份比下去） */
+function bundledDistDir() {
+  return path.join(process.resourcesPath || '', 'frontend', 'dist');
+}
+
+/**
+ * 前端热更新：装完重新算一次入口再加载。
+ * 不用 location.reload() —— 那样只会把旧文件重读一遍，看不到新版本。
+ */
+async function loadNewestDist() {
+  DIST_PATH = resolveDistPath();
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: true };
+  let hash = '';
+  try {
+    hash = new URL(mainWindow.webContents.getURL()).hash.replace(/^#/, '');
+  } catch {
+    /* 忽略 */
+  }
+  const loaded = updater.readBuildInfo(path.dirname(DIST_PATH));
+  logger.info('app', 'load-dist', `加载构建产物 ${DIST_PATH}`, {
+    detail: {
+      reason: 'frontend-update',
+      builtAt: loaded ? loaded.builtAt : null,
+      bundle: loaded ? loaded.bundle : null,
+    },
+  });
+  await mainWindow.loadFile(DIST_PATH, hash ? { hash } : undefined);
+  return { ok: true };
+}
+
+// ── 前端热更新（通道 A：只换 resources/frontend 那套静态文件，不动 asar） ──
+/** 状态：当前生效的是随包那份还是热更新那份 */
+function frontendStatus() {
+  const cfg = updater.readConfig();
+  const info = updater.pickNewest([bundledDistDir(), updater.ACTIVE_DIST]);
+  return {
+    configured: Boolean(String(cfg.source || '').trim()),
+    source: cfg.source || '',
+    autoCheck: cfg.autoCheck !== false,
+    configPath: updater.CONFIG_PATH,
+    dev: !app.isPackaged,
+    local: info
+      ? { version: info.version, builtAt: info.builtAt, bundle: info.bundle, dir: info.dir }
+      : null,
+    hot: updater.activeBuildInfo(),
+  };
+}
+
+async function checkFrontendUpdate() {
+  const r = await updater.check({ bundledDistDir: bundledDistDir() });
+  logger.info('app', 'update-check', r.message, { detail: { available: r.available, source: r.source } });
+  return r;
+}
+
+async function applyFrontendUpdate() {
+  const r = await updater.apply({
+    bundledDistDir: bundledDistDir(),
+    onStage: (stage, detail) => {
+      logger.info('app', 'update-apply', `前端热更新：${stage}`, { detail });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update-stage', { stage, detail });
+      }
+    },
+  });
+  if (r.ok) await loadNewestDist();
+  return r;
+}
+
+async function rollbackFrontendUpdate() {
+  const r = updater.rollback();
+  if (r.ok) await loadNewestDist();
+  return r;
+}
+
+const frontendHandlers = {
+  'update:status': () => frontendStatus(),
+  'update:check': () => checkFrontendUpdate(),
+  'update:apply': () => applyFrontendUpdate(),
+  'update:rollback': () => rollbackFrontendUpdate(),
+};
+
+for (const [channel, fn] of Object.entries(frontendHandlers)) {
+  ipcMain.handle(channel, async () => fn());
+}
+
+ipcMain.handle('update:set-source', async (_e, source) => {
+  const cfg = updater.writeConfig({ source: String(source || '').trim() });
+  logger.info('app', 'update-source', `更新源设为 ${cfg.source || '（空）'}`);
+  return { ok: true, source: cfg.source };
+});
+
+/** 启动后静默检查一次：有新版本才提醒，不打扰 */
+async function autoCheckUpdates() {
+  if (!app.isPackaged) return;
+  const cfg = updater.readConfig();
+  if (cfg.autoCheck === false || !String(cfg.source || '').trim()) return;
+  try {
+    const r = await updater.check({ bundledDistDir: bundledDistDir() });
+    logger.info('app', 'update-auto-check', r.message, { detail: { available: r.available } });
+    if (r.available && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('update-available', r);
+    }
+  } catch (err) {
+    logger.warn('app', 'update-auto-check-fail', err.message);
+  }
+}
+
 /** 重启核心：重新加载主进程代码（core / crawler / local_api 都被 require 缓存住了） */
 ipcMain.handle('app-relaunch', async (_e, page) => {
   logger.info('app', 'relaunch', `重启核心（恢复到页面 ${page || 'platforms'}）`);
@@ -325,13 +448,21 @@ app.whenReady().then(async () => {
 
   // 本机 RPC：CLI 与 Python 通过它拿到同一份会话，不再另起进程抢 Cookie 库
   try {
-    const ep = await localApi.start(core);
+    const ep = await localApi.start(core, {
+      // 前端热更新：给 CLI 用，和界面按钮走同一个函数
+      'update-status': () => frontendStatus(),
+      'update-check': () => checkFrontendUpdate(),
+      'update-apply': () => applyFrontendUpdate(),
+    });
     logger.info('ipc', 'rpc-ready', `CLI / Python 可接入：127.0.0.1:${ep.port}`);
   } catch (err) {
     logger.error('ipc', 'rpc-start-fail', `本机 RPC 启动失败：${err.message}`);
   }
 
   createMainWindow();
+
+  // 前端热更新：等窗口出来了再查，免得抢启动资源
+  setTimeout(() => void autoCheckUpdates(), 5000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();

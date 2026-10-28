@@ -34,8 +34,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   appInfo: () => ipcRenderer.invoke('app-info'),
   windowDiag: () => ipcRenderer.invoke('window-diag'),
   relaunchApp: (page) => ipcRenderer.invoke('app-relaunch', page),
-  collect: (opts) => ipcRenderer.invoke('collect', opts),
-  compareConfirmed: (opts) => ipcRenderer.invoke('compare-confirmed', opts),
+  collect: (opts) => ipcRenderer.invoke('collect', opts),  compareConfirmed: (opts) => ipcRenderer.invoke('compare-confirmed', opts),
   markSource: (item, note) => ipcRenderer.invoke('source-mark', { item, note }),
   unmarkSource: (platform, itemId) => ipcRenderer.invoke('source-unmark', { platform, itemId }),
   listSources: () => ipcRenderer.invoke('source-list'),
@@ -43,6 +42,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
   exportCompare: (opts) => ipcRenderer.invoke('compare-export', opts),
   listMatches: () => ipcRenderer.invoke('match-list'),
   removeMatch: (pair) => ipcRenderer.invoke('match-remove', pair),
+
+  // ── 前端热更新（只换静态资源，不重装、不动核心）──
+  updates: {
+    status: () => ipcRenderer.invoke('update:status'),
+    check: () => ipcRenderer.invoke('update:check'),
+    apply: () => ipcRenderer.invoke('update:apply'),
+    rollback: () => ipcRenderer.invoke('update:rollback'),
+    setSource: (source) => ipcRenderer.invoke('update:set-source', source),
+    onAvailable: (cb) => {
+      const handler = (_e, info) => cb(info);
+      ipcRenderer.on('update-available', handler);
+      return () => ipcRenderer.removeListener('update-available', handler);
+    },
+    onStage: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on('update-stage', handler);
+      return () => ipcRenderer.removeListener('update-stage', handler);
+    },
+  },
 
   // ── 任务队列 ───────────────────────────────
   queueState: () => ipcRenderer.invoke('queue-state'),

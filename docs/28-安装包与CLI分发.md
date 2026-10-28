@@ -52,6 +52,69 @@ npx electron-builder --win nsis
 
 ---
 
+## 2.1 更新「已安装」的客户端（重要）
+
+安装后代码分两半：`resources/app.asar`（主进程/核心层，只读）和
+`resources/frontend/dist`（前端，asar 外面，随时可换）。所以升级分两条路：
+
+| 改了什么 | 怎么更新 |
+|---|---|
+| 只改前端（`frontend/src`、`public`、样式） | 跑 `tools/update_installed_frontend.bat`，然后在客户端窗口 **Ctrl+R**。不用重打包、不用重装 |
+| 改了 `desktop/*.cjs`（主进程、核心层、提取器）或 `cli/` | 必须重打包重装，见下方流程 |
+
+### 前端热替换（日常 99% 的情况）
+
+```powershell
+# 定位安装目录 → 构建 → 校验 → 备份 → 镜像覆盖 → 自检
+D:/望风起/tools/update_installed_frontend.bat
+
+# 其它开关：-SkipBuild 源码没变只重推；-DryRun 只看计划不动文件；-Restart 覆盖后自动重启
+D:/望风起/tools/update_installed_frontend.bat -SkipBuild
+```
+
+它把下面这些坑都处理掉了：
+
+- **安装目录不写死**：依次查 `WFQ_INSTALL_DIR` 环境变量 → 注册表卸载项（`DisplayName` 含望风起）
+  → `%LOCALAPPDATA%/Programs/望风起` → `D:/tools/wangfengqi-desktop`；用
+  `resources/app.asar` + `resources/frontend/dist` 两者同时存在作为判定依据。
+- **不把过期产物装上去**：`-SkipBuild` 时会比对 `dist` 与 `src/public` 的 mtime，dist 旧则直接失败（退出码 14）。
+- **可回滚**：覆盖前备份为 `dist.bak-<时间戳>`，默认留最近 3 份，失败时会给出一行回滚命令。
+- **自检**：比对 `index.html` 里的 bundle 哈希和文件大小，不匹配就报错（退出码 13），不会出现「提示成功但其实是旧版」。
+- **不碰用户数据**：`%APPDATA%/wangfengqi-desktop/data` 完全不参与。
+- **客户端在跑也能换**：文件在 asar 外面，只是旧页面不会自动重载，需 Ctrl+R（或 `-Restart`）。
+
+退出码：`0` 成功 / `10` 找不到安装目录 / `11` 构建失败 / `12` 复制失败 /
+`13` 自检失败 / `14` dist 过期 / `15` 环境不对。
+
+### 重打包重装（改了主进程）
+
+一条命令（`tools/build_installer.ps1`）：
+
+```powershell
+D:/望风起/tools/build_installer.ps1 -Version 0.1.2 -Restart
+```
+
+它串起了下面这些步骤，任何一步失败都以非零退出码中止：
+
+1. `npm run build` 构建前端（`-SkipFrontend` 可跳过）
+2. 改 `desktop/package.json` + `package-lock.json` 的版本号（不升版本 → 控制面板里还是旧号）
+3. 找签名证书：本机证书库 `CN=望风起`（带私钥）优先，否则用 `CSC_LINK` / `CSC_KEY_PASSWORD`
+4. `electron-builder --win nsis`（自动带国内镜像），产物 `dist-installer/望风起-<版本>-安装包.exe`
+5. `Get-AuthenticodeSignature` 校验签名，非 `Valid` 会告警（自签证书的能力边界见 docs/29）
+6. **结束正在运行的客户端**（文件占用会导致覆盖安装失败）
+7. `安装包 /S /D=<原安装目录>` 静默覆盖安装
+8. 校验控制面板版本号 + `resources/frontend/dist` 的 bundle 与刚构建的一致
+
+只打包不装：加 `-NoInstall`；只想看计划：加 `-DryRun`。
+
+> 已有的 `dist.bak-*` 手工备份会在覆盖安装时被清掉（NSIS 只管自己装的那部分），
+> 需要留证据就在安装前自己拷出去。
+
+覆盖安装会用安装包里的 `frontend/dist` 重置前端，所以不需要再手动拷一次；
+用户数据在 `%APPDATA%/wangfengqi-desktop/data`，`deleteAppDataOnUninstall: false` 保证不丢。
+
+---
+
 ## 3. CLI 分发（`npx`）
 
 ### 设计取舍：**不打包 Electron**
@@ -128,3 +191,5 @@ npx wangfengqi-cli collect --keyword 保温杯 --platforms 1688,taobao
 | `desktop/main.cjs` | `resolveDistPath()` 兼容打包态与开发态 |
 | `cli/wfq.js` | npx CLI 入口（纯 Node，走 RPC） |
 | `cli/scripts/sync-render.js` | 渲染器同步与漂移检查 |
+| `tools/update_installed_frontend.bat` | 已安装客户端的前端热替换（改前端后必跑） |
+| `tools/update_installed_frontend.ps1` | 热替换的实际逻辑：定位目录 / 构建 / 备份 / 覆盖 / 自检 |
