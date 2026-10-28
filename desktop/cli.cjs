@@ -130,6 +130,9 @@ function usage() {
     '      --sort price-asc|price-desc|sales|default   --top 10   （按平台各自排序，默认价格升序）',
     '',
     '  ── 智能比价（三步，顺序固定）──',
+    '  ⚠ 推荐用 Python 入口：python -m wangfengqi platform <子命令>',
+    '    （-m wangfengqi 与下面的 npx electron cli.cjs 是同一套核心；Python 侧已处理',
+    '      Electron 会吃掉某些参数的问题，参数随便排都不会失效）',
     '  npx electron cli.cjs collect --keyword 抽水器 [--platforms 1688,jd] [--limit 12] [--detail-top 3]',
     '  npx electron cli.cjs collect --id <历史id>            （复用搜索历史，不重新拉列表）',
     '      第 1 步：只拉候选，不做任何同款判断（结果落盘，供第 3 步复用）',
@@ -137,10 +140,16 @@ function usage() {
     '  npx electron cli.cjs mark   --platform 1688 --item-id 1069730314007',
     '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
     '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
-    '  npx electron cli.cjs confirm --source 1688:1069730314007 --tgt jd:100281711627 [--reason 看图确认]',
-    '  npx electron cli.cjs reject  --source 1688:1069730314007 --tgt jd:100281711627',
     '  npx electron cli.cjs matches',
     '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
+    '',
+    '  ── 以下两个是内部接口，不建议直接调用 ──',
+    '  npx electron cli.cjs confirm --source 1688:1069730314007 --tgt jd:100281711627',
+    '  npx electron cli.cjs reject  --source 1688:1069730314007 --tgt jd:100281711627',
+    '      为什么：Electron/Chromium 会吃掉部分开关后的参数。实测命令行里出现',
+    '      `--target <值>` 之后的所有参数会消失，主进程连脚本都不加载（exit 127 无输出）。',
+    '      所以这组旗标改成了 --tgt，且只保证最短形式可用。',
+    '      请改用：python -m wangfengqi platform confirm --source 1688:1069... --target jd:1002...',
     '  npx electron cli.cjs compare-confirmed [--mode dropship|stock] [--format text|table|json] [--export] [--out-dir DIR]',
     '      第 3 步：只对人工确认过的配对核算（未核对的不参与）',
     '',
@@ -551,6 +560,10 @@ app.whenReady().then(async () => {
       return;
 
     } else if (cmd === 'confirm' || cmd === 'reject') {
+      // 这是内部接口：Electron 会吃掉某些开关后的参数，只有最短形式可靠。
+      // 提示走 stderr，不污染 stdout，管道处理不受影响。
+      process.stderr.write('提示：confirm/reject 是内部接口，建议改用 '
+        + 'python -m wangfengqi platform ' + cmd + ' --source <平台:id> --target <平台:id>\n');
       const src = String(flag('source') || '');
       const tgt = String(flag('tgt') || '');
       if (!src.includes(':') || !tgt.includes(':')) {
