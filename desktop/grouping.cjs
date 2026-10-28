@@ -21,6 +21,8 @@ const DEFAULTS = {
   weightImage: 0.6,
   weightTitle: 0.4,
   noImagePenalty: 0.9, // 没有主图 hash 时，置信度打折
+  imageVeto: 0.6, // 两边都有主图 hash 且相似度低于它 → 一票否决
+  titleNeedsImage: 0.85, // 标题极像但没有主图证据 → 只能给"待确认"
 };
 
 /** 中文按二字组切，英文数字按词切 */
@@ -156,6 +158,10 @@ function pairDecision(a, b, opts = {}) {
   if (a.imageHash && b.imageHash) imageSim = imageHash.similarity(a.imageHash, b.imageHash);
 
   const conflicts = specConflicts(a, b);
+  // 两边都有主图 hash 且不像 → 同标题也可能是不同商品（G19 就是标题一模一样、主图不同）
+  if (imageSim != null && imageSim < cfg.imageVeto) {
+    conflicts.push(`主图不像（相似 ${(imageSim * 100).toFixed(0)}%）`);
+  }
 
   let score;
   let basis;
@@ -173,11 +179,26 @@ function pairDecision(a, b, opts = {}) {
   reasons.push(`标题重合 ${(titleSim * 100).toFixed(0)}%`);
   if (conflicts.length) reasons.push(...conflicts);
 
+  // 没有主图 hash、但标题极像：可能是同款，也可能是「标题抄了、图不一样」。
+  // 这种只能给"待确认"，不让它冒充确定结论。
+  const needsImageCheck = imageSim == null && titleSim >= cfg.titleNeedsImage && conflicts.length === 0;
+
   const same = conflicts.length === 0 && score >= cfg.threshold;
-  const confBase = imageSim != null ? score : score * cfg.noImagePenalty;
+  let confBase = imageSim != null ? score : score * cfg.noImagePenalty;
+  if (needsImageCheck) confBase = Math.min(confBase, 0.5); // 压低，界面显示"待确认"
   const confidence = Math.max(0, Math.min(1, conflicts.length ? Math.min(confBase, 0.35) : confBase));
 
-  return { same, score: Number(score.toFixed(3)), confidence: Number(confidence.toFixed(3)), titleSim: Number(titleSim.toFixed(3)), imageSim, conflicts, basis, reasons };
+  return {
+    same,
+    needsImageCheck,
+    score: Number(score.toFixed(3)),
+    confidence: Number(confidence.toFixed(3)),
+    titleSim: Number(titleSim.toFixed(3)),
+    imageSim,
+    conflicts,
+    basis,
+    reasons: needsImageCheck ? [...reasons, '缺主图证据，只能待确认'] : reasons,
+  };
 }
 
 /**

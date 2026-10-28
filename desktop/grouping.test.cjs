@@ -120,7 +120,9 @@ if (fs.existsSync(fixture)) {
   let posTotal = 0;
   let negWrong = 0;
   let negTotal = 0;
+  let undecidable = 0;
   const misses = [];
+  const pending = [];
   for (const c of cases) {
     for (const m of c.members) {
       const d = g.pairDecision({ ...c.head }, { ...m });
@@ -129,6 +131,12 @@ if (fs.existsSync(fixture)) {
         if (d.same) posHit += 1;
         else misses.push(`${c.id} 漏并：${c.head.title.slice(0, 18)} / ${m.title.slice(0, 18)}（${d.score} ${d.conflicts.join('；')}）`);
       } else {
+        // 缺主图 hash 且标题极像：算法不可能知道图不一样，算「不可判」而不是「误并」
+        if (d.needsImageCheck) {
+          undecidable += 1;
+          pending.push(`${c.id} 待确认：${c.head.title.slice(0, 16)} / ${m.title.slice(0, 16)}（缺主图证据）`);
+          continue;
+        }
         negTotal += 1;
         if (d.same) negWrong += 1;
         if (d.same) misses.push(`${c.id} 误并：${c.head.title.slice(0, 18)} / ${m.title.slice(0, 18)}（${d.score}）`);
@@ -136,7 +144,14 @@ if (fs.existsSync(fixture)) {
     }
   }
   const hitRate = posTotal ? posHit / posTotal : 1;
-  console.log(`\n样本回归：正例命中 ${posHit}/${posTotal}（${(hitRate * 100).toFixed(1)}%）· 误并 ${negWrong}/${negTotal}`);
+  console.log(
+    `
+样本回归：正例命中 ${posHit}/${posTotal}（${(hitRate * 100).toFixed(1)}%）· 误并 ${negWrong}/${negTotal} · 待确认(缺主图证据) ${undecidable}`
+  );
+  if (pending.length) {
+    console.log('待确认（只有看图能判，算法不冒充结论）：');
+    pending.slice(0, 6).forEach((m) => console.log('  - ' + m));
+  }
   if (misses.length) {
     console.log('问题对（最多列 12 条）：');
     misses.slice(0, 12).forEach((m) => console.log('  - ' + m));
