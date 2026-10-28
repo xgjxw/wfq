@@ -17,6 +17,7 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
   const [auditing, setAuditing] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [dailyRefresh, setDailyRefresh] = useState<boolean>(() => localStorage.getItem('wfq.watch.daily') === '1');
+  const [dailyLastRun, setDailyLastRun] = useState<string | null>(null);
   const [appInfo, setAppInfo] = useState<{ dev: boolean; uptimeSeconds: number } | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -25,6 +26,12 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       if (list) setPlatforms(list);
       const info = await window.electronAPI?.appInfo?.();
       if (info) setAppInfo({ dev: info.dev, uptimeSeconds: info.uptimeSeconds });
+      // 每日刷新开关以 data/settings.json 为准（桌面端没这个方法时退回 localStorage）
+      const st = await window.electronAPI?.settings?.get?.();
+      if (st) {
+        setDailyRefresh(Boolean(st.dailyRefresh?.enabled));
+        setDailyLastRun(st.dailyRefresh?.lastRunAt ?? null);
+      }
     } finally {
       setLoading(false);
     }
@@ -52,10 +59,16 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
     await window.electronAPI?.relaunchApp?.('settings');
   }, [restarting]);
 
-  const toggleDaily = (next: boolean) => {
+  const toggleDaily = async (next: boolean) => {
     setDailyRefresh(next);
     localStorage.setItem('wfq.watch.daily', next ? '1' : '0');
-    notify(next ? '每日刷新已开启（客户端运行时每天刷一次关注）' : '每日刷新已关闭');
+    try {
+      const saved = await window.electronAPI?.settings?.update?.({ dailyRefresh: { enabled: next } });
+      if (saved) setDailyLastRun(saved.dailyRefresh?.lastRunAt ?? null);
+      notify(next ? '每日刷新已开启：客户端运行时每天刷一次关注（关掉客户端就不刷）' : '每日刷新已关闭');
+    } catch (e) {
+      notify('保存失败：' + (e as Error).message);
+    }
   };
 
   return (
@@ -127,8 +140,13 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
           默认「只在你点的时候刷」。打开每日刷新后，客户端运行时每天自动刷一次关注清单（**客户端关着就不刷，不注册系统计划任务**）。
         </p>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={dailyRefresh} onChange={(e) => toggleDaily(e.target.checked)} />
+          <input type="checkbox" checked={dailyRefresh} onChange={(e) => void toggleDaily(e.target.checked)} />
           每天自动刷新一次关注清单
+          {dailyLastRun && (
+            <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>
+              上次 {new Date(dailyLastRun).toLocaleString()}
+            </span>
+          )}
         </label>
         <div style={{ marginTop: 10, fontSize: 11.5, color: '#a0a1ad' }}>
           建议关注清单控制在 30–50 个：1688 大约每 20 分钟只能请求 30 次，清单太大一轮会超过半小时。

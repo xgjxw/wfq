@@ -28,6 +28,8 @@ const watchlist = require('./watchlist.cjs');
 const priceHistory = require('./price_history.cjs');
 const watchRefresh = require('./watch_refresh.cjs');
 const migrations = require('./migrations.cjs');
+const settings = require('./settings.cjs');
+const scheduler = require('./scheduler.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -432,6 +434,10 @@ ipcMain.handle('watch:refresh', async () => {
   return res;
 });
 
+// ── 用户设置（V2 迭代 2：每日刷新开关等）──
+ipcMain.handle('settings:get', async () => settings.read());
+ipcMain.handle('settings:update', async (_e, patch) => settings.write(patch || {}));
+
 // ── 配额快照（健康提示条用：哪个平台这一小时已经用完）──
 ipcMain.handle('quota:snapshot', async () => require('./quota.cjs').snapshot());
 
@@ -500,6 +506,30 @@ app.whenReady().then(async () => {
     logger.info('ipc', 'rpc-ready', `CLI / Python 可接入：127.0.0.1:${ep.port}`);
   } catch (err) {
     logger.error('ipc', 'rpc-start-fail', `本机 RPC 启动失败：${err.message}`);
+  }
+
+  // 每日刷新调度（§4 迭代2 第 7 条）：只在客户端运行时检查，不注册系统计划任务
+  try {
+    const stopScheduler = scheduler.start({
+      core,
+      busy: () => {
+        try {
+          const q = core.queueState();
+          return Boolean(q && q.active);
+        } catch {
+          return false;
+        }
+      },
+      onDone: (res) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send('watch:refreshed', { auto: true, requests: res.requests, updated: res.updated, missing: res.missing });
+        }
+      },
+    });
+    app.on('will-quit', () => stopScheduler());
+    logger.info('app', 'scheduler-started', '每日刷新检查已启动（每 30 分钟看一次开关与时间窗）');
+  } catch (err) {
+    logger.warn('app', 'scheduler-start-fail', `每日刷新调度启动失败：${err.message}`);
   }
 
   createMainWindow();

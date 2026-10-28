@@ -74,6 +74,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     series: (platform, itemId) => ipcRenderer.invoke('history:series', { platform, itemId }),
   },
 
+  // ── 用户设置（V2 迭代 2）──────────────────
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    update: (patch) => ipcRenderer.invoke('settings:update', patch),
+  },
+
   // ── 配额（V2 迭代 2 健康提示条用）──────────
   quota: {
     snapshot: () => ipcRenderer.invoke('quota:snapshot'),

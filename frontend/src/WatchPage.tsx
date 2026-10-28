@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Star, Trash2, ExternalLink } from 'lucide-react';
-import { Badge, Empty, Notice, PageHeading, Platform } from './components';
-import type { WatchEstimate, WatchItem, WatchRefreshResult } from './domain';
+import { Badge, Empty, Modal, Notice, PageHeading, Platform } from './components';
+import { PriceChart } from './PriceChart';
+import type { PricePoint, WatchEstimate, WatchItem, WatchRefreshResult } from './domain';
 
 /**
  * 关注页（V2 迭代 2 · P1）
@@ -18,6 +19,10 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Record<string, { days: number; min: number | null; lastAt: string | null }>>({});
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(() => localStorage.getItem('wfq.watch.lastRefresh'));
+  // 点一行 → 右侧抽屉看价格曲线（§5.4）
+  const [detail, setDetail] = useState<WatchItem | null>(null);
+  const [detailPoints, setDetailPoints] = useState<PricePoint[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const load = useCallback(async () => {
     if (!api) {
@@ -56,6 +61,20 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const openDetail = useCallback(async (item: WatchItem) => {
+    setDetail(item);
+    setDetailPoints([]);
+    setDetailLoading(true);
+    try {
+      const res = await window.electronAPI?.history?.series?.(item.platform, item.itemId);
+      setDetailPoints(res?.points || []);
+    } catch (e) {
+      notify('读取价格历史失败：' + (e as Error).message);
+    } finally {
+      setDetailLoading(false);
+    }
+  }, [notify]);
 
   const handleRefresh = useCallback(async () => {
     if (!api) return;
@@ -176,13 +195,14 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
                           <div style={{ width: 40, height: 40, borderRadius: 8, background: '#f6f6f8', border: '1px dashed #e2e2e8' }} />
                         )}
                         <div style={{ minWidth: 0 }}>
-                          {it.url ? (
-                            <a href={it.url} target="_blank" rel="noreferrer" style={{ color: '#1b1b26', textDecoration: 'none' }}>
-                              {it.title || '(无标题)'} <ExternalLink size={11} color="#b8b9c6" />
-                            </a>
-                          ) : (
-                            <span>{it.title || '(无标题)'}</span>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => void openDetail(it)}
+                            title="打开价格曲线"
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#1b1b26', fontSize: 13, textAlign: 'left' }}
+                          >
+                            {it.title || '(无标题)'}
+                          </button>
                           <div style={{ fontSize: 11.5, color: '#a0a1ad' }}>加入于 {String(it.addedAt).slice(0, 10)}</div>
                         </div>
                       </div>
@@ -200,7 +220,10 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
                     <td style={{ padding: '10px 10px', color: '#8a8b9c', fontSize: 12 }}>
                       {st?.lastAt ? String(st.lastAt).slice(5, 16).replace('T', ' ') : '—'}
                     </td>
-                    <td style={{ padding: '10px 10px' }}>
+                    <td style={{ padding: '10px 10px', display: 'flex', gap: 4 }}>
+                      <button className="button ghost small" onClick={() => void openDetail(it)} title="价格曲线" style={{ fontSize: 11.5 }}>
+                        曲线
+                      </button>
                       <button
                         className="button ghost small"
                         onClick={() => void handleRemove(it)}
@@ -216,6 +239,22 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {detail && (
+        <Modal title="价格曲线" subtitle={`${detail.platform} · ${detail.title || ''}`} onClose={() => setDetail(null)} drawer>
+          {detailLoading ? (
+            <div style={{ padding: '24px 8px', fontSize: 13, color: '#8a8b9c' }}>读取价格历史…</div>
+          ) : (
+            <PriceChart
+              title={detail.title}
+              platform={detail.platform}
+              points={detailPoints}
+              days={stats[detail.key]?.days ?? 0}
+              onOpenUrl={(url) => void window.electronAPI?.openInApp?.(detail.platform, url)}
+            />
+          )}
+        </Modal>
       )}
 
       <Notice>

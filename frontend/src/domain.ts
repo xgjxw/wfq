@@ -129,6 +129,16 @@ export interface WatchRefreshResult {
   stoppedPlatforms: Record<string, { reason: string; text: string }>;
 }
 
+export interface AppSettings {
+  schemaVersion: number;
+  dailyRefresh: {
+    enabled: boolean;
+    windowStart: string;
+    windowEnd: string;
+    lastRunAt: string | null;
+  };
+}
+
 export interface PricePoint {
   observedAt: string;
   source: string;
@@ -717,6 +727,10 @@ declare global {
         remove: (id: string) => Promise<{ ok: boolean; id: string }>;
         /** V2：价格曲线数据 */
         series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
+      };
+      settings?: {
+        get: () => Promise<AppSettings>;
+        update: (patch: { dailyRefresh?: Partial<AppSettings['dailyRefresh']> }) => Promise<AppSettings>;
       };
       quota?: {
         /** 各平台这一小时的搜索/详情配额（健康提示条用） */
