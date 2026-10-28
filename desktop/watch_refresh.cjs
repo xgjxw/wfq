@@ -64,10 +64,13 @@ function estimate(opts = {}) {
   }
   const platforms = Object.entries(byPlatform).map(([platform, info]) => {
     let remaining = null;
+    let resetInSeconds = 0;
     try {
       if (quota && typeof quota.check === 'function') {
         const c = quota.check(platform, 'search');
-        remaining = typeof c.remaining === 'number' ? c.remaining : null;
+        // quota.check 返回的是 { allowed, used, limit, resetInSeconds }，没有 remaining
+        remaining = c && typeof c.limit === 'number' ? Math.max(0, c.limit - (c.used || 0)) : null;
+        resetInSeconds = (c && c.resetInSeconds) || 0;
       }
     } catch (e) {
       remaining = null;
@@ -77,6 +80,7 @@ function estimate(opts = {}) {
       requests: info.requests,
       items: info.items,
       remaining,
+      resetInSeconds,
       enough: remaining == null ? null : remaining >= info.requests,
     };
   });

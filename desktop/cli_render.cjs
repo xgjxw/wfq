@@ -1255,7 +1255,13 @@ function renderWatchEstimate(payload) {
     lines.push('');
     for (const p of payload.platforms) {
       const left = p.remaining == null ? '配额未知' : `本小时剩 ${p.remaining} 次`;
-      lines.push(`  ${platformName(p.platform)}：需要 ${p.requests} 次 · ${left}${p.enough === false ? '（不够，会被限频）' : ''}`);
+      const warn =
+        p.enough === false
+          ? p.resetInSeconds
+            ? `（不够，约 ${Math.max(1, Math.round(p.resetInSeconds / 60))} 分钟后恢复）`
+            : '（不够，会被限频）'
+          : '';
+      lines.push(`  ${platformName(p.platform)}：需要 ${p.requests} 次 · ${left}${warn}`);
     }
   }
   return lines.join(NL);
