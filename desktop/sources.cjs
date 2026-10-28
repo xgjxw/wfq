@@ -45,7 +45,10 @@ function mark(item, note = '') {
   // 否则列表里只剩 id，没法核对
   if (!item.title || !item.url) {
     try {
-      const snap = require('./core.cjs').readCandidateCache();
+      // 直接读快照文件，不 require core —— 那会形成循环依赖（core → sources），
+      // 拿到的模块是半成品，异常还会被静默吞掉，导致标题一直是空
+      const raw = fs.readFileSync(path.join(PATHS.ROOT, 'data', 'candidates-cache.json'), 'utf8');
+      const snap = JSON.parse(raw);
       const hit = snap && (snap.candidates.sources || []).find(
         (c) => c.platform === item.platform && String(c.itemId) === String(item.itemId)
       );
