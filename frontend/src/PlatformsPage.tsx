@@ -5,6 +5,7 @@ import {
   History, Trash2, RotateCw, Star, StarOff,
 } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
+import { GroupCard, summarizeGroup } from './GroupCard';
 import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
 import {
@@ -221,6 +222,24 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [topN, setTopN] = useState(10);
 
   const [zoomImage, setZoomImage] = useState<string | null>(null);
+
+  // ── 结果区视图（V2 迭代 2 §5.2）：分组 / 平铺，记住上次选择 ──
+  const [view, setView] = useState<'group' | 'flat'>(() => (localStorage.getItem('wfq.search.view') === 'flat' ? 'flat' : 'group'));
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  const switchView = useCallback((next: 'group' | 'flat') => {
+    setView(next);
+    localStorage.setItem('wfq.search.view', next);
+  }, []);
+
+  const toggleGroup = useCallback((key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   // ── 关注清单（V2 迭代 1）：结果行直接加关注，顶部一条汇总 ──
   const [watchKeys, setWatchKeys] = useState<Set<string>>(new Set());
@@ -544,8 +563,15 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const visibleResults = useMemo(() => {
     if (!batch) return [];
     const filter = { pricedOnly, withImageOnly, lowOnly };
+    const priceSort = sortKey === 'price-asc' || sortKey === 'price-desc';
+    const byComparable = (a: ShapedItem, b: ShapedItem) => {
+      const av = typeof a.comparablePrice === 'number' ? a.comparablePrice : Number.POSITIVE_INFINITY;
+      const bv = typeof b.comparablePrice === 'number' ? b.comparablePrice : Number.POSITIVE_INFINITY;
+      return sortKey === 'price-desc' ? bv - av : av - bv;
+    };
     return batch.results.map((row) => {
-      const filtered = sortItems(filterItems(row.shaped || [], filter), sortKey);
+      const sorted = sortItems(filterItems(row.shaped || [], filter), sortKey);
+      const filtered = priceSort ? [...sorted].sort(byComparable) : sorted;
       const shown = topN > 0 ? filtered.slice(0, topN) : filtered;
       return {
         ...row,
@@ -966,63 +992,123 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             </label>
           </div>
 
-          {/* 分平台结果 */}
-          {visibleResults.map((row) => (
-            <div key={row.platform} className="card" style={{ padding: 0, marginBottom: 14, overflow: 'hidden' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 16px', borderBottom: '1px solid #f2f3f5' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                  <Platform name={row.platform} />
-                  <strong style={{ fontSize: 14.5 }}>{row.name || row.platform}</strong>
-                  <Badge tone={row.ok ? 'green' : 'amber'}>
-                    {row.ok ? `${row.shaped?.length || 0} 条` : (row.guard || '失败')}
-                  </Badge>
-                  {row.filteredOut > 0 && (
-                    <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>
-                      显示 {row.shown.length} / {row.shaped?.length || 0} 条
-                    </span>
-                  )}
-                </div>
-                {typeof row.durationMs === 'number' && (
-                  <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>{Math.round(row.durationMs / 1000)}s</span>
-                )}
-              </div>
-
-              {!row.ok ? (
-                <div style={{ padding: '14px 16px' }}>
-                  <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
-                  {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <ShieldAlert size={14} color="#b26a00" />
-                      <span style={{ fontSize: 12.5, color: '#7a4b00' }}>需要你在内置视窗里手动处理一次</span>
-                      <button className="button primary small" onClick={() => void handleGoVerify(row.platform, row.verifyUrl)}>
-                        <ArrowRight size={13} /> 去验证
-                      </button>
-                      <button className="button secondary small" onClick={() => void handleSolveSlider(row.platform)} disabled={solving}>
-                        <RefreshCw size={13} className={solving ? 'spin' : ''} /> 尝试拖滑块
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : row.shown.length === 0 ? (
-                <div style={{ padding: '22px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
-                  当前筛选条件下没有商品
-                </div>
-              ) : (
-                row.shown.map((item, i) => (
-                  <ItemRow
-                    key={`${item.platform}-${item.itemId}`}
-                    item={item}
-                    index={i}
-                    watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                    onToggleWatch={handleToggleWatch}
-                    onOpenInApp={handleOpenInApp}
-                    onCopy={handleCopy}
-                    onZoom={setZoomImage}
-                  />
-                ))
-              )}
+          {/* 结果区工具条：视图切换（记住选择） */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 10px', flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontSize: 12.5, color: '#8a8b9c' }}>
+              {visibleResults.filter((r) => r.ok).length} 个平台 · {visibleResults.reduce((n, r) => n + r.shown.length, 0)} 条
+              {view === 'group' ? ' · 按平台分组' : ' · 平铺'}
+            </span>
+            <div style={{ display: 'inline-flex', border: '1px solid #e4e4ec', borderRadius: 8, overflow: 'hidden' }}>
+              {([['group', '分组'], ['flat', '平铺']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => switchView(k)}
+                  style={{
+                    fontSize: 12, padding: '4px 12px', border: 'none', cursor: 'pointer',
+                    background: view === k ? '#f0eefc' : '#fff',
+                    color: view === k ? '#4b3fd0' : '#6b6c80',
+                    fontWeight: view === k ? 700 : 400,
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          ))}
+          </div>
+
+          {/* 分组结果卡（§5.2）：迭代 2 按平台分组，迭代 3 换成同款组，结构不变 */}
+          {view === 'group'
+            ? visibleResults.map((row) => {
+                const key = row.platform;
+                const { minComparable, minSource } = summarizeGroup(row.shown);
+                return (
+                  <GroupCard
+                    key={key}
+                    model={{
+                      key,
+                      name: row.name || row.platform,
+                      platform: row.platform,
+                      count: row.shaped?.length || 0,
+                      minComparable,
+                      minSource,
+                      durationMs: row.durationMs,
+                      ok: row.ok,
+                    }}
+                    collapsed={collapsed.has(key)}
+                    onToggle={() => toggleGroup(key)}
+                    onCompare={() => {
+                      try {
+                        if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
+                      } catch {
+                        /* 忽略 */
+                      }
+                      window.location.hash = 'compare';
+                    }}
+                    errorSlot={
+                      <div style={{ padding: '14px 16px' }}>
+                        <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
+                        {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <ShieldAlert size={14} color="#b26a00" />
+                            <span style={{ fontSize: 12.5, color: '#7a4b00' }}>需要你在内置视窗里手动处理一次</span>
+                            <button className="button primary small" onClick={() => void handleGoVerify(row.platform, row.verifyUrl)}>
+                              <ArrowRight size={13} /> 去验证
+                            </button>
+                            <button className="button secondary small" onClick={() => void handleSolveSlider(row.platform)} disabled={solving}>
+                              <RefreshCw size={13} className={solving ? 'spin' : ''} /> 尝试拖滑块
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    }
+                  >
+                    {row.shown.length === 0 ? (
+                      <div style={{ padding: '20px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
+                        当前筛选条件下没有商品
+                      </div>
+                    ) : (
+                      row.shown.map((item, i) => (
+                        <ItemRow
+                          key={`${item.platform}-${item.itemId}`}
+                          item={item}
+                          index={i}
+                          watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                          onToggleWatch={handleToggleWatch}
+                          onOpenInApp={handleOpenInApp}
+                          onCopy={handleCopy}
+                          onZoom={setZoomImage}
+                        />
+                      ))
+                    )}
+                  </GroupCard>
+                );
+              })
+            : (() => {
+                const flat = visibleResults.filter((r) => r.ok).flatMap((r) => r.shown);
+                return (
+                  <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                    {flat.length === 0 ? (
+                      <div style={{ padding: '22px 16px', textAlign: 'center', color: '#a0a1ad', fontSize: 13 }}>
+                        当前筛选条件下没有商品
+                      </div>
+                    ) : (
+                      flat.map((item, i) => (
+                        <ItemRow
+                          key={`${item.platform}-${item.itemId}`}
+                          item={item}
+                          index={i}
+                          watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                          onToggleWatch={handleToggleWatch}
+                          onOpenInApp={handleOpenInApp}
+                          onCopy={handleCopy}
+                          onZoom={setZoomImage}
+                        />
+                      ))
+                    )}
+                  </div>
+                );
+              })()}
         </>
       )}
 
