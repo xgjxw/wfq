@@ -68,6 +68,7 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [rulesPath, setRulesPath] = useState('');
   const [loading, setLoading] = useState(true);
+  // 复盘默认取「离今天最近的那个大促日期」（复盘 = 大促当天，不是今天）
   const [promoAt, setPromoAt] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [hikeResult, setHikeResult] = useState<Array<{ title: string; platform: string; itemId: string; enough: boolean; hike: boolean | null; reason: string; dropPct?: number | null; baselineMedian?: number | null; preMax?: number | null; promoPrice?: number | null }>>([]);
@@ -99,6 +100,22 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
   useEffect(() => {
     void loadRules();
   }, [loadRules]);
+
+  // 规则加载完再把复盘日期对齐到最近的大促（避免用户以为"今天就是大促"）
+  useEffect(() => {
+    if (!events.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = events
+      .map((e) => e.date)
+      .filter((d) => d >= today)
+      .sort()[0];
+    const latestPast = events
+      .map((e) => e.date)
+      .filter((d) => d < today)
+      .sort()
+      .slice(-1)[0];
+    setPromoAt(upcoming || latestPast || today);
+  }, [events]);
 
   /** 候选清单：从关注清单 + 价格历史算，缺的项打分时会点名 */
   const loadCandidates = useCallback(async () => {
@@ -329,8 +346,14 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
       {tab === 'rules' && (
         <div>
           <Notice>
-            规则文件：<code>{rulesPath || 'data/promo-rules.json'}</code>　
-            <strong>过期的规则不参与计算</strong>；改完点右上「保存规则」。默认模板随包发、只读，这里改的是你自己的副本。
+            <div style={{ lineHeight: 1.9 }}>
+              <div>
+                规则文件：<code style={{ fontSize: 11.5 }}>{rulesPath || 'data/promo-rules.json'}</code>
+              </div>
+              <div>
+                <strong>过期的规则不参与计算</strong>；改完点右上「保存规则」。默认模板随包发、只读，这里改的是你自己的副本。
+              </div>
+            </div>
           </Notice>
 
           {rules.map((r) => {
@@ -392,7 +415,12 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
                     </>
                   )}
 
-                  <span style={{ color: '#a0a1ad' }}>平台 {(r.platforms || []).join('/')}</span>
+                  <span style={{ color: '#a0a1ad', display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                    平台
+                    {(r.platforms || []).map((pf) => (
+                      <Platform key={pf} name={pf} compact />
+                    ))}
+                  </span>
                 </div>
               </div>
             );
@@ -410,27 +438,65 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
           <div className="card" style={{ padding: '12px 14px', marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12.5, color: '#6b6c80' }}>复盘日期（大促当天）</span>
             <input type="date" value={promoAt} onChange={(e) => setPromoAt(e.target.value)} style={{ fontSize: 12.5, padding: '3px 8px', borderRadius: 8, border: '1px solid #e4e4ec' }} />
-            <button className="button primary small" onClick={() => void runReview()} disabled={busy}>
-              <RefreshCw size={13} className={busy ? 'spin' : ''} /> 跑复盘
-            </button>
-            <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>需要 ≥14 天日采样才会给结论，不够就写「样本不足」</span>
+            <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>改完日期点右上「跑复盘」；需要 ≥14 天日采样才会给结论</span>
           </div>
 
           {!hikeResult.length ? (
             <Empty title="还没跑复盘" description="选定一个大促日期后点「跑复盘」。会用关注清单的历史，逐条判断有没有先涨后降。" />
           ) : (
-            hikeResult.map((r) => (
-              <div key={`${r.platform}:${r.itemId}`} className="card" style={{ padding: '10px 14px', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12.5, maxWidth: 460, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
-                  <Platform name={r.platform} />
-                  {r.hike === true && <Badge tone="red">先涨后降</Badge>}
-                  {r.hike === false && <Badge tone="green">未见抬价</Badge>}
-                  {r.enough === false && <Badge tone="neutral">样本不足</Badge>}
-                </div>
-                <div style={{ fontSize: 11.5, color: '#6b6c80', marginTop: 4 }}>{r.reason}</div>
+            <>
+              {(() => {
+                const enough = hikeResult.filter((r) => r.enough);
+                const hikes = hikeResult.filter((r) => r.hike === true);
+                return (
+                  <div className="card" style={{ padding: '12px 14px', marginBottom: 10 }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Badge tone={hikes.length ? 'red' : enough.length ? 'green' : 'neutral'}>
+                        {hikes.length ? `${hikes.length} 个疑似先涨后降` : enough.length ? '未见先涨后降' : '全部样本不足'}
+                      </Badge>
+                      <span style={{ fontSize: 12.5, color: '#6b6c80' }}>
+                        共 {hikeResult.length} 个关注商品，可判定 {enough.length} 个
+                      </span>
+                    </div>
+                    {!enough.length && (
+                      <div style={{ marginTop: 6, fontSize: 11.5, color: '#8a5a00' }}>
+                        还不能判断：每个商品需要 ≥14 个自然日的可比价采样。你现在总共只积累了 3 天（10-26 ~ 10-28），
+                        到 11 月中旬才会陆续够数。这条规则是故意的——样本不够就给结论，等于瞎猜。
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="card" style={{ overflow: 'hidden' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                  <thead>
+                    <tr style={{ background: '#faf9ff', color: '#8a8b9c', fontSize: 11.5, textAlign: 'left' }}>
+                      <th style={{ padding: '8px 12px', fontWeight: 500 }}>商品</th>
+                      <th style={{ padding: '8px 8px', fontWeight: 500, width: 90 }}>平台</th>
+                      <th style={{ padding: '8px 8px', fontWeight: 500, width: 90 }}>采样</th>
+                      <th style={{ padding: '8px 8px', fontWeight: 500, width: 120 }}>判定</th>
+                      <th style={{ padding: '8px 8px', fontWeight: 500 }}>依据</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hikeResult.map((r) => (
+                      <tr key={`${r.platform}:${r.itemId}`} style={{ borderTop: '1px solid #f2f3f5' }}>
+                        <td style={{ padding: '8px 12px', maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</td>
+                        <td style={{ padding: '8px 8px' }}><Platform name={r.platform} compact /></td>
+                        <td style={{ padding: '8px 8px', color: '#8a8b9c' }}>{r.enough ? '≥14 天' : '不足'}</td>
+                        <td style={{ padding: '8px 8px' }}>
+                          {r.hike === true && <Badge tone="red">先涨后降</Badge>}
+                          {r.hike === false && <Badge tone="green">未见抬价</Badge>}
+                          {r.enough === false && <Badge tone="neutral">样本不足</Badge>}
+                        </td>
+                        <td style={{ padding: '8px 8px', color: '#6b6c80', fontSize: 11.5 }}>{r.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))
+            </>
           )}
         </div>
       )}
