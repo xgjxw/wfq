@@ -152,15 +152,16 @@ function html(escape) {
   const { groups } = loadGroups();
   const judged = readJudgments();
   const total = groups.reduce((n, g) => n + g.items.length, 0);
-  const done = groups.reduce((n, g) => n + g.items.filter((it) => judged[it.key]).length, 0);
+  const done = groups.reduce((n, g) => n + g.items.filter((it) => judged[it.key]).length, 0); // 人已复核
 
   const cards = groups
     .map((g) => {
       const rows = g.items
         .map((it) => {
-          const v = judged[it.key] || it.pi || '';
-          const cls = v === '1' ? 'same' : v === '0' ? 'diff' : '';
-          return `<div class="item ${cls}" data-key="${escape(it.key)}">
+          const human = judged[it.key]; // 只有复核台点过的才算人已判
+          const v = human || it.pi || '';
+          const cls = human ? (human === '1' ? 'same' : 'diff') : 'prefill';
+          return `<div class="item ${cls}" data-key="${escape(it.key)}" data-done="${human ? 1 : 0}">
             <div class="thumb">${
               it.image
                 ? `<img loading="lazy" src="/img?u=${encodeURIComponent(it.image)}&p=${escape(it.platform)}" alt="" onerror="this.parentNode.classList.add('bad')">`
@@ -172,6 +173,7 @@ function html(escape) {
                 <span class="plat">${escape(it.platform)}</span>
                 <span class="price">${it.price == null ? '价格未知' : '¥' + it.price}</span>
                 ${it.sim != null ? `<span class="sim">相似 ${it.sim.toFixed(2)}</span>` : ''}
+                ${!human && it.pi ? `<span class="mine">我预判 ${it.pi === '1' ? '同款' : '不同款'}</span>` : ''}
                 <span class="id">${escape(it.itemId)}</span>
                 ${it.url ? `<a href="${escape(it.url)}" target="_blank" rel="noreferrer">打开链接 ↗</a>` : ''}
               </div>
@@ -216,6 +218,9 @@ header.top strong{font-size:15px}
 .item{display:flex;gap:12px;padding:10px 14px;border-top:1px solid #f7f7fa;align-items:center}
 .item.same{background:#f2fbf6}
 .item.diff{background:#fff7f4}
+.item.prefill{background:#fcfcfe}
+.item.prefill .btns button.on{background:#f3f1ff;border:1px dashed #c9c2f7;color:#4b3fd0;font-weight:400}
+.item .mine{color:#8b8fa3;background:#f4f4f8;border-radius:6px;padding:0 6px;font-size:10.5px}
 .thumb{width:64px;height:64px;flex:0 0 64px;border:1px solid #eee;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .thumb.bad{background:#f6f6f8}
@@ -234,7 +239,7 @@ footer{padding:20px;text-align:center;color:var(--mut);font-size:12px}
 </style></head><body>
 <header class="top">
   <strong>同款分组复核</strong>
-  <span id="stat">已判 ${done}/${total}</span>
+  <span id="stat">已复核 ${done}/${total}</span>
   <div class="bar"><i id="bar"></i></div>
   <span style="color:var(--mut);font-size:12px">点「同款 / 不同款」即可，自动保存</span>
 </header>
@@ -251,9 +256,13 @@ document.addEventListener('click', async (e) => {
     const row = btn.closest('.item');
     const key = row.dataset.key;
     const v = btn.dataset.v;
+    row.dataset.done = '1';
+    row.classList.remove('prefill');
     row.querySelectorAll('.btns button').forEach(b => b.classList.toggle('on', b === btn));
     row.classList.toggle('same', v === '1');
     row.classList.toggle('diff', v === '0');
+    const mine = row.querySelector('.mine');
+    if (mine) mine.remove();
     await save(key, v);
     refreshStat();
     // 自动滚到下一条还没判的
@@ -266,16 +275,20 @@ document.addEventListener('click', async (e) => {
     const gid = all.dataset.group;
     const rows = [...document.querySelectorAll('.item')].filter(el => el.dataset.key.startsWith(gid + '|'));
     for (const row of rows) {
-      row.classList.add('same'); row.classList.remove('diff');
+      row.dataset.done = '1';
+      row.classList.remove('prefill', 'diff');
+      row.classList.add('same');
       row.querySelectorAll('.btns button').forEach(b => b.classList.toggle('on', b.dataset.v === '1'));
+      const mine = row.querySelector('.mine');
+      if (mine) mine.remove();
       await save(row.dataset.key, '1');
     }
     refreshStat();
   }
 });
 function refreshStat(){
-  const done = document.querySelectorAll('.item.same, .item.diff').length;
-  document.getElementById('stat').textContent = '已判 ' + done + '/' + TOTAL;
+  const done = document.querySelectorAll('.item[data-done="1"]').length;
+  document.getElementById('stat').textContent = '已复核 ' + done + '/' + TOTAL;
   document.getElementById('bar').style.width = (100*done/TOTAL).toFixed(1) + '%';
 }
 </script></body></html>`;
