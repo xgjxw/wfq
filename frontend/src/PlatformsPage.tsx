@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, ArrowUpRight, ImageOff,
   MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
-  History, Trash2, RotateCw,
+  History, Trash2, RotateCw, Star, StarOff,
 } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
-import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem } from './domain';
+import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
 import {
   conclusionText, filterItems, listPriceText, lowLabel, moqText, priceKindLabel,
@@ -51,12 +51,17 @@ const THUMB = 96;
 function ItemRow({
   item,
   index,
+  watched,
+  onToggleWatch,
   onOpenInApp,
   onCopy,
   onZoom,
 }: {
   item: ShapedItem;
   index: number;
+  /** 是否已加入关注清单（V2 迭代 1） */
+  watched: boolean;
+  onToggleWatch: (item: ShapedItem) => void;
   onOpenInApp: (item: ShapedItem) => void;
   onCopy: (item: ShapedItem) => void;
   onZoom: (src: string) => void;
@@ -158,6 +163,24 @@ function ItemRow({
             >
               内置视窗看 <ArrowUpRight size={11} />
             </button>
+            {window.electronAPI?.watch && (
+            <button
+              type="button"
+              onClick={() => onToggleWatch(item)}
+              title={watched ? '已关注：刷新时按关键词重新拉一次' : '加入关注清单，之后可一键刷新价格'}
+              style={{
+                fontSize: 11.5,
+                color: watched ? '#a16207' : '#6b6c80',
+                background: watched ? '#fef6e0' : '#fff',
+                border: `1px solid ${watched ? '#f6dfa4' : '#e4e4ec'}`,
+                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
+                alignItems: 'center', gap: 3,
+              }}
+            >
+              {watched ? <Star size={11} fill="#eab308" color="#eab308" /> : <StarOff size={11} />}
+              {watched ? '已关注' : '关注'}
+            </button>
+            )}
             <button
               type="button"
               onClick={() => onCopy(item)}
@@ -198,6 +221,84 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [topN, setTopN] = useState(10);
 
   const [zoomImage, setZoomImage] = useState<string | null>(null);
+
+  // ── 关注清单（V2 迭代 1）：结果行直接加关注，顶部一条汇总 ──
+  const [watchKeys, setWatchKeys] = useState<Set<string>>(new Set());
+  const [watchCount, setWatchCount] = useState(0);
+  const [watchEstimate, setWatchEstimate] = useState<WatchEstimate | null>(null);
+  const [refreshingWatch, setRefreshingWatch] = useState(false);
+  const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(() => localStorage.getItem('wfq.watch.lastRefresh'));
+
+  const reloadWatch = useCallback(async () => {
+    const api = window.electronAPI?.watch;
+    if (!api) return;
+    try {
+      const list = await api.list();
+      setWatchKeys(new Set(list.items.map((it) => `${it.platform}:${it.itemId}`)));
+      setWatchCount(list.count);
+      setWatchEstimate(await api.estimate());
+    } catch {
+      /* 关注功能不可用时不打断主流程 */
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadWatch();
+  }, [reloadWatch]);
+
+  const handleToggleWatch = useCallback(
+    async (item: ShapedItem) => {
+      const api = window.electronAPI?.watch;
+      if (!api) {
+        notify('关注需要在桌面客户端里用');
+        return;
+      }
+      const key = `${item.platform}:${item.itemId}`;
+      try {
+        if (watchKeys.has(key)) {
+          await api.remove(key);
+          notify('已取消关注');
+        } else {
+          await api.add({
+            platform: item.platform,
+            itemId: item.itemId,
+            title: item.title,
+            url: item.url || '',
+            image: item.image || '',
+            imageHash: item.imageHash || null,
+            keyword,
+          });
+          notify('已关注：' + item.title.slice(0, 18));
+        }
+        await reloadWatch();
+      } catch (e) {
+        notify('关注失败：' + (e as Error).message);
+      }
+    },
+    [watchKeys, keyword, notify, reloadWatch]
+  );
+
+  const handleRefreshWatch = useCallback(async () => {
+    const api = window.electronAPI?.watch;
+    if (!api) return;
+    setRefreshingWatch(true);
+    try {
+      const res = await api.refresh();
+      const at = new Date().toLocaleString();
+      setLastRefreshAt(at);
+      localStorage.setItem('wfq.watch.lastRefresh', at);
+      const stopped = Object.values(res.stoppedPlatforms || {})[0];
+      notify(
+        `刷新完成：${res.requests} 次请求 · 命中 ${res.updated} · 未出现 ${res.missing}` +
+          (stopped ? ` · ${stopped.text}` : '')
+      );
+      await reloadWatch();
+    } catch (e) {
+      notify('刷新失败：' + (e as Error).message);
+    } finally {
+      setRefreshingWatch(false);
+    }
+  }, [notify, reloadWatch]);
 
   // 放大图支持 Esc 关闭
   useEffect(() => {
@@ -475,6 +576,50 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           </div>
         }
       />
+
+      {/* ── 关注条（V2 迭代 1 最小界面）：平时很轻，只在有关注时露出来 ── */}
+      {isDesktop && window.electronAPI?.watch && (
+        <div
+          className="card"
+          style={{
+            padding: '10px 14px', margin: '14px 0 0',
+            display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#1b1b26' }}>
+            <Star size={14} color="#eab308" fill={watchCount ? '#eab308' : 'none'} />
+            关注 <strong style={{ fontWeight: 700 }}>{watchCount}</strong> 个
+            <span style={{ color: '#8a8b9c', fontSize: 12 }}>
+              {lastRefreshAt ? `· 上次刷新 ${lastRefreshAt}` : '· 还没刷新过'}
+            </span>
+          </span>
+
+          {watchCount > 0 && watchEstimate && (
+            <span style={{ fontSize: 12, color: '#8a8b9c' }}>
+              {watchEstimate.missingKeyword > 0 && `有 ${watchEstimate.missingKeyword} 个缺关键词会被跳过 · `}
+              约 {Math.max(1, Math.round(watchEstimate.estMs / 60000))} 分钟 ·{' '}
+              {watchEstimate.platforms
+                .map((p) =>
+                  p.remaining == null
+                    ? `${p.platform} 需 ${p.requests} 次`
+                    : `${p.platform} 需 ${p.requests} 次（本小时剩 ${p.remaining}）`
+                )
+                .join(' · ')}
+            </span>
+          )}
+
+          <button
+            className="button primary small"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => void handleRefreshWatch()}
+            disabled={refreshingWatch || watchCount === 0}
+            title={watchCount === 0 ? '先在上面的结果里点「关注」' : '按 平台×关键词 归并刷新，不会按商品逐个搜'}
+          >
+            <RefreshCw size={13} className={refreshingWatch ? 'spin' : ''} />
+            {refreshingWatch ? '刷新中…' : '一键刷新'}
+          </button>
+        </div>
+      )}
 
       {/* ── 平台状态条（紧凑，一行） ── */}
       <div
@@ -854,6 +999,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                     key={`${item.platform}-${item.itemId}`}
                     item={item}
                     index={i}
+                    watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
+                    onToggleWatch={handleToggleWatch}
                     onOpenInApp={handleOpenInApp}
                     onCopy={handleCopy}
                     onZoom={setZoomImage}

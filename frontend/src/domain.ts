@@ -59,6 +59,74 @@ export interface ShapedItem {
   historicalLow?: { isLow: boolean; kind: string | null; label: string | null; days: number | null };
   priceRaw: string;
   sortPrice: number | null;
+
+  // ── V2 价格口径（docs/32 §3.1）──
+  /** plain=可比价 conditional=到手价 range=区间价 unknown=未知 */
+  priceBasis?: 'plain' | 'conditional' | 'range' | 'unknown';
+  /** 没有附加条件的成交价，只有它参与最低价 */
+  comparablePrice?: number | null;
+  /** 带条件的价（新人价/限时价/券后…） */
+  finalPrice?: number | null;
+  listPrice?: number | null;
+  conditions?: string[];
+  listPriceRaw?: string | null;
+  imageHash?: string | null;
+}
+
+/** 关注项（V2 迭代 1） */
+export interface WatchItem {
+  key: string;
+  platform: string;
+  itemId: string;
+  title: string;
+  url: string;
+  image: string;
+  imageHash: string | null;
+  keyword: string;
+  addedAt: string;
+  groupId: string | null;
+  note: string;
+}
+
+export interface WatchList {
+  count: number;
+  overLimit: boolean;
+  softLimit: number;
+  items: WatchItem[];
+}
+
+export interface WatchEstimate {
+  groups: number;
+  items: number;
+  refreshable: number;
+  missingKeyword: number;
+  requests: number;
+  estMs: number;
+  platforms: Array<{ platform: string; requests: number; items: number; remaining: number | null; enough: boolean | null }>;
+}
+
+export interface WatchRefreshResult {
+  startedAt: string;
+  finishedAt: string;
+  groups: number;
+  requests: number;
+  items: number;
+  updated: number;
+  missing: number;
+  stoppedPlatforms: Record<string, { reason: string; text: string }>;
+}
+
+export interface PricePoint {
+  observedAt: string;
+  source: string;
+  inResults: boolean;
+  priceBasis: string;
+  comparablePrice: number | null;
+  finalPrice: number | null;
+  listPrice: number | null;
+  conditions: string[];
+  priceRaw: string | null;
+  url: string | null;
 }
 
 export interface PlatformStat {
@@ -632,6 +700,17 @@ declare global {
         list: (opts?: { limit?: number; keyword?: string }) => Promise<SearchHistoryEntry[]>;
         get: (id: string) => Promise<BatchResult>;
         remove: (id: string) => Promise<{ ok: boolean; id: string }>;
+        /** V2：价格曲线数据 */
+        series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
+      };
+      watch?: {
+        list: () => Promise<WatchList>;
+        add: (item: Partial<WatchItem> & { platform: string; itemId: string }) => Promise<{ item: WatchItem; created: boolean; count: number; overLimit: boolean }>;
+        remove: (key: string) => Promise<{ removed: number; count: number }>;
+        update: (key: string, patch: Partial<WatchItem>) => Promise<WatchItem | null>;
+        estimate: () => Promise<WatchEstimate>;
+        refresh: () => Promise<WatchRefreshResult>;
+        onProgress?: (cb: (p: { phase?: string; platform?: string; keyword?: string; items?: number }) => void) => () => void;
       };
       logs?: {
         query: (filter: LogFilter) => Promise<LogEntry[]>;
