@@ -153,7 +153,25 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
     try {
       const list = await api.watch?.list?.();
       const items = list?.items || [];
-      const out: Candidate[] = [];
+
+      // 第一遍：读每个关注项的当前可比价与历史统计
+      type Raw = {
+        key: string;
+        title: string;
+        platform: string;
+        itemId: string;
+        days: number;
+        lastAt: string | null;
+        min: number | null;
+        max: number | null;
+        cur: number | null;
+        position: number | null;
+        daysSince: number | null;
+        estimate: Candidate['estimate'];
+      };
+      const raw: Raw[] = [];
+      const priceByKey = new Map<string, number>();
+
       for (const it of items) {
         let stats: Record<string, unknown> = {};
         let points: Array<{ observedAt: string; comparablePrice: number | null }> = [];
@@ -162,7 +180,7 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
           stats = (res?.stats || {}) as Record<string, unknown>;
           points = (res?.points || []) as Array<{ observedAt: string; comparablePrice: number | null }>;
         } catch {
-          /* 忽略 */
+          /* 单条失败不影响整页 */
         }
         const min = typeof stats.min === 'number' ? stats.min : null;
         const max = typeof stats.max === 'number' ? stats.max : null;
@@ -173,8 +191,7 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
         const position = min != null && max != null && cur != null && max > min ? (cur - min) / (max - min) : null;
         const daysSince = lastAt ? Math.max(0, Math.round((Date.now() - new Date(lastAt).getTime()) / 86400000)) : null;
 
-        // 到手价估算（按当前时间生效的规则）
-        let estimate = null as Candidate['estimate'];
+        let estimate: Candidate['estimate'] = null;
         if (cur != null) {
           try {
             const r = await api.promo?.estimate?.(cur, it.platform, new Date().toISOString());
@@ -183,23 +200,51 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
             /* 忽略 */
           }
         }
+        if (typeof cur === 'number') priceByKey.set(it.key, cur);
+        raw.push({ key: it.key, title: it.title, platform: it.platform, itemId: it.itemId, days, lastAt, min, max, cur, position, daysSince, estimate });
+      }
 
-        let score = null as Candidate['score'];
+      // 第二遍：同款组内「最高可比价 / 最低可比价」→ 价差倍数（只给组内最便宜那条）
+      const spreadByKey = new Map<string, number>();
+      try {
+        const payload = items.map((it) => ({ platform: it.platform, itemId: it.itemId, title: it.title, imageHash: it.imageHash || null }));
+        const g = await api.group?.suggest?.(payload);
+        for (const grp of (g?.groups || []) as Array<{ members: Array<{ platform: string; itemId: string }> }>) {
+          const keys = (grp.members || []).map((m) => `${m.platform}:${m.itemId}`);
+          const values = keys.map((k) => priceByKey.get(k)).filter((v): v is number => typeof v === 'number');
+          if (values.length < 2) continue;
+          const minP = Math.min(...values);
+          const maxP = Math.max(...values);
+          if (minP <= 0) continue;
+          const multiple = Number((maxP / minP).toFixed(2));
+          if (multiple < 1.05) continue; // 组内价差太小，不算机会
+          for (const k of keys) {
+            if (priceByKey.get(k) === minP) spreadByKey.set(k, multiple);
+          }
+        }
+      } catch {
+        /* 分组不可用 → 价差未知，打分里会点名 */
+      }
+
+      // 第三遍：打分（此时价差倍数已知）
+      const out: Candidate[] = [];
+      for (const r of raw) {
+        let score: Candidate['score'] = null;
         try {
           const s = await api.promo?.score?.({
-            pricePosition: position,
-            daysSinceSample: daysSince,
-            sampleDays: days,
-            spreadMultiple: null,
+            pricePosition: r.position,
+            daysSinceSample: r.daysSince,
+            sampleDays: r.days,
+            spreadMultiple: spreadByKey.get(r.key) ?? null,
             contribution: null,
           });
           if (s?.ok) score = s.result as Candidate['score'];
         } catch {
           /* 忽略 */
         }
-
-        out.push({ key: it.key, title: it.title, platform: it.platform, itemId: it.itemId, days, lastAt, min, max, cur, position, daysSince, estimate, score });
+        out.push({ ...r, score });
       }
+
       out.sort((a, b) => (b.score?.score ?? 0) - (a.score?.score ?? 0));
       setCandidates(out);
     } finally {

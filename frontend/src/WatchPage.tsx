@@ -23,6 +23,8 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
   // 点一行 → 右侧抽屉看价格曲线（§5.4）
   const [detail, setDetail] = useState<WatchItem | null>(null);
   const [detailPoints, setDetailPoints] = useState<PricePoint[]>([]);
+  // 同款组里其它平台的曲线（叠加对比）
+  const [detailOverlays, setDetailOverlays] = useState<Array<{ label: string; points: PricePoint[]; color: string }>>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const load = useCallback(async () => {
@@ -63,19 +65,55 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
     void load();
   }, [load]);
 
+  const OVERLAY_COLORS = ['#c8861a', '#127a45', '#a13a1c', '#3b82f6'];
+
   const openDetail = useCallback(async (item: WatchItem) => {
     setDetail(item);
     setDetailPoints([]);
+    setDetailOverlays([]);
     setDetailLoading(true);
     try {
       const res = await window.electronAPI?.history?.series?.(item.platform, item.itemId);
       setDetailPoints(res?.points || []);
+
+      // 同款组叠加：用分组建议找出和它同组的其它关注项（最多 4 条）
+      try {
+        const payload = items.map((it) => ({
+          platform: it.platform,
+          itemId: it.itemId,
+          title: it.title,
+          imageHash: it.imageHash || null,
+        }));
+        const g = await window.electronAPI?.group?.suggest?.(payload);
+        const mine = (g?.groups || []).find((grp) =>
+          (grp.members || []).some((m) => m.platform === item.platform && String(m.itemId) === String(item.itemId))
+        );
+        const others = ((mine?.members || []) as Array<{ platform: string; itemId: string; title: string }>)
+          .filter((m) => !(m.platform === item.platform && String(m.itemId) === String(item.itemId)))
+          .slice(0, 4);
+        const overlays: Array<{ label: string; points: PricePoint[]; color: string }> = [];
+        for (let i = 0; i < others.length; i += 1) {
+          const o = others[i];
+          try {
+            const r2 = await window.electronAPI?.history?.series?.(o.platform, o.itemId);
+            const pts = (r2?.points || []) as PricePoint[];
+            if (pts.some((p) => typeof p.comparablePrice === 'number')) {
+              overlays.push({ label: `${o.platform}（同款组）`, points: pts, color: OVERLAY_COLORS[i % OVERLAY_COLORS.length] });
+            }
+          } catch {
+            /* 单条失败不影响主曲线 */
+          }
+        }
+        setDetailOverlays(overlays);
+      } catch {
+        setDetailOverlays([]);
+      }
     } catch (e) {
       notify(errorLine(e));
     } finally {
       setDetailLoading(false);
     }
-  }, [notify]);
+  }, [notify, items]);
 
   const handleRefresh = useCallback(async () => {
     if (!api) return;
@@ -253,6 +291,7 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
               platform={detail.platform}
               points={detailPoints}
               days={stats[detail.key]?.days ?? 0}
+              overlays={detailOverlays}
               onOpenUrl={(url) => void window.electronAPI?.openInApp?.(detail.platform, url)}
             />
           )}

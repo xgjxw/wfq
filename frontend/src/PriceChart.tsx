@@ -31,18 +31,27 @@ function money(v: number | null) {
   return v == null ? '—' : '¥' + v.toFixed(2);
 }
 
+export interface OverlaySeries {
+  label: string;
+  points: PricePoint[];
+  color: string;
+}
+
 export function PriceChart({
   title,
   platform,
   points,
   days,
   onOpenUrl,
+  overlays = [],
 }: {
   title: string;
   platform: string;
   points: PricePoint[];
   days: number;
   onOpenUrl?: (url: string) => void;
+  /** 同款组里其它平台的可比价曲线（叠加对比用，都是实线、颜色区分） */
+  overlays?: OverlaySeries[];
 }) {
   const [active, setActive] = useState<number | null>(null);
 
@@ -149,6 +158,34 @@ export function PriceChart({
           </g>
         ))}
 
+        {/* 同款组其它平台（细线叠加，只画可比价） */}
+        {overlays.map((o) => {
+          const segs: Array<{ pts: Array<[number, number]> }> = [];
+          let cur: Array<[number, number]> = [];
+          let lastT: number | null = null;
+          [...o.points]
+            .sort((a, b) => String(a.observedAt).localeCompare(String(b.observedAt)))
+            .forEach((p) => {
+              const v = typeof p.comparablePrice === 'number' ? p.comparablePrice : null;
+              const t = new Date(p.observedAt).getTime();
+              if (v == null) {
+                if (cur.length) segs.push({ pts: cur });
+                cur = [];
+                lastT = t;
+                return;
+              }
+              if (lastT != null && t - lastT > 1.5 * DAY) {
+                if (cur.length) segs.push({ pts: cur });
+                cur = [];
+              }
+              cur.push([model.x(t), model.y(v)]);
+              lastT = t;
+            });
+          if (cur.length) segs.push({ pts: cur });
+          const d = segs.map((seg) => 'M' + seg.pts.map((pt) => `${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' L ')).join(' ');
+          return <path key={o.label} d={d} fill="none" stroke={o.color} strokeWidth={1.3} opacity={0.75} strokeLinejoin="round" />;
+        })}
+
         {/* 可比价：实线 */}
         <path d={pathOf(comparableSegs)} fill="none" stroke="#5754df" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
         {/* 到手价：虚线 */}
@@ -203,6 +240,11 @@ export function PriceChart({
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <i style={{ width: 8, height: 8, borderRadius: '50%', border: '1.2px solid #b8b9c6', display: 'inline-block' }} /> 本次未出现
         </span>
+        {overlays.map((o) => (
+          <span key={o.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <i style={{ width: 16, height: 2, background: o.color, display: 'inline-block', opacity: 0.75 }} /> {o.label}
+          </span>
+        ))}
         <span>标价不画线，点一个点看详情</span>
       </div>
 
