@@ -1,0 +1,231 @@
+/**
+ * 同款分组（docs/32 §4 迭代 3 第 1–3 条）
+ *
+ * 目标：给「疑似同款」建议 + 置信度。**只是建议**，最终由人确认（写进 matches.json）。
+ *
+ * 四条设计决定（前两条是踩坑得来的）：
+ *   1. **不做传递闭包**：A~B、B~C 不能因此把三件并成一组，否则整类商品会连成一片。
+ *   2. **组内最多 4 个**，超过就只保留最像的那几个。
+ *   3. **规格冲突一票否决**：容量 / 件数 / 重量 / 品牌型号 / 电动 vs 手压，冲突就不并组。
+ *   4. 主图 hash 有就用（权重大），没有就只看标题，并且**置信度打折**。
+ *
+ * 尺码（S/M/L/2XL）不同**不算**冲突：那是同款不同 SKU，价格差异本身就是要比的东西。
+ */
+'use strict';
+
+const imageHash = require('./image_hash.cjs');
+
+const DEFAULTS = {
+  threshold: 0.55,
+  maxGroupSize: 4,
+  weightImage: 0.6,
+  weightTitle: 0.4,
+  noImagePenalty: 0.9, // 没有主图 hash 时，置信度打折
+};
+
+/** 中文按二字组切，英文数字按词切 */
+function titleTokens(title) {
+  const s = String(title || '').toLowerCase().replace(/[\s\-_/|,，。·（）()【】\[\]「」*]+/g, '');
+  const set = new Set();
+  for (let i = 0; i < s.length - 1; i += 1) set.add(s.slice(i, i + 2));
+  (String(title || '').toLowerCase().match(/[a-z]{2,}|\d{3,}/g) || []).forEach((w) => set.add(w));
+  return set;
+}
+
+/** 包含度：|交| / min(|A|,|B|) —— 一条是另一条子集时很高 */
+function containment(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter += 1;
+  return inter / Math.min(a.size, b.size);
+}
+
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter += 1;
+  return inter / (a.size + b.size - inter);
+}
+
+/** 规格画像：只抽能"一票否决"的那几类 */
+function specProfile(title) {
+  const t = String(title || '');
+  const lower = t.toLowerCase();
+
+  const capMatch = lower.match(/(\d+(?:\.\d+)?)\s*(ml|毫升|l|升|oz)/);
+  let capacity = null;
+  if (capMatch) {
+    const v = Number(capMatch[1]);
+    const unit = capMatch[2];
+    if (Number.isFinite(v)) capacity = unit === 'l' || unit === '升' ? v * 1000 : unit === 'oz' ? v * 29.57 : v;
+  }
+
+  const wtMatch = lower.match(/(\d+(?:\.\d+)?)\s*(kg|千克|公斤|g|克)/);
+  let weight = null;
+  if (wtMatch) {
+    const v = Number(wtMatch[1]);
+    const unit = wtMatch[2];
+    if (Number.isFinite(v)) weight = unit === 'kg' || unit === '千克' || unit === '公斤' ? v * 1000 : v;
+  }
+
+  // 件数：*1个 / 2件装 / 53块 / 100抽 —— 这些不同就是不同 SKU
+  const countMatches = [...lower.matchAll(/(\d+)\s*(个|件|片|抽|卷|包|套|只|支|瓶|条|张|盒|袋|双|块)/g)];
+  const counts = countMatches.map((m) => ({ n: Number(m[1]), unit: m[2] }));
+
+  const sizes = [...lower.matchAll(/(\d+(?:\.\d+)?)\s*(cm|mm|寸|米)/g)].map((m) => ({ n: Number(m[1]), unit: m[2] }));
+
+  // 型号：A7W217127 / E9858 / YSJ-D05U2 这类
+  const models = [...t.matchAll(/\b[A-Z]{1,5}[-]?[A-Z0-9]{2,}\d[A-Z0-9-]{2,}\b/g)].map((m) => m[0].toUpperCase());
+
+  // 工作方式：电动 vs 手压
+  const manual = /手压|手动|按压|手按/.test(t);
+  const electric = /电动|充电|自动|电泵|插电/.test(t);
+  const mode = electric && !manual ? 'electric' : manual && !electric ? 'manual' : electric && manual ? 'mixed' : null;
+
+  return { capacity, weight, counts, sizes, models: [...new Set(models)], mode };
+}
+
+function near(a, b, tolerance = 0.05) {
+  if (a == null || b == null) return true;
+  const m = Math.max(Math.abs(a), Math.abs(b)) || 1;
+  return Math.abs(a - b) / m <= tolerance;
+}
+
+/**
+ * 规格冲突：返回冲突原因数组，非空即"绝不能并到一组"
+ */
+function specConflicts(a, b) {
+  const pa = specProfile(a.title);
+  const pb = specProfile(b.title);
+  const out = [];
+
+  if (pa.capacity != null && pb.capacity != null && !near(pa.capacity, pb.capacity, 0.02)) {
+    out.push(`容量不同（${pa.capacity}ml vs ${pb.capacity}ml）`);
+  }
+  if (pa.weight != null && pb.weight != null && !near(pa.weight, pb.weight, 0.1)) {
+    out.push(`重量不同（${pa.weight}g vs ${pb.weight}g）`);
+  }
+  if (pa.counts.length && pb.counts.length) {
+    const aMax = Math.max(...pa.counts.map((c) => c.n));
+    const bMax = Math.max(...pb.counts.map((c) => c.n));
+    if (!near(aMax, bMax, 0.01)) out.push(`件数不同（${aMax} vs ${bMax}）`);
+  }
+  if (pa.mode && pb.mode && pa.mode !== 'mixed' && pb.mode !== 'mixed' && pa.mode !== pb.mode) {
+    out.push(`工作方式不同（${pa.mode} vs ${pb.mode}）`);
+  }
+  if (pa.models.length && pb.models.length) {
+    const same = pa.models.some((m) => pb.models.some((x) => x === m || x.startsWith(m) || m.startsWith(x)));
+    if (!same) out.push(`型号不同（${pa.models[0]} vs ${pb.models[0]}）`);
+  }
+  return out;
+}
+
+/** 单对判定：给建议 + 理由 + 冲突 */
+function pairDecision(a, b, opts = {}) {
+  const cfg = { ...DEFAULTS, ...opts };
+  const ta = titleTokens(a.title);
+  const tb = titleTokens(b.title);
+  // 纯 jaccard 对跨平台太严：一条标题常带着品牌词、促销词，另一条没有。
+  // 掺一半包含度，能把「子集关系」认出来，同时不会把不相关的并进来。
+  const titleSim = 0.55 * jaccard(ta, tb) + 0.45 * containment(ta, tb);
+
+  let imageSim = null;
+  if (a.imageHash && b.imageHash) imageSim = imageHash.similarity(a.imageHash, b.imageHash);
+
+  const conflicts = specConflicts(a, b);
+
+  let score;
+  let basis;
+  if (imageSim != null) {
+    score = imageSim * cfg.weightImage + titleSim * cfg.weightTitle;
+    basis = 'image+title';
+  } else {
+    // 没有主图时只能靠标题：判定阈值不打折，但**置信度**打折（给人看到的数字更保守）
+    score = titleSim;
+    basis = 'title-only';
+  }
+
+  const reasons = [];
+  if (imageSim != null) reasons.push(`主图相似 ${(imageSim * 100).toFixed(0)}%`);
+  reasons.push(`标题重合 ${(titleSim * 100).toFixed(0)}%`);
+  if (conflicts.length) reasons.push(...conflicts);
+
+  const same = conflicts.length === 0 && score >= cfg.threshold;
+  const confBase = imageSim != null ? score : score * cfg.noImagePenalty;
+  const confidence = Math.max(0, Math.min(1, conflicts.length ? Math.min(confBase, 0.35) : confBase));
+
+  return { same, score: Number(score.toFixed(3)), confidence: Number(confidence.toFixed(3)), titleSim: Number(titleSim.toFixed(3)), imageSim, conflicts, basis, reasons };
+}
+
+/**
+ * 给一批商品建议分组（迭代 3 查价页用）
+ *
+ * 注意：**两两判定 + 组大小上限**，不做传递闭包。
+ * @param {Array<{platform,itemId,title,imageHash?}>} items
+ */
+function suggestGroups(items, opts = {}) {
+  const cfg = { ...DEFAULTS, ...opts };
+  const list = (items || []).filter((it) => it && it.title);
+  const used = new Set();
+  const groups = [];
+
+  // 先按「主图 hash 相同」快速聚，再逐组补标题相似的
+  const byHash = new Map();
+  for (const it of list) {
+    if (!it.imageHash) continue;
+    if (!byHash.has(it.imageHash)) byHash.set(it.imageHash, []);
+    byHash.get(it.imageHash).push(it);
+  }
+  for (const [, bucket] of byHash) {
+    if (bucket.length < 2) continue;
+    const head = bucket[0];
+    const members = [head];
+    for (const it of bucket.slice(1)) {
+      if (members.length >= cfg.maxGroupSize) break;
+      const d = pairDecision(head, it, cfg);
+      if (d.same) members.push(it);
+    }
+    if (members.length >= 2) {
+      members.forEach((m) => used.add(`${m.platform}:${m.itemId}`));
+      groups.push({
+        head,
+        members,
+        confidence: members.length > 1 ? pairDecision(head, members[1], cfg).confidence : 0,
+        basis: 'image-hash',
+      });
+    }
+  }
+
+  // 剩下的按标题相似度贪心，组满 4 个就收手
+  const rest = list.filter((it) => !used.has(`${it.platform}:${it.itemId}`));
+  for (let i = 0; i < rest.length; i += 1) {
+    const head = rest[i];
+    const key = `${head.platform}:${head.itemId}`;
+    if (used.has(key)) continue;
+    const members = [head];
+    used.add(key);
+    for (let j = i + 1; j < rest.length && members.length < cfg.maxGroupSize; j += 1) {
+      const cand = rest[j];
+      const ck = `${cand.platform}:${cand.itemId}`;
+      if (used.has(ck)) continue;
+      const d = pairDecision(head, cand, cfg);
+      if (!d.same) continue;
+      members.push(cand);
+      used.add(ck);
+    }
+    if (members.length >= 2) {
+      groups.push({
+        head,
+        members,
+        confidence: pairDecision(head, members[1], cfg).confidence,
+        basis: 'title',
+      });
+    }
+  }
+
+  // 置信度高的排前面
+  groups.sort((a, b) => b.confidence - a.confidence || b.members.length - a.members.length);
+  return groups;
+}
+
+module.exports = { DEFAULTS, specProfile, specConflicts, pairDecision, suggestGroups, titleTokens, jaccard, containment };

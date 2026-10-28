@@ -1,0 +1,1052 @@
+{
+  "generatedAt": "2026-10-28T09:27:37.240Z",
+  "cases": [
+    {
+      "id": "G01",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "698780865933",
+        "title": "扫把小型家用迷你桌面套装桌子灰尘软毛扫床清洁窗台儿童簸箕迷子",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "981291012913",
+          "title": "扫把小型家用迷你桌面套装桌子灰尘软毛扫床清洁窗台儿童簸箕迷子",
+          "price": 2.47,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp888350188296",
+          "title": "儿童扫把簸箕套装小拖把迷你扫帚家用清洁幼儿宝宝过家家扫地玩具",
+          "price": 2.9,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp688568114945",
+          "title": "扫把小型家用迷你桌面套装桌子灰尘软毛扫床清洁窗台儿童簸箕迷子",
+          "price": 2.1,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G02",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1078060454990",
+        "title": "家用桶装水压水器 手压式手动矿泉水抽水吸水取水饮水机泵批发",
+        "price": 1.85
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "930542176521",
+          "title": "饮水机桶装水抽水器手压式大桶水吸水器家用泵水器矿泉水压嘴批发",
+          "price": 1.5,
+          "expectSame": true
+        },
+        {
+          "platform": "taobao",
+          "itemId": "966004446067",
+          "title": "压水器吸水器抽水神器手动式饮用水瓶装水吸水器家用按压式抽水器",
+          "price": 6.9,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp10165368250699",
+          "title": "奥克斯抽水器桶装水电动压水器自动吸水器矿泉水上水器饮水机大桶水抽水泵取水器 【杀菌款】强效真杀菌+折叠定量",
+          "price": 49.8,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G03",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1037122690111",
+        "title": "桌面迷你小扫把套装桌扫工具儿童专用簸箕组合小扫帚新款清洁笤帚",
+        "price": 1.6
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "866915003123",
+          "title": "桌面迷你小扫把套装家用清洁刷魔术扫把套装簸箕神器2024新款扫帚",
+          "price": 2.9,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp684929715743",
+          "title": "桌面迷你小扫把套装桌扫工具儿童专用簸箕组合小扫帚新款清洁笤帚",
+          "price": 4.9,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp866915003123",
+          "title": "桌面迷你小扫把套装家用清洁刷魔术扫把套装簸箕神器 2024 新款扫帚",
+          "price": 2.9,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G04",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "649705542906",
+        "title": "扫把簸箕套装小型家用迷你桌面灰尘软毛扫床刷子清洁窗台毛刷儿童",
+        "price": 2.09
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "988063565469",
+          "title": "扫把簸箕套装小型家用迷你桌面灰尘软毛扫床刷子清洁窗台毛刷儿童",
+          "price": 1.6,
+          "expectSame": true
+        },
+        {
+          "platform": "1688",
+          "itemId": "649448691326",
+          "title": "扫把簸箕套装小型家用迷你桌面灰尘软毛扫床刷子清洁窗台毛刷儿童",
+          "price": 1.02,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp647652460615",
+          "title": "扫把簸箕套装小型家用迷你桌面灰尘软毛扫床刷子清洁窗台毛刷儿童",
+          "price": 3.5,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G05",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1090015130605",
+        "title": "家用桶装水抽水器出水压水器电动饮水机吸水泵抽水全自动取水其他",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1040095653726",
+          "title": "家用桶装水抽水器出水压水器电动饮水机吸水泵抽水全自动取水",
+          "price": 29.9,
+          "expectSame": true
+        },
+        {
+          "platform": "taobao",
+          "itemId": "907128567822",
+          "title": "家用桶装水抽水器出水压水器电动饮水机吸水泵抽水全自动取水",
+          "price": 29.9,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G06",
+      "keyword": "冲锋衣",
+      "source": "pi",
+      "head": {
+        "platform": "jd",
+        "itemId": "4626853",
+        "title": "骆驼户外(CAMEL)冲锋衣男女防污防水三合一两件套冲锋衣男 A7W217127",
+        "price": 328
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100201275537",
+          "title": "骆驼户外(CAMEL)冲锋衣男女防污防水三合一两件套冲锋衣男 A7W217127J",
+          "price": 602,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100266240878",
+          "title": "骆驼户外(CAMEL)冲锋衣男女防污防水三合一两件套冲锋衣男 A7W217127J",
+          "price": 629,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100201275539",
+          "title": "骆驼户外(CAMEL)冲锋衣男女防污防水三合一两件套冲锋衣男 A7W217127J",
+          "price": 538,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G07",
+      "keyword": "动物主题款磁力贴",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1008850940534",
+        "title": "定制儿童早教2片配对大块磁性拼图玩具动物字母认知磁力冰箱贴1-3",
+        "price": 6.5
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1003800468912",
+          "title": "儿童早教2片配对大块磁性拼图玩具动物字母认知磁力冰箱贴1-3宝宝",
+          "price": 10.5,
+          "expectSame": true
+        },
+        {
+          "platform": "taobao",
+          "itemId": "980011723931",
+          "title": "儿童早教2片配对大块磁性拼图玩具动物字母认知磁力冰箱贴1-3宝宝",
+          "price": 18.8,
+          "expectSame": true
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1003811326252",
+          "title": "儿童早教2片配对大块磁性拼图玩具动物字母认知磁力冰箱贴1-3宝宝",
+          "price": 9.07,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G08",
+      "keyword": "大颗粒软胶积木",
+      "source": "pi",
+      "head": {
+        "platform": "gwdang",
+        "itemId": "dp100321299858",
+        "title": "Hape(德国)婴幼儿启蒙益智玩具 软胶大颗粒拼接积木解压吸盘积木E9858",
+        "price": 49
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100142801146",
+          "title": "乐乐鱼（leleyu）积木3-6岁儿童玩具大颗粒软胶可啃咬53块男孩女孩生日礼物",
+          "price": 49.8,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100213898808",
+          "title": "乐乐鱼（leleyu）积木3-6岁儿童玩具大颗粒软胶可啃咬男女孩生日礼物收纳盒53块",
+          "price": 78.9,
+          "expectSame": false
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "567038014",
+          "title": "Hape(德国)婴幼儿启蒙益智玩具 软胶大颗粒拼接积木解压吸盘积木E9858",
+          "price": 2.9,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G09",
+      "keyword": "大颗粒软胶积木",
+      "source": "pi",
+      "head": {
+        "platform": "gwdang",
+        "itemId": "dp100242137041",
+        "title": "Hape(德国)益智积木玩具 软胶大颗粒拼接积木创意几何男孩女孩E9861",
+        "price": 14.9
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "571510366",
+          "title": "Hape德国益智积木玩具 软胶大颗粒拼接积木 E9861",
+          "price": null,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G10",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "993787833551",
+        "title": "志高桶装水抽水器电动压水器饮水机矿泉水泵吸水自动出水神器双泵",
+        "price": 19
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "849485255058",
+          "title": "桶装水抽水器电动压水器矿泉水饮水机上水泵吸水自动出水取水神器",
+          "price": 29,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G11",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "843775285931",
+        "title": "桌面迷你小扫把套装桌扫工具小扫帚书桌桌上儿童小学生用簸箕组合",
+        "price": 3.31
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "1056553332327",
+          "title": "新款桌面迷你小扫把套装桌扫工具儿童小学生用簸箕组合桌面小扫帚",
+          "price": 0.52,
+          "expectSame": true
+        },
+        {
+          "platform": "1688",
+          "itemId": "808533730677",
+          "title": "桌面迷你小扫把套装桌扫工具儿童小学生用簸箕组合小扫帚书桌桌上",
+          "price": 1.17,
+          "expectSame": true
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1042313529247",
+          "title": "小扫把套装桌扫工具儿童桌面迷你小学生用簸箕组合小扫帚书桌桌上",
+          "price": 3.86,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G12",
+      "keyword": "冲锋衣",
+      "source": "pi",
+      "head": {
+        "platform": "jd",
+        "itemId": "100032139869",
+        "title": "骆驼（CAMEL）CamelTex户外御寒冲锋衣男女同款防油污外套三合一登山服 M",
+        "price": 379
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100000343077",
+          "title": "骆驼（CAMEL）CamelTex户外御寒冲锋衣男女同款防油污外套三合一登山服 2XL",
+          "price": 592,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100032139815",
+          "title": "骆驼（CAMEL）CamelTex户外御寒冲锋衣男女同款防油污外套三合一登山服 S",
+          "price": 592,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100000343035",
+          "title": "骆驼（CAMEL）CamelTex户外御寒冲锋衣男女同款防油污外套三合一登山服 2XL",
+          "price": 488.86,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G13",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "jd",
+        "itemId": "100025203636",
+        "title": "洁比世桌面小扫把簸箕套装",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "592041094",
+          "title": "洁比世桌面小扫把簸箕套装 迷你键盘清洁刷",
+          "price": 3.6,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G14",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "gwdang",
+        "itemId": "dp10108425885561",
+        "title": "小浪电动桶装水抽水器自动抽水泵家用办公室无线压水器大桶矿泉水饮水机折叠便携自动上水取水器静音 抽水器-长续航基础款",
+        "price": 46
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp10101908877146",
+          "title": "志高（CHIGO）抽水器桶装水 纯净水抽水器 饮水机抽水泵 桶装水取水器 家用办公室自动上水器 【食品级别】快速充电",
+          "price": 19.9,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp10035864791595",
+          "title": "京严【德国品质】电动桶装水抽水器家用自动上水器小型桌面纯净水桶取水吸水器静音充电式饮水机带软管 【304不锈钢出水口 无线便携充电式】中国红",
+          "price": 86.9,
+          "expectSame": false
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "596774055",
+          "title": "百亿补贴：首力手压式桶装水抽水器饮水机纯净水手动按压吸水器家用大桶水压水器 升级款-1个【大水量+一键出水】",
+          "price": 9.8,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G15",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "966935704345",
+        "title": "爆款桶装水抽水器充电式吸水泵纯净水饮水机电动抽水机自动上水",
+        "price": 4.95
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "654380397546",
+          "title": "手压式桶装水抽水器出水器饮水机纯净水桶压水器吸水矿泉水泵水器",
+          "price": 3.01,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G16",
+      "keyword": "儿童玩具",
+      "source": "pi",
+      "head": {
+        "platform": "taobao",
+        "itemId": "842341026195",
+        "title": "儿童磁力拼图3到6岁宝宝磁性益智玩具2-3幼儿蒙氏男孩1女孩三积木",
+        "price": 6.63
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "598630375",
+          "title": "百亿补贴：儿童水果蔬菜切切乐玩具",
+          "price": 16.19,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G17",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "jd",
+        "itemId": "100280537557",
+        "title": "京冇桶装水抽水神器自动饮水机取水器矿泉水压水器电动抽水泵",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100066520098",
+          "title": "小熊（Bear）抽水器桶装水饮水机压水器电动取水器矿泉水自动上水器YSJ-D05U2",
+          "price": 46.8,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G18",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "848797795051",
+        "title": "志高桶装水抽水器电动饮水器水桶自动压水上水取水器吸水器抽水泵",
+        "price": 18
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "1047118193537",
+          "title": "KKD专属代发一体机桶装水抽水器折叠电动抽水泵饮水机压水取水器",
+          "price": null,
+          "expectSame": false
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1068272701351",
+          "title": "电动桶装水抽水器双泵饮水机矿泉水取水上水吸水泵全自动出水压水",
+          "price": 48,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G19",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1075163189907",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水",
+        "price": 1.7
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "1067330895033",
+          "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水",
+          "price": 1.68,
+          "expectSame": true
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "587491729",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": true
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "586727007",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G20",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1089333424992",
+        "title": "自动抽水电动抽水器超静音抽水泵饮水抽水器桶装水抽水器限时惠购",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "1059197438937",
+          "title": "自动抽水电动抽水器超静音抽水泵饮水抽水器桶装水抽水器",
+          "price": null,
+          "expectSame": false
+        },
+        {
+          "platform": "jd",
+          "itemId": "100254936646",
+          "title": "苏泊尔抗菌电动抽水器 桶装水自动吸水矿泉水饮水机水泵",
+          "price": null,
+          "expectSame": false
+        },
+        {
+          "platform": "1688",
+          "itemId": "1080060822519",
+          "title": "自动抽水电动抽水器超静音抽水泵饮水抽水器桶装水抽水器",
+          "price": null,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G21",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1004925810121",
+        "title": "压水器桶装水手压式矿泉水手动吸水器纯净水饮水机家用自动抽水器",
+        "price": 1.48
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1021274753267",
+          "title": "桶装水抽水器水桶抽水泵纯净水自动压水器取水器电动饮水机抽水器",
+          "price": 8.7,
+          "expectSame": false
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1093366601227",
+          "title": "桶装水抽水器电动饮水机抽水器水桶抽水泵纯净水自动压水器取水器",
+          "price": 6.2,
+          "expectSame": false
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1056028985443",
+          "title": "折叠电动抽水器桶装水矿泉水桶取水器压水器吸水器泵饮水机大流量",
+          "price": 3.43,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G22",
+      "keyword": "饮水机抽水器",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "1053632227984",
+        "title": "桶装水抽水器电动饮水机矿泉水纯净水取水器自动上水器吸压水泵",
+        "price": 2.7
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "596114987",
+          "title": "桶装水抽水器电动饮水机抽水泵矿泉水上水器吸水器水桶自动压水器 黑白旗舰款【可折叠+智能定量+出水特快+强续航】",
+          "price": 15.99,
+          "expectSame": false
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "585192354",
+          "title": "榄茵 饮水机抽水器电动款  1件",
+          "price": 8.79,
+          "expectSame": false
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "588862510",
+          "title": "美厨（MAXCOOK）桶装水抽水器 电动饮水机吸水器上水器纯净水桶饮水器折叠抽水泵 电动折叠定时抽水器 MCJD8098",
+          "price": 13.45,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G23",
+      "keyword": "儿童迷你扫把簸箕",
+      "source": "pi",
+      "head": {
+        "platform": "taobao",
+        "itemId": "696379094416",
+        "title": "桌面迷你小扫把套装桌扫工具儿童小学生用簸箕组合小扫帚书桌桌上",
+        "price": 3.9
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "587204651",
+          "title": "桌面迷你小扫把套装 儿童小学生用 簸箕组合",
+          "price": 5.99,
+          "expectSame": true
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "590972118",
+          "title": "桌面迷你小扫把套装 书桌用 儿童小学生用 簸箕组合 【1套】",
+          "price": 5.99,
+          "expectSame": true
+        },
+        {
+          "platform": "manmanbuy",
+          "itemId": "588944934",
+          "title": "桌面迷你小扫把套装 儿童小学生用 簸箕组合 【1套】",
+          "price": 5.99,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G24",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "taobao",
+        "itemId": "764519334882",
+        "title": "小扫把簸箕套装小学生桌面清洁刷儿童迷你小扫帚小黄鸭加厚垃圾铲",
+        "price": 3.9
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1083287277004",
+          "title": "可爱小扫把簸箕套装家用桌面儿童塑料垃圾铲小簸箕迷你小扫帚笤帚",
+          "price": 2.69,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp764519334882",
+          "title": "小扫把簸箕套装小学生桌面清洁刷儿童迷你小扫帚小黄鸭加厚垃圾铲",
+          "price": 4.9,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp968589841077",
+          "title": "可爱小扫把簸箕套装家用桌面儿童塑料垃圾铲小簸箕迷你小扫帚笤帚",
+          "price": 9.9,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G25",
+      "keyword": "磁性磁力片",
+      "source": "pi",
+      "head": {
+        "platform": "1688",
+        "itemId": "985178427117",
+        "title": "彩窗磁力片补充装散片宝宝3岁-6岁开发益智磁铁积木拼搭百变玩具",
+        "price": 7.4
+      },
+      "members": [
+        {
+          "platform": "1688",
+          "itemId": "840781375402",
+          "title": "批发儿童磁力片积木吸铁石玩具磁性铁男女孩拼装益智跨境一件代发",
+          "price": 19.9,
+          "expectSame": false
+        },
+        {
+          "platform": "taobao",
+          "itemId": "1054326873162",
+          "title": "彩窗磁力片补充装散片宝宝3岁-6岁磁性积木拼搭百变益智玩具",
+          "price": 4.36,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G26",
+      "keyword": "儿童迷你扫把簸箕",
+      "source": "pi",
+      "head": {
+        "platform": "jd",
+        "itemId": "10166995643978",
+        "title": "儿童迷你扫帚拖把套装簸箕拖把多功能 组合清洁学生卧室客厅 可爱 扫把拖把组合粉色 京东自营",
+        "price": null
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp10113274045804",
+          "title": "新款桌面小扫把扫把簸箕套装小型家用书桌清扫宠物儿童迷你垃圾铲 桌面迷你小扫把-蓝色-1套装 无规格",
+          "price": 4.58,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp10113274045803",
+          "title": "新款桌面小扫把扫把簸箕套装小型家用书桌清扫宠物儿童迷你垃圾铲 桌面迷你小扫把-粉色-1套装 无规格",
+          "price": 4.1,
+          "expectSame": false
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp10166995643978",
+          "title": "儿童迷你扫帚拖把套装簸箕拖把多功能 组合清洁学生卧室客厅 可爱 扫把拖把组合粉色",
+          "price": 30.69,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G27",
+      "keyword": "磁性磁力片",
+      "source": "pi",
+      "head": {
+        "platform": "gwdang",
+        "itemId": "dp100066253066",
+        "title": "布鲁奇彩窗磁力片儿童玩具男孩3-6岁磁力积木拼装磁性早教1-3岁生日礼物",
+        "price": 79.9
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100080167436",
+          "title": "布鲁奇彩窗磁力片儿童玩具男孩3-6岁磁力积木拼装磁性早教1-3岁生日礼物",
+          "price": 59,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100128197426",
+          "title": "布鲁奇彩窗磁力片儿童玩具男孩3-6岁磁力积木拼装磁性早教1-3岁生日礼物",
+          "price": 98,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100077458316",
+          "title": "布鲁奇彩窗磁力片儿童玩具男孩3-6岁磁力积木拼装磁性早教1-3岁生日礼物",
+          "price": 79.9,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G28",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "taobao",
+        "itemId": "1080716521771",
+        "title": "【极速次日达】电动折叠抽水器自动桶装压水饮水取水机矿泉水桶泵",
+        "price": 12.19
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1067492658938",
+          "title": "【极速次日达】电动折叠抽水器自动桶装压水饮水取水机矿泉水桶泵",
+          "price": 11.07,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G29",
+      "keyword": "大颗粒软胶积木",
+      "source": "pi",
+      "head": {
+        "platform": "gwdang",
+        "itemId": "dp100246758335",
+        "title": "欣格婴儿积木0-3岁可啃咬玩具软胶大颗粒儿童小月龄宝宝益智早教训练",
+        "price": 39.9
+      },
+      "members": [
+        {
+          "platform": "gwdang",
+          "itemId": "dp100329278734",
+          "title": "欣格婴儿积木0-3岁可啃咬玩具软胶大颗粒儿童小月龄宝宝益智早教训练",
+          "price": 66.8,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100246770637",
+          "title": "欣格婴儿积木0-3岁可啃咬玩具软胶大颗粒儿童小月龄宝宝益智早教训练",
+          "price": 99.9,
+          "expectSame": true
+        },
+        {
+          "platform": "gwdang",
+          "itemId": "dp100305641594",
+          "title": "泰迪拾光婴儿积木0-3岁可啃咬玩具软胶大颗粒儿童小月龄宝宝益智早教训练",
+          "price": 32.9,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G30",
+      "keyword": "电动饮水抽水机",
+      "source": "pi",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "596127061",
+        "title": "荣事达桶装水抽水器饮水机电动自动家用矿泉水吸水器取水神器水桶基础款【可折叠+小电池】",
+        "price": 10.78
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "591725994",
+          "title": "荣事达桶装水抽水器饮水机电动自动家用矿泉水吸水器取水神器水桶基础款【可折叠+小电池】",
+          "price": 11.42,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G31",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "taobao",
+        "itemId": "1067028415971",
+        "title": "桌面小扫把簸箕套装一年级学生专用2026新款小型扫帚迷你清洁工具",
+        "price": 5.7
+      },
+      "members": [
+        {
+          "platform": "taobao",
+          "itemId": "1089664217659",
+          "title": "桌面小扫把簸箕套装一年级学生专用2026新款小型扫帚迷你清洁工具",
+          "price": 3.23,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G32",
+      "keyword": "迷你扫把",
+      "source": "pi",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "562994312",
+        "title": "佳帮手魔术扫把 拖地刮水两用 迷你款 20CM刮头 180度旋转",
+        "price": 12.55
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "565201273",
+          "title": "佳帮手魔术扫把 拖地刮水两用 迷你款 20CM刮头 180度旋转",
+          "price": 12.55,
+          "expectSame": true
+        }
+      ]
+    },
+    {
+      "id": "G33",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "595218528",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+        "price": 8.99
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "587491729",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G34",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "595218528",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+        "price": 8.99
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "586727007",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G35",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "590895947",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+        "price": 6.97
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "587491729",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G36",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "590895947",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+        "price": 6.97
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "586727007",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G37",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "587491729",
+        "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+        "price": 12.99
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "585438741",
+          "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+          "price": 6.99,
+          "expectSame": false
+        }
+      ]
+    },
+    {
+      "id": "G38",
+      "keyword": "饮水机抽水器",
+      "source": "human",
+      "head": {
+        "platform": "manmanbuy",
+        "itemId": "585438741",
+        "title": "桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*1个",
+        "price": 6.99
+      },
+      "members": [
+        {
+          "platform": "manmanbuy",
+          "itemId": "586727007",
+          "title": "百亿补贴：桶装水抽水器矿泉水手动按压出水器手压式吸水家用饮水机纯净取水 【全新升级款按压式上水器】*2个",
+          "price": 12.99,
+          "expectSame": false
+        }
+      ]
+    }
+  ]
+}
