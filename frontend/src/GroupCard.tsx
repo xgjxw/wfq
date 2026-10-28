@@ -43,9 +43,12 @@ export function GroupCard({
   compareDisabled,
   errorSlot,
   onInspect,
+  onCost,
   children,
 }: {
   model: GroupCardModel;
+  /** 组头「去测算」：带货源与同款跳到测算页（§4 迭代4 第 1 条） */
+  onCost?: () => void;
   /** 「待确认」时点开看图核对 */
   onInspect?: () => void;
   collapsed: boolean;
@@ -152,6 +155,11 @@ export function GroupCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
           {typeof model.durationMs === 'number' && (
             <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>{Math.round(model.durationMs / 1000)}s</span>
+          )}
+          {onCost && (
+            <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={onCost} title="带货源与同款去测算这件的利润">
+              去测算
+            </button>
           )}
           {onCompare && (
             <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={onCompare} disabled={compareDisabled} title="带着当前关键词去比价页">

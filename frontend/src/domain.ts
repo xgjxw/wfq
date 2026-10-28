@@ -13,7 +13,7 @@
  *   settings 设置（原「运行日志」并入这里）
  *   compare  智能比价（不再占导航位，从查价结果点「去比价」进入；旧地址仍可直达）
  */
-export type Page = 'search' | 'watch' | 'settings' | 'compare';
+export type Page = 'search' | 'watch' | 'costing' | 'compare' | 'settings';
 
 /** 旧地址 → 新地址（书签和 CLI 文档里的老链接不能 404） */
 export const LEGACY_HASH: Record<string, Page> = {
@@ -727,6 +727,15 @@ declare global {
         remove: (id: string) => Promise<{ ok: boolean; id: string }>;
         /** V2：价格曲线数据 */
         series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
+      };
+      cost?: {
+        assumptions: () => Promise<Record<string, unknown>>;
+        setAssumptions: (patch: { global?: Record<string, number>; byPlatform?: Record<string, Record<string, number>> }) => Promise<Record<string, unknown>>;
+        compute: (
+          source: { price: number | null; shipping?: number | null },
+          listPrice: number | null,
+          platform: string
+        ) => Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }>;
       };
       group?: {
         suggest: (items: Array<{ platform: string; itemId: string; title: string; price?: number | null; imageHash?: string | null }>) => Promise<{

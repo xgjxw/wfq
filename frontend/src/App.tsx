@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, CheckCircle2, ChevronRight, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
+import { ArrowLeftRight, Calculator, CheckCircle2, ChevronRight, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
@@ -8,6 +8,7 @@ import type { ElectronPlatformStatus } from './domain';
 import { PlatformsPage } from './PlatformsPage';
 import { ComparePage } from './ComparePage';
 import { WatchPage } from './WatchPage';
+import { CostingPage } from './CostingPage';
 import { HealthBar, buildHealthItems } from './HealthBar';
 import { SettingsPage } from './SettingsPage';
 
@@ -19,6 +20,7 @@ import { SettingsPage } from './SettingsPage';
 const navigation = [
   { id: 'search' as const, name: '查价', english: 'Search', icon: Search },
   { id: 'watch' as const, name: '关注', english: 'Watch', icon: Star },
+  { id: 'costing' as const, name: '测算', english: 'Costing', icon: Calculator },
   // 「比价」按计划最终不占导航位（入口在查价结果上）；过渡期先留着，避免入口断掉
   { id: 'compare' as const, name: '比价', english: 'Compare', icon: ArrowLeftRight },
   { id: 'settings' as const, name: '设置', english: 'Settings', icon: Settings },
@@ -222,6 +224,7 @@ export default function App() {
         <main id="main-content" tabIndex={-1}>
           {page === 'search' && <PlatformsPage notify={notify} />}
           {page === 'watch' && <WatchPage notify={notify} />}
+          {page === 'costing' && <CostingPage notify={notify} />}
           {page === 'settings' && <SettingsPage notify={notify} />}
           {page === 'compare' && <ComparePage notify={notify} />}
           <footer className="app-footer">

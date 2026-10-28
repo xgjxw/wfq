@@ -1131,6 +1131,34 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                         onToggle={() => toggleGroup(g.key)}
                         onCompare={goCompare}
                         onInspect={() => setInspect({ title: g.title, items })}
+                        onCost={() => {
+                          // 货源 = 组内可比价最低那条；售价参考 = 其余平台可比价中位数
+                          const sorted = [...items].filter((x) => typeof x.comparablePrice === 'number').sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number));
+                          const source = sorted[0] || items[0];
+                          const rest = sorted.slice(1);
+                          const retailMedian = rest.length
+                            ? rest.map((x) => x.comparablePrice as number).sort((a, b) => a - b)[Math.floor(rest.length / 2)]
+                            : null;
+                          try {
+                            localStorage.setItem(
+                              'wfq.cost.carry',
+                              JSON.stringify({
+                                title: g.title,
+                                platform: 'taobao',
+                                source: {
+                                  price: typeof source?.comparablePrice === 'number' ? source.comparablePrice : null,
+                                  shipping: source && source.shipping ? (source.shipping.included ? 0 : source.shipping.value) : undefined,
+                                },
+                                listPrice: retailMedian,
+                                itemIds: items.map((x) => `${x.platform}:${x.itemId}`),
+                                at: Date.now(),
+                              })
+                            );
+                          } catch {
+                            /* 忽略 */
+                          }
+                          window.location.hash = 'costing';
+                        }}
                       >
                         {items.map((item, i) => (
                           <ItemRow
