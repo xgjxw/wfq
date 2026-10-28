@@ -1345,7 +1345,9 @@ def cmd_platform(action: str, platform: str | None = None,
                  fmt: str = "text", history_id: str | None = None,
                  refetch: bool = False, lowest: bool = False,
                  level: str = "", log_limit: int = 50, item_id: str | None = None,
-                 detail_top: int = 3) -> int:
+                 detail_top: int = 3, source: str | None = None,
+                 target: str | None = None, reason: str | None = None,
+                 mode: str = "dropship") -> int:
     """平台与会话命令。逻辑全在桌面核心（desktop/core.cjs），这里只做展示。
 
     界面（平台工作台页面）能做的事，这里都能做：
@@ -1497,6 +1499,90 @@ def cmd_platform(action: str, platform: str | None = None,
                 args += ["--detail-top", str(detail_top)]
             args += ["--format", "json" if as_json else fmt]
             return nodebridge.run_passthrough(args)
+
+        # ── 需要渲染的命令：透传给 Node CLI（渲染只有一份实现）──
+        if action in ("collect", "compare-confirmed", "quota", "window-diag"):
+            args = [action]
+            for flag_name, value in (
+                ("keyword", keyword), ("platforms", platforms), ("limit", limit),
+                ("detail-top", detail_top), ("mode", mode), ("format", fmt),
+            ):
+                if value in (None, ""):
+                    continue
+                args += ["--" + flag_name, str(value)]
+            return nodebridge.run_passthrough(args)
+
+        # ── 人工核对类：直接走本机 RPC，不拼命令行参数 ──
+        # 原因：Electron/Chromium 会吃掉部分开关后的参数（实测 `--tgt <值> --limit 15`
+        # 会让主进程连脚本都不加载），拼参数的外壳很容易踩到这类坑。
+        if action == "sources":
+            data = nodebridge.call("source-list", {})
+            items = data.get("items") or []
+            if not items:
+                print("还没有标货源。用 collect 拉候选，再 mark 标一个。")
+                return 0
+            print(f"已标货源 {len(items)} 个：")
+            for it in items:
+                pairs = nodebridge.call("match-list", {}).get("store") or {}
+                n = sum(1 for r in pairs.values()
+                        if str(r.get("source_item_id")) == str(it.get("itemId"))
+                        and r.get("status") == "confirmed")
+                print(f"  {it.get('platform')}:{it.get('itemId')}  对比项 {n}   {str(it.get('title') or '')[:44]}")
+            return 0
+
+        if action in ("mark", "unmark"):
+            if not platform or not item_id:
+                print("缺少 --platform 与 --item-id")
+                return 2
+            if action == "mark":
+                nodebridge.call("source-mark", {"item": {"platform": platform, "itemId": item_id}})
+                print(f"已标为货源：{platform}:{item_id}")
+            else:
+                r = nodebridge.call("source-unmark", {"platform": platform, "itemId": item_id})
+                print(f"已取消货源：{platform}:{item_id}，清掉配对 {r.get('removedPairs', 0)} 条")
+            return 0
+
+        if action == "matches":
+            store = nodebridge.call("match-list", {}).get("store") or {}
+            rows = sorted(store.values(), key=lambda r: str(r.get("confirmed_at") or ""), reverse=True)
+            if not rows:
+                print("还没有人工确认记录。")
+                return 0
+            conf = sum(1 for r in rows if r.get("status") == "confirmed")
+            print(f"人工确认 {conf} 条，否决 {len(rows) - conf} 条：")
+            for r in rows:
+                tag = "同款" if r.get("status") == "confirmed" else "否决"
+                print(f"  [{tag}] {r.get('source_platform')}:{r.get('source_item_id')} → "
+                      f"{r.get('target_platform')}:{r.get('target_item_id')}   "
+                      f"{str(r.get('target_title') or '')[:34]}")
+            return 0
+
+        if action in ("confirm", "reject"):
+            src, tgt = (source or ""), (target or "")
+            if ":" not in src or ":" not in tgt:
+                print("格式：--source 1688:1069730314007 --target jd:100281711627")
+                return 2
+            sp, si = src.split(":", 1)
+            tp, ti = tgt.split(":", 1)
+            if sp == tp and si == ti:
+                print("货源和对比项不能是同一条")
+                return 2
+            marks = nodebridge.call("source-list", {}).get("items") or []
+            if not any(str(m.get("itemId")) == si and m.get("platform") == sp for m in marks):
+                nodebridge.call("source-mark", {"item": {"platform": sp, "itemId": si}})
+                print(f"提示：{sp}:{si} 之前没标货源，已自动标上")
+            nodebridge.call("match-save", {"pairs": [{
+                "sourcePlatform": sp, "sourceItemId": si,
+                "targetPlatform": tp, "targetItemId": ti,
+                "status": "confirmed" if action == "confirm" else "rejected",
+                "reason": reason or "",
+            }]})
+            store = nodebridge.call("match-list", {}).get("store") or {}
+            n = sum(1 for r in store.values()
+                    if str(r.get("source_item_id")) == si and r.get("status") == "confirmed")
+            verb = "已确认同款" if action == "confirm" else "已否决"
+            print(f"{verb}：{sp}:{si} → {tp}:{ti}（该货源现有 {n} 个对比项）")
+            return 0
 
         if action == "state":
             if not platform:
@@ -1685,6 +1771,41 @@ def main(argv: list[str] | None = None) -> int:
     pf_detail.add_argument("--item-id", required=True, help="商品 id（1688 的 offer id）")
     pf_detail.add_argument("--json", action="store_true")
 
+    # ── 三步流程（与界面顺序一致：拉候选 → 人工核对 → 比价）──
+    pf_collect = platform_sub.add_parser("collect", help="第1步：只拉候选，不做同款判断")
+    pf_collect.add_argument("--keyword", default=None)
+    pf_collect.add_argument("--id", default=None, help="复用历史快照")
+    pf_collect.add_argument("--platforms", default="1688,taobao,jd")
+    pf_collect.add_argument("--limit", type=int, default=12)
+    pf_collect.add_argument("--detail-top", type=int, default=1,
+                            help="取几条 1688 详情（每条约 20 秒，消耗配额）")
+    pf_collect.add_argument("--format", default="text", choices=["text", "json"])
+
+    platform_sub.add_parser("sources", help="查看已标货源")
+
+    for name, help_text in (("mark", "第2步：标为货源（任意平台）"),
+                            ("unmark", "取消货源标记（连带清配对）")):
+        cmd = platform_sub.add_parser(name, help=help_text)
+        cmd.add_argument("--platform", required=True)
+        cmd.add_argument("--item-id", required=True)
+
+    pf_confirm = platform_sub.add_parser("confirm", help="第2步：确认是同款对比项")
+    pf_reject = platform_sub.add_parser("reject", help="第2步：确认不是同款")
+    for cmd in (pf_confirm, pf_reject):
+        cmd.add_argument("--source", required=True, help="格式 1688:1069730314007")
+        cmd.add_argument("--target", required=True, help="格式 jd:100281711627")
+        cmd.add_argument("--reason", default=None)
+
+    platform_sub.add_parser("matches", help="查看人工确认记录")
+
+    pf_cf = platform_sub.add_parser("compare-confirmed", help="第3步：只对人工确认过的配对比价")
+    pf_cf.add_argument("--mode", default="dropship", choices=["dropship", "stock"])
+    pf_cf.add_argument("--format", default="text", choices=["text", "table", "share", "json"])
+    pf_cf.add_argument("--export", action="store_true", help="导出 Markdown + Excel")
+
+    platform_sub.add_parser("quota", help="各平台本小时剩余配额")
+    platform_sub.add_parser("window-diag", help="内置视窗可见性诊断")
+
     pf_state = platform_sub.add_parser("state", help="某平台拉取状态（是否卡验证、冷却剩余）")
     pf_state.add_argument("--platform", required=True)
 
@@ -1870,7 +1991,11 @@ def main(argv: list[str] | None = None) -> int:
                             level=getattr(args, "level", ""),
                             log_limit=getattr(args, "limit", 50),
                             item_id=getattr(args, "item_id", None),
-                            detail_top=getattr(args, "detail_top", 3))
+                            detail_top=getattr(args, "detail_top", 3),
+                            source=getattr(args, "source", None),
+                            target=getattr(args, "target", None),
+                            reason=getattr(args, "reason", None),
+                            mode=getattr(args, "mode", "dropship"))
     if args.cmd == "source":
         if args.source_cmd == "doctor":
             return cmd_source_doctor()

@@ -10,7 +10,19 @@
 //     finalPriceModel.tradeWithoutPromotion.offerBeginAmount 起批量
 //
 // 所以「约价」的解法是：**打开详情页读内嵌 JSON**，不必点开阶梯价弹窗。
+// 页面里的规格名常带 HTML 实体（&gt; &lt; &amp;），直接展示会变成「白蓝&gt;450ml」
+function decodeEntities(text) {
+  return String(text || '')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
 module.exports = {
+  decodeEntities,
   platform: '1688',
   name: '1688 批发',
   itemUrl: (itemId) => `https://detail.1688.com/offer/${itemId}.html`,
@@ -35,7 +47,7 @@ module.exports = {
 
         var skuList = skus.map(function(s){
           return {
-            spec: String(s.specAttrs || '').trim(),
+            spec: decodeEntities(String(s.specAttrs || '')).trim(),
             price: num(s.price),
             promoPrice: num(s.discountPrice),
             stock: typeof s.canBookCount === 'number' ? s.canBookCount : null

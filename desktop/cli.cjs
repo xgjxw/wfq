@@ -40,7 +40,9 @@ const exporters = require('./export.cjs');
 
 const argv = process.argv.slice(2);
 
-const VALUE_FLAGS = new Set(['source', 'target', 'item-id', 'note', 'reason', 'mode', 'out-dir', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
+// 注意：不要用 --target —— Chromium 自己认这个开关，命令行里出现 `--target <值>`
+// 之后的所有参数都会被它吃掉，Electron 连脚本都不加载（模块顶层都不执行）。
+const VALUE_FLAGS = new Set(['source', 'tgt', 'item-id', 'note', 'reason', 'mode', 'out-dir', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -135,8 +137,8 @@ function usage() {
     '  npx electron cli.cjs mark   --platform 1688 --item-id 1069730314007',
     '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
     '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
-    '  npx electron cli.cjs confirm --source 1688:1069730314007 --target jd:100281711627 [--reason 看图确认]',
-    '  npx electron cli.cjs reject  --source 1688:1069730314007 --target jd:100281711627',
+    '  npx electron cli.cjs confirm --source 1688:1069730314007 --tgt jd:100281711627 [--reason 看图确认]',
+    '  npx electron cli.cjs reject  --source 1688:1069730314007 --tgt jd:100281711627',
     '  npx electron cli.cjs matches',
     '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
     '  npx electron cli.cjs compare-confirmed [--mode dropship|stock] [--format text|table|json] [--export] [--out-dir DIR]',
@@ -147,6 +149,8 @@ function usage() {
     '  npx electron cli.cjs lowest --keyword 保温杯 [--platforms 1688,gwdang]',
     '  npx electron cli.cjs history [--limit 30] [--keyword 保温杯]',
     '  npx electron cli.cjs show --id <历史id> [--refetch] [--lowest]',
+    '  npx electron cli.cjs quota                 # 各平台本小时剩余配额',
+    '  npx electron cli.cjs window-diag           # 内置视窗是否可见/被压/最小化',
     '  npx electron cli.cjs state --platform gwdang',
     '  npx electron cli.cjs logs [--level warn] [--platform gwdang] [--limit 50]',
     '  npx electron cli.cjs open --platform 1688',
@@ -548,9 +552,9 @@ app.whenReady().then(async () => {
 
     } else if (cmd === 'confirm' || cmd === 'reject') {
       const src = String(flag('source') || '');
-      const tgt = String(flag('target') || '');
+      const tgt = String(flag('tgt') || '');
       if (!src.includes(':') || !tgt.includes(':')) {
-        throw new Error('格式：--source 1688:1069730314007 --target jd:100281711627');
+        throw new Error('格式：--source 1688:1069730314007 --tgt jd:100281711627');
       }
       const [sp, si] = src.split(':');
       const [tp, ti] = tgt.split(':');
@@ -609,6 +613,37 @@ app.whenReady().then(async () => {
 
       const sm = payload.summary || {};
       process.exitCode = !sm.groupCount ? 4 : sm.recommendedCount > 0 ? 0 : sm.conservativePositiveCount > 0 ? 2 : 3;
+      return;
+
+    } else if (cmd === 'quota') {
+      const snap = await call('quota', {});
+      if (format === 'json') { console.log(JSON.stringify(snap, null, 2)); return; }
+      console.log('本小时配额（按次数限流，加大间隔无效）：');
+      for (const [id, q] of Object.entries(snap || {})) {
+        const sq = q.search || {};
+        const dq = q.detail || {};
+        const mark = (r) => (r == null ? '' : r <= 1 ? '  ← 快用完' : '');
+        console.log(
+          `  ${render.platformName(id).padEnd(8)} 搜索 ${String(sq.used ?? '-').padStart(2)}/${String(sq.limit ?? '-').padStart(2)}` +
+            `   详情 ${String(dq.used ?? '-').padStart(2)}/${String(dq.limit ?? '-').padStart(2)}` +
+            mark(sq.remaining) + mark(dq.remaining)
+        );
+      }
+      return;
+
+    } else if (cmd === 'window-diag') {
+      const d = await call('window-diag', {});
+      if (format === 'json') { console.log(JSON.stringify(d, null, 2)); return; }
+      const ws = (d && d.windows) || [];
+      if (!ws.length) { console.log('当前没有打开的平台内置视窗。'); return; }
+      for (const w of ws) {
+        console.log(
+          `  ${String(w.platform).padEnd(8)} 可见=${w.visible ? '是' : '否'} 最小化=${w.minimized ? '是' : '否'}` +
+            ` 置顶=${w.alwaysOnTop ? '是' : '否'} 焦点=${w.focused ? '是' : '否'}  ` +
+            `${w.bounds ? `${w.bounds.x},${w.bounds.y} ${w.bounds.width}x${w.bounds.height}` : ''}  ${w.title || ''}`
+        );
+      }
+      console.log('提示：可见=否 或 最小化=是 时，用户点不到窗口，用 open --platform <id> 重新置前。');
       return;
 
     } else if (cmd === 'state') {

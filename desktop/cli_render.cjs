@@ -1125,10 +1125,31 @@ function renderCandidatesText(payload, painter) {
   }
   out.push(painter.grey('ⓘ 候选只是候选：标货源用 mark，勾同款用 confirm，没确认过的不参与比价'));
 
+  // 配额：collect 之后最需要知道的就是「还能不能再拉」
+  if (payload.quota) {
+    const bits = Object.entries(payload.quota)
+      .filter(([, q]) => q.search || q.detail)
+      .map(([id, q]) => {
+        const sq = q.search || {};
+        const dq = q.detail || {};
+        const tight = (sq.remaining ?? 9) <= 1 || (dq.remaining ?? 9) <= 1;
+        const text = `${platformName(id)} 搜${sq.remaining ?? '—'}/${sq.limit ?? '—'} 详${dq.remaining ?? '—'}/${dq.limit ?? '—'}`;
+        return tight ? painter.yellow(text) : painter.grey(text);
+      });
+    if (bits.length) out.push(`ⓘ 本小时剩余配额　${bits.join('　')}`);
+  }
+
   if (failed.length) {
     out.push('');
     out.push(painter.yellow(`⚠ ${failed.length} 个平台没拉到数据：`));
-    for (const f of failed) out.push(painter.yellow(`   ${platformName(f.platform)}：${truncate(f.error || '未知原因', 60)}`));
+    for (const f of failed) {
+      const hint =
+        f.guard === 'quota' ? `（配额用完，约 ${Math.ceil((f.retryAfterSeconds || 60) / 60)} 分钟后恢复）`
+          : f.guard === 'blank-page' ? '（静默限流，等 10 分钟或人工滑一次）'
+            : f.needsVerification ? '（人工过验证，滑完立即生效）'
+              : '';
+      out.push(painter.yellow(`   ${platformName(f.platform)}：${truncate(f.error || '未知原因', 52)}${hint}`));
+    }
   }
 
   // 按平台分组，组内价格升序
@@ -1228,6 +1249,8 @@ function render(payload, opts = {}) {
 module.exports = {
 
   render,
+
+  platformName,
 
   renderCandidates,
 

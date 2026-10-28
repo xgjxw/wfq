@@ -1020,6 +1020,8 @@ async function collectCandidates(opts = {}) {
     keyword: batch.keyword || keyword,
     observedAt: batch.observedAt,
     imageHashStats: { total: candidates.length, hashed: hashOk },
+    // 配额：collect 之后最需要知道的就是「还能不能再拉」
+    quota: quota.snapshot(),
     platforms: (batch.results || []).map((r) => r.platform),
     fromHistory: historyId,
     candidates: { sources: candidates, retails: retailItems },

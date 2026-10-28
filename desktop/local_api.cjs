@@ -22,6 +22,7 @@ const path = require('path');
 const matchStore = require('./matches.cjs');
 const sourceStore = require('./sources.cjs');
 const exporters = require('./export.cjs');
+const quotaLib = require('./quota.cjs');
 const crypto = require('crypto');
 
 const PATHS = require('./paths.cjs');
@@ -54,6 +55,7 @@ function buildHandlers(core) {
     'queue-state': async () => core.queueState(),
     'compare-progress': async () => core.compareProgressState(),
     'window-diag': async () => core.diagnoseWindowState(),
+    quota: async () => quotaLib.snapshot(),
     'open-platform': async ({ platform } = {}) => core.openPlatformWindow(platform, null),
     'navigate': async ({ platform, url } = {}) => core.navigatePlatform(platform, url, null),
     // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──

@@ -40,6 +40,22 @@ function mark(item, note = '') {
   if (!item || !item.platform || !item.itemId) return { ok: false, reason: '缺少 platform/itemId' };
   const store = load();
   const k = key(item.platform, item.itemId);
+
+  // 只给了 platform/itemId 时（CLI 常见），去候选快照里补齐标题/链接/图片，
+  // 否则列表里只剩 id，没法核对
+  if (!item.title || !item.url) {
+    try {
+      const snap = require('./core.cjs').readCandidateCache();
+      const hit = snap && (snap.candidates.sources || []).find(
+        (c) => c.platform === item.platform && String(c.itemId) === String(item.itemId)
+      );
+      if (hit) {
+        item = { ...hit, ...item, title: item.title || hit.title, url: item.url || hit.url, image: item.image || hit.image };
+      }
+    } catch {
+      /* 快照不可用就保持原样 */
+    }
+  }
   store[k] = {
     platform: item.platform,
     itemId: String(item.itemId),
