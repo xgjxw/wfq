@@ -31,6 +31,8 @@ export interface GroupCardModel {
   confidence?: number | null;
   /** 分组依据：platform=按平台（迭代2）　same-item=按同款（迭代3） */
   kind?: 'platform' | 'same-item';
+  /** 近 30 天位置（需要 ≥7 个日采样点，不够就是 unknown） */
+  position?: { label: string; tone: 'low' | 'mid' | 'high' | 'unknown' } | null;
 }
 
 export function GroupCard({
@@ -40,9 +42,12 @@ export function GroupCard({
   onCompare,
   compareDisabled,
   errorSlot,
+  onInspect,
   children,
 }: {
   model: GroupCardModel;
+  /** 「待确认」时点开看图核对 */
+  onInspect?: () => void;
   collapsed: boolean;
   onToggle: () => void;
   onCompare?: () => void;
@@ -85,11 +90,36 @@ export function GroupCard({
             </span>
           )}
           {model.kind === 'same-item' && (model.needsReview || 0) > 0 && (
-            <span
-              title="这几条标题很像但缺主图证据，建议点开看一眼主图再确认"
-              style={{ fontSize: 10.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 999, padding: '0 7px' }}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onInspect?.();
+              }}
+              title="这些条目缺主图证据，点开并排看主图再判断"
+              style={{
+                fontSize: 10.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0',
+                borderRadius: 999, padding: '0 8px', cursor: 'pointer',
+              }}
             >
-              待确认 {model.needsReview}
+              待确认 {model.needsReview} · 看图
+            </button>
+          )}
+
+          {model.kind === 'same-item' && model.position && (
+            <span
+              title="按这个商品自己的可比价历史算的位置（需要 ≥7 个日采样点）"
+              style={{
+                fontSize: 10.5,
+                color:
+                  model.position.tone === 'low' ? '#127a45' : model.position.tone === 'high' ? '#a13a1c' : '#8a8b9c',
+                background: model.position.tone === 'unknown' ? '#f4f4f8' : '#fbfbfd',
+                border: '1px solid #f0f0f6',
+                borderRadius: 999,
+                padding: '0 7px',
+              }}
+            >
+              近 30 天 {model.position.label}
             </span>
           )}
 

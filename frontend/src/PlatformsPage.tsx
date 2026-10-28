@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
 import { GroupCard, summarizeGroup } from './GroupCard';
+import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
 import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
@@ -639,6 +640,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     needsReview: number;
     title: string;
   }> | null>(null);
+  // 看图核对（待确认组）
+  const [inspect, setInspect] = useState<{ title: string; items: ShapedItem[] } | null>(null);
+  // 近 30 天位置：groupKey → 文案
+  const [positions, setPositions] = useState<Record<string, { label: string; tone: 'low' | 'mid' | 'high' | 'unknown' }>>({});
 
   useEffect(() => {
     if (!batch || view !== 'group') return;
@@ -682,6 +687,37 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           };
         });
         setSameItemGroups(groups);
+
+        // 近 30 天位置：只算组头那个商品（组内最低价那个更有意义，但先用组头，逻辑单一）
+        const nextPositions: Record<string, { label: string; tone: 'low' | 'mid' | 'high' | 'unknown' }> = {};
+        await Promise.all(
+          groups.map(async (g) => {
+            const head = g.items[0];
+            if (!head) return;
+            try {
+              const res = await window.electronAPI?.history?.series?.(head.platform, head.itemId);
+              const st = (res?.stats || {}) as Record<string, unknown>;
+              const days = typeof st.days === 'number' ? st.days : 0;
+              const min = typeof st.min === 'number' ? st.min : null;
+              const max = typeof st.max === 'number' ? st.max : null;
+              const cur = typeof head.comparablePrice === 'number' ? head.comparablePrice : null;
+              if (days < 7 || min == null || max == null || cur == null || max <= min) {
+                nextPositions[g.key] = { label: '数据不足', tone: 'unknown' };
+                return;
+              }
+              const ratio = (cur - min) / (max - min);
+              nextPositions[g.key] =
+                ratio <= 0.25
+                  ? { label: '低位', tone: 'low' }
+                  : ratio >= 0.75
+                    ? { label: '高位', tone: 'high' }
+                    : { label: '中位', tone: 'mid' };
+            } catch {
+              nextPositions[g.key] = { label: '数据不足', tone: 'unknown' };
+            }
+          })
+        );
+        setPositions(nextPositions);
       } catch {
         if (alive) setSameItemGroups([]);
       }
@@ -1085,10 +1121,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           kind: 'same-item',
                           confidence: g.confidence,
                           needsReview: items.filter((it) => !it.imageHash).length,
+                          position: positions[g.key] || null,
                         }}
                         collapsed={collapsed.has(g.key)}
                         onToggle={() => toggleGroup(g.key)}
                         onCompare={goCompare}
+                        onInspect={() => setInspect({ title: g.title, items })}
                       >
                         {items.map((item, i) => (
                           <ItemRow
@@ -1260,6 +1298,18 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           任务执行中{queue?.keyword ? `：${queue.keyword}` : ''}（已 {queue?.elapsedSeconds ?? 0} 秒）。
           被限流的平台会自动排队，**不需要重复点击**；排队期间提交新查询会被拒绝。
         </Notice>
+      )}
+
+      {/* 待确认组：并排看主图核对（标题一样≠同款） */}
+      {inspect && (
+        <GroupInspect
+          title={inspect.title}
+          items={inspect.items}
+          onClose={() => setInspect(null)}
+          watchedKeys={watchKeys}
+          onToggleWatch={handleToggleWatch}
+          onOpenInApp={handleOpenInApp}
+        />
       )}
 
       {/* 点缩略图放大看图：1688 主图在 96px 下看不清细节 */}
