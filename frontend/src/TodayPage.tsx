@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
-import { Badge, PageHeading, Platform } from './components';
+import { Badge, Modal, PageHeading, Platform } from './components';
+import { PriceChart } from './PriceChart';
 
 /**
  * 今日（docs/32 §4 迭代 6 第 1、2 条）
@@ -26,6 +27,14 @@ interface ChangeRow {
   days: number;
 }
 
+interface DetailState {
+  title: string;
+  platform: string;
+  itemId: string;
+  points: Array<{ observedAt: string; source: string; inResults: boolean; priceBasis: string; comparablePrice: number | null; finalPrice: number | null; listPrice: number | null; conditions: string[]; priceRaw: string | null; url: string | null }>;
+  days: number;
+}
+
 interface Todo {
   id: string;
   icon: 'login' | 'verify' | 'fingerprint' | 'refresh';
@@ -44,6 +53,31 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(() => localStorage.getItem('wfq.watch.lastRefresh'));
+  // 点「曲线」直接在今日页开抽屉，不再跳回关注列表
+  const [detail, setDetail] = useState<DetailState | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const openDetail = useCallback(
+    async (row: ChangeRow) => {
+      setDetail({ title: row.title, platform: row.platform, itemId: row.itemId, points: [], days: row.days });
+      setDetailLoading(true);
+      try {
+        const res = await window.electronAPI?.history?.series?.(row.platform, row.itemId);
+        setDetail({
+          title: row.title,
+          platform: row.platform,
+          itemId: row.itemId,
+          points: (res?.points || []) as DetailState['points'],
+          days: row.days,
+        });
+      } catch (e) {
+        notify('读取价格历史失败：' + (e as Error).message);
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [notify]
+  );
 
   const load = useCallback(async () => {
     if (!api) {
@@ -337,9 +371,13 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
                       </td>
                       <td style={{ padding: '7px 4px', color: '#8a8b9c' }}>{r.days} 天</td>
                       <td style={{ padding: '7px 4px' }}>
-                        <a href="#watch" style={{ fontSize: 11.5, color: '#4b3fd0', textDecoration: 'none' }}>
+                        <button
+                          type="button"
+                          onClick={() => void openDetail(r)}
+                          style={{ fontSize: 11.5, color: '#4b3fd0', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                        >
                           曲线
-                        </a>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -348,6 +386,29 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
             )}
           </section>
         </>
+      )}
+
+      {detail && (
+        <Modal
+          title="价格曲线"
+          subtitle={`${detail.platform} · ${detail.title}`}
+          onClose={() => setDetail(null)}
+          drawer
+        >
+          <div className="modal-body">
+            {detailLoading ? (
+              <div style={{ padding: '24px 8px', fontSize: 13, color: '#8a8b9c' }}>读取价格历史…</div>
+            ) : (
+              <PriceChart
+                title={detail.title}
+                platform={detail.platform}
+                points={detail.points}
+                days={detail.days}
+                onOpenUrl={(url) => void api?.openInApp?.(detail.platform, url)}
+              />
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );
