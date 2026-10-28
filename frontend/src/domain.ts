@@ -765,7 +765,15 @@ declare global {
       };
       settings?: {
         get: () => Promise<AppSettings>;
-        update: (patch: { dailyRefresh?: Partial<AppSettings['dailyRefresh']> }) => Promise<AppSettings>;
+        update: (patch: {
+          dailyRefresh?: Partial<AppSettings['dailyRefresh']>;
+          watchSchedule?: { enabled?: boolean; times?: string[]; lastRuns?: Record<string, string> };
+          watch?: { lastRefreshAt?: string | null };
+        }) => Promise<AppSettings>;
+      };
+      schedule?: {
+        /** 下一个自动刷新时间点（ISO），关闭时为 null */
+        next: () => Promise<{ ok: boolean; next: string | null; enabled: boolean; times: string[] }>;
       };
       quota?: {
         /** 各平台这一小时的搜索/详情配额（健康提示条用） */

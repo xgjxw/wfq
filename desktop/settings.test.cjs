@@ -51,3 +51,28 @@ assert.strictEqual(settings.hhmm('乱写', 999), 999);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('设置与每日刷新判定用例通过（7 项）');
+
+// ── 定时刷新（任务形式）──
+{
+  const at = (h, m = 0) => new Date(2026, 9, 28, h, m, 0);
+  const base = { watchSchedule: { enabled: true, times: ['09:00', '21:00'], lastRuns: {} } };
+
+  // 没到点
+  if (settings.shouldRunSchedule(at(8, 30), base, { watchCount: 3 }).run) throw new Error('8:30 不该跑');
+  // 到点且没跑过
+  const due = settings.shouldRunSchedule(at(9, 5), base, { watchCount: 3 });
+  if (!due.run || due.slot !== '09:00') throw new Error('9:05 应该跑');
+  // 跑过之后同一天不再跑
+  const ran = { watchSchedule: { ...base.watchSchedule, lastRuns: { '2026-10-28|09:00': new Date().toISOString() } } };
+  if (settings.shouldRunSchedule(at(9, 30), ran, { watchCount: 3 }).run) throw new Error('今天 09:00 已跑过');
+  // 21 点还没跑 → 应该跑
+  if (!settings.shouldRunSchedule(at(21, 1), ran, { watchCount: 3 }).run) throw new Error('21:01 应该跑');
+  // 开关关 / 忙 / 无关注
+  if (settings.shouldRunSchedule(at(9, 5), { watchSchedule: { ...base.watchSchedule, enabled: false } }, { watchCount: 3 }).run) throw new Error('关闭不该跑');
+  if (settings.shouldRunSchedule(at(9, 5), base, { watchCount: 3, busy: true }).run) throw new Error('忙的时候不该跑');
+  if (settings.shouldRunSchedule(at(9, 5), base, { watchCount: 0 }).reason !== 'no-watch-items') throw new Error('无关注应给出原因');
+  // 下次时间点
+  const nextAt = settings.nextScheduleAt(at(10, 0), base);
+  if (!nextAt || new Date(nextAt).getHours() !== 21) throw new Error('10:00 时下次应是 21:00');
+  console.log('ok - 定时刷新判定（到点/已跑/关闭/忙/无关注/下次时间）');
+}

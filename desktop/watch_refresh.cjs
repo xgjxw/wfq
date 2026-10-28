@@ -204,6 +204,14 @@ async function refresh(opts = {}) {
     logger.warn('app', 'refresh-save-fail', `刷新结果保存失败：${err.message}`);
   }
 
+  // 记下「上次刷新时间」到 settings.json：健康提示条与今日页都读它（不再只存前端 localStorage）
+  try {
+    const cfg = require('./settings.cjs');
+    cfg.write({ watch: { lastRefreshAt: summary.finishedAt } }, opts.dataDir);
+  } catch (err) {
+    logger.warn('app', 'watch-refresh-settings-fail', `写入刷新时间失败：${err.message}`);
+  }
+
   logger.info('app', 'watch-refresh', `刷新完成：${summary.groups} 组 / ${summary.requests} 次请求 / 更新 ${updated} / 未出现 ${missing}`);
   return summary;
 }

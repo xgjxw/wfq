@@ -531,6 +531,21 @@ ipcMain.handle('group:pair', async (_e, { a, b }) => {
   }
 });
 
+// ── 定时刷新任务：下一个时间点（设置页显示「下次 09:00」）──
+ipcMain.handle('schedule:next', async () => {
+  try {
+    const cfg = settings.read();
+    return {
+      ok: true,
+      enabled: Boolean(cfg.watchSchedule?.enabled),
+      times: cfg.watchSchedule?.times || [],
+      next: settings.nextScheduleAt(new Date(), cfg),
+    };
+  } catch (err) {
+    return { ok: false, next: null, enabled: false, times: [], error: err.message };
+  }
+});
+
 // ── 用户设置（V2 迭代 2：每日刷新开关等）──
 ipcMain.handle('settings:get', async () => settings.read());
 ipcMain.handle('settings:update', async (_e, patch) => settings.write(patch || {}));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Power, RefreshCw, ShieldCheck, FolderOpen, HardDriveDownload } from 'lucide-react';
+import { Clock, Power, RefreshCw, ShieldCheck, FolderOpen, HardDriveDownload } from 'lucide-react';
 import { Badge, Notice, PageHeading, Platform } from './components';
 import { LogsPage } from './LogsPage';
 import { errorLine } from './errorText';
@@ -19,6 +19,11 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
   const [restarting, setRestarting] = useState(false);
   const [dailyRefresh, setDailyRefresh] = useState<boolean>(() => localStorage.getItem('wfq.watch.daily') === '1');
   const [dailyLastRun, setDailyLastRun] = useState<string | null>(null);
+  // 定时任务（任务形式）：一天里几个时间点
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleTimes, setScheduleTimes] = useState<string[]>(['09:00']);
+  const [scheduleLastRun, setScheduleLastRun] = useState<string | null>(null);
+  const [nextRunAt, setNextRunAt] = useState<string | null>(null);
   const [appInfo, setAppInfo] = useState<{ dev: boolean; uptimeSeconds: number } | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -32,7 +37,20 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       if (st) {
         setDailyRefresh(Boolean(st.dailyRefresh?.enabled));
         setDailyLastRun(st.dailyRefresh?.lastRunAt ?? null);
+        const anySt = st as unknown as {
+          watchSchedule?: { enabled: boolean; times: string[]; lastRuns?: Record<string, string> };
+          watch?: { lastRefreshAt?: string | null };
+        };
+        const ws = anySt.watchSchedule;
+        if (ws) {
+          setScheduleEnabled(Boolean(ws.enabled));
+          setScheduleTimes(Array.isArray(ws.times) && ws.times.length ? ws.times : ['09:00']);
+          const runs = Object.values(ws.lastRuns || {});
+          setScheduleLastRun(runs.length ? runs.sort().slice(-1)[0] : null);
+        }
       }
+      const nx = await window.electronAPI?.schedule?.next?.();
+      if (nx?.next) setNextRunAt(nx.next);
     } finally {
       setLoading(false);
     }
@@ -90,6 +108,66 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       notify(errorLine(e));
     }
   }, [notify]);
+
+  /** 保存定时任务设置（开关 / 时间点） */
+  const saveSchedule = useCallback(
+    async (patch: { enabled?: boolean; times?: string[] }) => {
+      try {
+        await window.electronAPI?.settings?.update?.({
+          watchSchedule: {
+            ...(patch.enabled != null ? { enabled: patch.enabled } : {}),
+            ...(patch.times ? { times: patch.times } : {}),
+          },
+        });
+        const nx = await window.electronAPI?.schedule?.next?.();
+        setNextRunAt(nx?.next || null);
+      } catch (e) {
+        notify(errorLine(e));
+      }
+    },
+    [notify]
+  );
+
+  const toggleSchedule = useCallback(
+    async (next: boolean) => {
+      setScheduleEnabled(next);
+      await saveSchedule({ enabled: next });
+      notify(next ? '定时刷新已开启（客户端运行中，到点自动刷）' : '定时刷新已关闭');
+    },
+    [saveSchedule, notify]
+  );
+
+  const addScheduleTime = useCallback(async () => {
+    const used = new Set(scheduleTimes);
+    for (const t of ['09:00', '12:00', '18:00', '21:00']) {
+      if (!used.has(t)) {
+        const next = [...scheduleTimes, t].sort();
+        setScheduleTimes(next);
+        await saveSchedule({ times: next });
+        return;
+      }
+    }
+    notify('时间点已经够多了（最多 6 个），先删一个');
+  }, [scheduleTimes, saveSchedule, notify]);
+
+  const updateScheduleTime = useCallback(
+    async (index: number, value: string) => {
+      if (!/^\d{2}:\d{2}$/.test(value)) return;
+      const next = scheduleTimes.map((t, i) => (i === index ? value : t)).sort();
+      setScheduleTimes(next);
+      await saveSchedule({ times: next });
+    },
+    [scheduleTimes, saveSchedule]
+  );
+
+  const removeScheduleTime = useCallback(
+    async (index: number) => {
+      const next = scheduleTimes.filter((_, i) => i !== index);
+      setScheduleTimes(next);
+      await saveSchedule({ times: next });
+    },
+    [scheduleTimes, saveSchedule]
+  );
 
   const toggleDaily = async (next: boolean) => {
     setDailyRefresh(next);
@@ -169,18 +247,49 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       <section className="card" style={{ padding: 16, marginBottom: 14 }}>
         <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>刷新节奏</h3>
         <p style={{ margin: '0 0 12px', fontSize: 12, color: '#8a8b9c' }}>
-          默认「只在你点的时候刷」。打开每日刷新后，客户端运行时每天自动刷一次关注清单（**客户端关着就不刷，不注册系统计划任务**）。
+          默认只在你点的时候刷。打开下面的定时任务后，**客户端运行中**每天到点自动刷一次关注清单
+          （客户端关着就不刷，不注册系统计划任务）。
         </p>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={dailyRefresh} onChange={(e) => void toggleDaily(e.target.checked)} />
-          每天自动刷新一次关注清单
-          {dailyLastRun && (
-            <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>
-              上次 {new Date(dailyLastRun).toLocaleString()}
-            </span>
-          )}
+
+        {/* 定时任务：一天里几个时间点 */}
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 10 }}>
+          <input type="checkbox" checked={scheduleEnabled} onChange={(e) => void toggleSchedule(e.target.checked)} />
+          定时刷新关注清单（任务形式）
         </label>
-        <div style={{ marginTop: 10, fontSize: 11.5, color: '#a0a1ad' }}>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          {scheduleTimes.map((t, i) => (
+            <span key={`${t}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f6f5ff', border: '1px solid #e2ddff', borderRadius: 999, padding: '2px 8px 2px 10px', fontSize: 12.5 }}>
+              <Clock size={12} />
+              <input
+                type="time"
+                value={t}
+                onChange={(e) => void updateScheduleTime(i, e.target.value)}
+                style={{ border: 'none', background: 'transparent', fontSize: 12.5, width: 78 }}
+              />
+              <button
+                type="button"
+                onClick={() => void removeScheduleTime(i)}
+                title="删掉这个时间点"
+                style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#a0a1ad', fontSize: 12 }}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={() => void addScheduleTime()}>
+            + 加一个时间点
+          </button>
+        </div>
+
+        <div style={{ fontSize: 11.5, color: '#a0a1ad', lineHeight: 1.9 }}>
+          {scheduleEnabled && nextRunAt
+            ? `下次自动刷新：${new Date(nextRunAt).toLocaleString()}`
+            : scheduleEnabled
+              ? '已开启：到点自动刷（需要客户端保持运行）'
+              : '已关闭：只在你点「一键刷新」时刷'}
+          {scheduleLastRun && `　· 上次自动跑：${new Date(scheduleLastRun).toLocaleString()}`}
+          <br />
           建议关注清单控制在 30–50 个：1688 大约每 20 分钟只能请求 30 次，清单太大一轮会超过半小时。
         </div>
       </section>

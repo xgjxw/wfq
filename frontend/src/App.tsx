@@ -59,6 +59,8 @@ export default function App() {
   const [quota, setQuota] = useState<Record<string, Record<string, { remaining: number; resetInSeconds: number }>> | null>(null);
   const [verifyMap, setVerifyMap] = useState<Record<string, { needsVerification: boolean; verifyUrl: string | null }>>({});
   const [migrationFailed, setMigrationFailed] = useState(false);
+  // 关注清单多久没刷（小时），来自 settings.watch.lastRefreshAt
+  const [watchStaleHours, setWatchStaleHours] = useState<number | null>(null);
   const [restarting, setRestarting] = useState(false);
 
   const notify = useCallback((message: string) => {
@@ -107,6 +109,20 @@ export default function App() {
         }
         if (!alive) return;
         setVerifyMap(verify);
+
+        // 关注清单太久没刷：读 settings 里的 lastRefreshAt（桌面端每次刷新都会写）
+        try {
+          const [st, wl] = await Promise.all([api?.settings?.get?.(), api?.watch?.list?.()]);
+          const last = st && (st as any).watch ? (st as any).watch.lastRefreshAt : null;
+          const count = wl?.count || 0;
+          if (alive && count > 0) {
+            setWatchStaleHours(last ? (Date.now() - new Date(last).getTime()) / 3600000 : 999);
+          } else if (alive) {
+            setWatchStaleHours(null);
+          }
+        } catch {
+          /* 忽略 */
+        }
 
         // 迁移失败：日志里找 migrate 相关的 error
         try {
@@ -222,6 +238,16 @@ export default function App() {
             onQuota: () => go('settings'),
             onRestart: () => void relaunch(),
             onMigrate: () => go('settings'),
+            watchStaleHours,
+            onRefreshWatch: () => {
+              void window.electronAPI?.watch
+                ?.refresh?.()
+                .then((res) => {
+                  setWatchStaleHours(0);
+                  notify(`刷新完成：${res.requests} 次请求 · 命中 ${res.updated}`);
+                })
+                .catch(() => notify('刷新失败，稍后再试'));
+            },
           })}
         />
 

@@ -20,6 +20,19 @@ const DEFAULTS = {
     windowEnd: '23:00',
     lastRunAt: null, // ISO
   },
+  /**
+   * 定时刷新（任务形式）：一天里挑几个时间点自动刷关注清单。
+   * 只在客户端运行时生效；**不注册系统计划任务**（客户端关着就不刷）。
+   */
+  watchSchedule: {
+    enabled: false,
+    times: ['09:00'], // 每天这些时间点各刷一次
+    lastRuns: {}, // { '2026-10-28|09:00': ISO } 记录每个时间点今天跑过没有
+  },
+  /** 上次手动/自动刷新关注清单的时间（健康提示条与今日页都用它） */
+  watch: {
+    lastRefreshAt: null,
+  },
 };
 
 function file(dataDir) {
@@ -60,6 +73,66 @@ function hhmm(value, fallback) {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
+/** "09:00" → 当天该时间点的 Date */
+function slotDate(now, hhmmText) {
+  const minutes = hhmm(hhmmText, null);
+  if (minutes == null) return null;
+  const d = new Date(now);
+  d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+  return d;
+}
+
+function dayKey(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * 定时任务判定：现在该不该刷
+ *
+ * 规则：
+ *   - 开关打开
+ *   - 今天有某个时间点已经到点（now >= slot），且这个时间点今天还没跑过
+ *   - 没有任务在跑
+ *   - 关注数 > 0
+ * 一个时间点一天只跑一次（记录在 lastRuns[dayKey|HH:MM]）。
+ */
+function shouldRunSchedule(now, settingsInput, ctx = {}) {
+  const cfg = (settingsInput && settingsInput.watchSchedule) || DEFAULTS.watchSchedule;
+  if (!cfg.enabled) return { run: false, reason: 'disabled' };
+  if (ctx.busy) return { run: false, reason: 'busy' };
+  if (ctx.watchCount === 0) return { run: false, reason: 'no-watch-items' };
+
+  const times = (cfg.times || []).filter((t) => hhmm(t, null) != null).sort();
+  if (!times.length) return { run: false, reason: 'no-times' };
+
+  const key = dayKey(now);
+  for (const t of times) {
+    const slot = slotDate(now, t);
+    if (!slot || slot > now) continue; // 还没到点
+    const runKey = `${key}|${t}`;
+    if (cfg.lastRuns && cfg.lastRuns[runKey]) continue; // 今天这个点跑过了
+    return { run: true, reason: 'due', slot: t, runKey };
+  }
+  return { run: false, reason: 'nothing-due' };
+}
+
+/** 下一个计划时间点（给界面显示「下次 09:00」） */
+function nextScheduleAt(now, settingsInput) {
+  const cfg = (settingsInput && settingsInput.watchSchedule) || DEFAULTS.watchSchedule;
+  if (!cfg.enabled) return null;
+  const times = (cfg.times || []).filter((t) => hhmm(t, null) != null).sort();
+  if (!times.length) return null;
+  // 「下次」只给未来的时间点；今天已过但没跑的时间点不在这里体现（那是 tick 的事）
+  for (const t of times) {
+    const slot = slotDate(now, t);
+    if (slot && slot > now) return slot.toISOString();
+  }
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const first = slotDate(tomorrow, times[0]);
+  return first ? first.toISOString() : null;
+}
+
 /** 同一天（本地时区） */
 function sameDay(a, b) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -94,4 +167,16 @@ function shouldRun(now, settings, ctx = {}) {
   return { run: true, reason: 'ok' };
 }
 
-module.exports = { SCHEMA_VERSION, DEFAULTS, file, read, write, shouldRun, hhmm };
+module.exports = {
+  SCHEMA_VERSION,
+  DEFAULTS,
+  file,
+  read,
+  write,
+  shouldRun,
+  shouldRunSchedule,
+  nextScheduleAt,
+  slotDate,
+  dayKey,
+  hhmm,
+};
