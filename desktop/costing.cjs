@@ -1,0 +1,173 @@
+/**
+ * 零货源测算 2.0（docs/32 §4 迭代 4）
+ *
+ * 两条硬约束（来自那一节的验收标准）：
+ *   1. **未知项不出结论**：代发运费没填、成本拿不到 → 结论写「还不能定价」，绝不按 0 算。
+ *   2. **每个数字都要标依据**：页面原文 / 你填写 / 默认值 / 计算得出。默认值没被确认过的要醒目。
+ *
+ * 术语（一个数字只允许一种含义）：
+ *   goodsCost      进货价（页面原文的价格）
+ *   dropshipShip   一件代发每单运费
+ *   packaging      包装成本
+ *   returnCost     退货计提 = 退货率 ×(进货价 + 运费 + 退货运费)
+ *   adCost         单件获客成本（推广费摊到每单）
+ *   landedCost     到手成本 = 进货价 + 运费 + 包装 + 退货计提
+ *   totalCost      总成本 = 到手成本 + 获客成本
+ *   breakeven      保本价 = 总成本 / (1 - 佣金率)
+ *   targetPrice    目标价 = (总成本 + 目标贡献) / (1 - 佣金率)
+ *   maxAd          最大可承受获客 = 售价×(1-佣金率) - 到手成本
+ */
+'use strict';
+
+const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null);
+
+/**
+ * 数字 + 依据
+ * @param {number|null} value
+ * @param {'page'|'user'|'default'|'calc'|'unknown'} source
+ * @param {string} [formula]
+ */
+function figure(value, source, formula) {
+  return { value: value == null ? null : round2(value), source, formula: formula || null, known: value != null && Number.isFinite(value) };
+}
+
+/**
+ * 计算一个上架方案
+ *
+ * @param {{price:number|null, shipping?:number|null}} source 货源（页面抓到的）
+ * @param {number|null} listPrice 该平台上架价（卖价）；未知就传 null
+ * @param {string} platform 上架平台
+ * @param {{values:object, source:object, manualPrice?:boolean}} assumptions effective() 的产物
+ */
+function compute(source, listPrice, platform, assumptions) {
+  const a = (assumptions && assumptions.values) || {};
+  const from = (assumptions && assumptions.source) || {};
+  const notes = [];
+
+  const goodsPrice = source && typeof source.price === 'number' ? source.price : null;
+  const priceFig = goodsPrice != null ? figure(goodsPrice, 'page', '页面抓取价') : figure(null, 'unknown');
+  if (goodsPrice == null) notes.push('进货价未知（页面没抓到数字价）');
+
+  const dropship = a.mode === 'dropship';
+  const shipValue = source && source.shipping != null ? Number(source.shipping) : a.mode === 'dropship' ? a.dropshipShipping : a.stockShipping;
+  const shipSource = source && source.shipping != null ? 'page' : from[ a.mode === 'dropship' ? 'dropshipShipping' : 'stockShipping'] || 'default';
+  const shipFig = shipValue != null ? figure(shipValue, shipSource, source && source.shipping != null ? '页面运费' : dropship ? '一件代发每单运费' : '自备货发货运费') : figure(null, 'unknown');
+  if (shipValue == null) notes.push('运费未知');
+
+  const packFig = a.packaging != null ? figure(a.packaging, from.packaging || 'default', '包装成本') : figure(null, 'unknown');
+  const returnRateFig = a.returnRate != null ? figure(a.returnRate, from.returnRate || 'default', '退货率') : figure(null, 'unknown');
+  const returnShipFig = a.returnShipping != null ? figure(a.returnShipping, from.returnShipping || 'default', '退货运费（你承担）') : figure(null, 'unknown');
+  const adFig = a.adCostPerUnit != null ? figure(a.adCostPerUnit, from.adCostPerUnit || 'default', '单件获客成本') : figure(null, 'unknown');
+  const targetFig = a.targetContribution != null ? figure(a.targetContribution, from.targetContribution || 'default', '目标单件贡献') : figure(null, 'unknown');
+
+  // 退货计提：需要三个数都在
+  let returnCost = null;
+  if (goodsPrice != null && shipValue != null && returnRateFig.known && returnShipFig.known) {
+    returnCost = (goodsPrice + shipValue + returnShipFig.value) * returnRateFig.value;
+  }
+  const returnFig = returnCost != null ? figure(returnCost, 'calc', `退货率 ${returnRateFig.value} ×(进货价 + 运费 + 退货运费)`) : figure(null, 'unknown');
+  if (returnCost == null) notes.push('退货计提算不出来（缺进货价 / 运费 / 退货率）');
+
+  const landedCost = priceFig.known && shipFig.known && packFig.known && returnFig.known
+    ? goodsPrice + shipValue + packFig.value + returnCost
+    : null;
+  const landedFig = landedCost != null ? figure(landedCost, 'calc', '进货价 + 运费 + 包装 + 退货计提') : figure(null, 'unknown');
+
+  const totalCost = landedCost != null && adFig.known ? landedCost + adFig.value : null;
+  const totalFig = totalCost != null ? figure(totalCost, 'calc', '到手成本 + 单件获客') : figure(null, 'unknown');
+
+  const feeRate = typeof a.feeRate === 'number' ? a.feeRate : null;
+  const feeFig = feeRate != null ? figure(feeRate, from.feeRate || 'default', '平台佣金率（含支付通道费）') : figure(null, 'unknown');
+  if (feeRate == null) notes.push('这个平台没有佣金口径，只能手动填售价');
+
+  const price = typeof listPrice === 'number' && Number.isFinite(listPrice) ? listPrice : null;
+  const sellFig = price != null ? figure(price, 'page', assumptions && assumptions.manualPrice ? '手动填写的售价' : '同款零售价（中位数）') : figure(null, 'unknown');
+  if (price == null) notes.push('售价未知');
+
+  const fee = price != null && feeRate != null ? price * feeRate : null;
+  const feeAmountFig = fee != null ? figure(fee, 'calc', '售价 × 佣金率') : figure(null, 'unknown');
+
+  const contribution = price != null && fee != null && totalCost != null ? price - fee - totalCost : null;
+  const contributionFig = contribution != null ? figure(contribution, 'calc', '售价 - 佣金 - 总成本') : figure(null, 'unknown');
+
+  const breakeven = totalCost != null && feeRate != null && feeRate < 1 ? totalCost / (1 - feeRate) : null;
+  const breakevenFig = breakeven != null ? figure(breakeven, 'calc', '总成本 / (1 - 佣金率)') : figure(null, 'unknown');
+
+  const targetPrice = totalCost != null && feeRate != null && feeRate < 1 && targetFig.known
+    ? (totalCost + targetFig.value) / (1 - feeRate)
+    : null;
+  const targetPriceFig = targetPrice != null ? figure(targetPrice, 'calc', '(总成本 + 目标贡献) / (1 - 佣金率)') : figure(null, 'unknown');
+
+  // 最大可承受获客：卖价先扣佣金，再扣到手成本（不含获客），剩下的全砸广告也不亏
+  const maxAd = price != null && fee != null && landedCost != null ? price - fee - landedCost : null;
+  const maxAdFig = maxAd != null ? figure(maxAd, 'calc', '售价 - 佣金 - 到手成本') : figure(null, 'unknown');
+
+  // ── 结论：未知项不出结论 ──
+  const required = [priceFig, sellFig, feeFig, totalFig];
+  const unknownFields = [];
+  if (!sellFig.known) unknownFields.push('售价');
+  if (!feeFig.known) unknownFields.push('佣金率');
+  if (!totalFig.known) {
+    if (!priceFig.known) unknownFields.push('进货价');
+    if (!shipFig.known) unknownFields.push('运费');
+    if (!packFig.known) unknownFields.push('包装');
+    if (!returnFig.known) unknownFields.push('退货计提');
+    if (!adFig.known) unknownFields.push('获客成本');
+  }
+  // 运费按 0 的历史默认值是常见的坑，单独拦一次
+  if (shipFig.known && shipFig.value === 0 && shipSource === 'default') {
+    unknownFields.push('运费（默认 0 不可信）');
+  }
+
+  let verdict;
+  let verdictText;
+  if (unknownFields.length || required.some((f) => !f.known)) {
+    verdict = 'unknown';
+    verdictText = '还不能定价：' + [...new Set(unknownFields)].slice(0, 3).join('、') + '还没确认';
+  } else if (contribution >= targetFig.value) {
+    verdict = 'ok';
+    verdictText = `贡献达标（¥${contribution.toFixed(2)} ≥ 目标 ¥${targetFig.value}）`;
+  } else if (contribution > 0) {
+    verdict = 'tight';
+    verdictText = `勉强（贡献 ¥${contribution.toFixed(2)}，低于目标 ¥${targetFig.value}）`;
+  } else {
+    verdict = 'bad';
+    verdictText = `不达标（贡献 ¥${contribution.toFixed(2)}，售价低于保本价 ¥${breakeven.toFixed(2)}）`;
+  }
+
+  // 默认值没确认过的字段要醒目（界面据此上色）
+  const unconfirmed = Object.entries(from)
+    .filter(([, src]) => src === 'default')
+    .map(([k]) => k);
+
+  return {
+    platform,
+    mode: a.mode || 'dropship',
+    figures: {
+      goodsPrice: priceFig,
+      shipping: shipFig,
+      packaging: packFig,
+      returnRate: returnRateFig,
+      returnShipping: returnShipFig,
+      returnCost: returnFig,
+      adCost: adFig,
+      landedCost: landedFig,
+      totalCost: totalFig,
+      feeRate: feeFig,
+      feeAmount: feeAmountFig,
+      listPrice: sellFig,
+      contribution: contributionFig,
+      breakeven: breakevenFig,
+      targetPrice: targetPriceFig,
+      maxAd: maxAdFig,
+      targetContribution: targetFig,
+    },
+    verdict,
+    verdictText,
+    unknownFields: [...new Set(unknownFields)],
+    unconfirmed,
+    notes,
+  };
+}
+
+module.exports = { compute, figure, round2 };

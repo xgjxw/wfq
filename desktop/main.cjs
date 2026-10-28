@@ -31,6 +31,8 @@ const migrations = require('./migrations.cjs');
 const settings = require('./settings.cjs');
 const scheduler = require('./scheduler.cjs');
 const grouping = require('./grouping.cjs');
+const assumptions = require('./assumptions.cjs');
+const costing = require('./costing.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -433,6 +435,18 @@ ipcMain.handle('watch:refresh', async () => {
     },
   });
   return res;
+});
+
+// ── 测算 2.0（V2 迭代 4）：假设值与单方案测算 ──
+ipcMain.handle('cost:assumptions', async () => assumptions.read());
+ipcMain.handle('cost:set-assumptions', async (_e, patch) => assumptions.write(patch || {}));
+ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform }) => {
+  try {
+    const eff = assumptions.effective(platform);
+    return { ok: true, result: costing.compute(source || {}, listPrice == null ? null : Number(listPrice), platform, eff) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 // ── 同款分组建议（V2 迭代 3）──

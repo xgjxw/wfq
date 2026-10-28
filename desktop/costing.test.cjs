@@ -1,0 +1,117 @@
+/** 纯 Node 自检：node costing.test.cjs（同时覆盖 assumptions.cjs） */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-cost-'));
+const assumptions = require('./assumptions.cjs');
+const costing = require('./costing.cjs');
+
+let pass = 0;
+const ok = (name, fn) => {
+  fn();
+  pass += 1;
+  console.log('ok - ' + name);
+};
+
+// ── assumptions ──
+ok('默认一件代发运费不为 0（验收第 1 条）', () => {
+  const e = assumptions.effective('taobao', tmp);
+  assert.ok(e.values.dropshipShipping > 0, '代发运费默认必须 > 0');
+  assert.strictEqual(e.source.dropshipShipping, 'default');
+});
+
+ok('用户填过的字段变成 user 来源并记住', () => {
+  assumptions.write({ global: { dropshipShipping: 4.5 } }, tmp);
+  const e = assumptions.effective('taobao', tmp);
+  assert.strictEqual(e.values.dropshipShipping, 4.5);
+  assert.strictEqual(e.source.dropshipShipping, 'user');
+});
+
+ok('按平台覆盖优先于全局', () => {
+  assumptions.write({ byPlatform: { jd: { packaging: 2.5 } } }, tmp);
+  assert.strictEqual(assumptions.effective('jd', tmp).values.packaging, 2.5);
+  assert.strictEqual(assumptions.effective('taobao', tmp).values.packaging, 1, '其它平台仍是默认');
+});
+
+ok('拼多多/抖音标记为手动填价', () => {
+  assert.strictEqual(assumptions.effective('pdd', tmp).manualPrice, true);
+  assert.strictEqual(assumptions.effective('taobao', tmp).manualPrice, false);
+});
+
+// ── costing：正常情况 ──
+const eff = assumptions.effective('taobao', tmp);
+
+ok('完整参数能算出保本价 / 目标价 / 最大获客', () => {
+  const r = costing.compute({ price: 18.6, shipping: 0 }, 39.9, 'taobao', eff);
+  assert.strictEqual(r.verdict === 'unknown', false, '参数齐全不该是 unknown');
+  assert.ok(r.figures.breakeven.value > 0);
+  assert.ok(r.figures.targetPrice.value > r.figures.breakeven.value);
+  assert.ok(r.figures.maxAd.value != null);
+  // 每个数字都有来源
+  for (const [k, f] of Object.entries(r.figures)) {
+    assert.ok(['page', 'user', 'default', 'calc', 'unknown'].includes(f.source), k + ' 缺来源');
+  }
+});
+
+ok('到手成本 = 进货价 + 运费 + 包装 + 退货计提', () => {
+  const r = costing.compute({ price: 20, shipping: 6 }, 50, 'taobao', eff);
+  const f = r.figures;
+  const expect = 20 + 6 + f.packaging.value + f.returnCost.value;
+  assert.strictEqual(f.landedCost.value, Number(expect.toFixed(2)));
+});
+
+ok('最大可承受获客 = 售价 - 佣金 - 到手成本', () => {
+  const r = costing.compute({ price: 20, shipping: 6 }, 50, 'taobao', eff);
+  const f = r.figures;
+  const expect = 50 - 50 * f.feeRate.value - f.landedCost.value;
+  assert.strictEqual(f.maxAd.value, Number(expect.toFixed(2)));
+});
+
+ok('贡献达标 → ok；低于目标但为正 → tight；为负 → bad', () => {
+  const big = costing.compute({ price: 10, shipping: 5 }, 100, 'taobao', eff);
+  assert.strictEqual(big.verdict, 'ok');
+  const mid = costing.compute({ price: 30, shipping: 5 }, 45, 'taobao', eff);
+  assert.ok(['tight', 'ok'].includes(mid.verdict));
+  const bad = costing.compute({ price: 60, shipping: 5 }, 30, 'taobao', eff);
+  assert.strictEqual(bad.verdict, 'bad');
+  assert.ok(/低于保本价/.test(bad.verdictText));
+});
+
+// ── costing：未知项 ──
+ok('进货价未知 → 不能定价，不按 0 算', () => {
+  const r = costing.compute({ price: null }, 50, 'taobao', eff);
+  assert.strictEqual(r.verdict, 'unknown');
+  assert.ok(/进货价/.test(r.verdictText));
+  assert.strictEqual(r.figures.landedCost.value, null, '成本链断了就不能给数字');
+});
+
+ok('售价未知 → 不能定价', () => {
+  const r = costing.compute({ price: 20, shipping: 6 }, null, 'taobao', eff);
+  assert.strictEqual(r.verdict, 'unknown');
+  assert.ok(/售价/.test(r.verdictText));
+});
+
+ok('平台没有佣金口径 → 不能定价（只让手动填价）', () => {
+  const noFee = { values: { ...eff.values, feeRate: null }, source: { ...eff.source, feeRate: 'unknown' } };
+  const r = costing.compute({ price: 20, shipping: 6 }, 50, 'weidian', noFee);
+  assert.strictEqual(r.verdict, 'unknown');
+  assert.ok(/佣金率/.test(r.verdictText));
+});
+
+ok('运费默认 0 被判为不可信（历史坑）', () => {
+  const zero = { values: { ...eff.values, dropshipShipping: 0 }, source: { ...eff.source, dropshipShipping: 'default' } };
+  const r = costing.compute({ price: 20 }, 50, 'taobao', zero);
+  assert.strictEqual(r.verdict, 'unknown');
+  assert.ok(r.unknownFields.some((f) => f.includes('运费')));
+});
+
+ok('默认值字段会被列进 unconfirmed（界面要上色）', () => {
+  const e2 = assumptions.effective('taobao', tmp);
+  const r = costing.compute({ price: 20, shipping: 6 }, 50, 'taobao', e2);
+  assert.ok(r.unconfirmed.length > 0, '还有默认值没确认时应该列出来');
+});
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n测算 2.0 用例通过（${pass} 项）`);
