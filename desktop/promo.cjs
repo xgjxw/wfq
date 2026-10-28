@@ -77,6 +77,41 @@ function normalize(rules) {
     }));
 }
 
+/**
+ * 规则合理性校验（防手误）
+ *
+ * 手填最容易出的错：满 100 减 120、立减 1.5（150%）、券面额大于门槛、时间窗反了。
+ * 这些错会让到手价算成负数或离谱值，所以既要拦，也要在界面上说清哪里错。
+ */
+function validateRule(rule) {
+  const errors = [];
+  const r = rule || {};
+  if (!r.name || !String(r.name).trim()) errors.push('规则名不能为空');
+
+  const s = new Date(r.start).getTime();
+  const e = new Date(r.end).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e)) errors.push('开始 / 结束时间格式不对');
+  else if (s >= e) errors.push('结束时间必须晚于开始时间');
+
+  const p = r.params || {};
+  if (r.type === 'threshold') {
+    if (!(p.threshold > 0)) errors.push('满减门槛必须大于 0');
+    if (!(p.minus > 0)) errors.push('满减金额必须大于 0');
+    if (p.threshold > 0 && p.minus > 0 && p.minus >= p.threshold) errors.push('「减」不能大于等于「满」（会把价格算成 0 或负数）');
+  } else if (r.type === 'official') {
+    if (!(p.rate > 0 && p.rate < 1)) errors.push('立减率要在 0 和 1 之间（0.1 = 减 10%）');
+    if (p.cap != null && !(p.cap > 0)) errors.push('封顶金额必须大于 0');
+  } else if (r.type === 'coupon') {
+    if (!(p.face > 0)) errors.push('券面额必须大于 0');
+    if (p.threshold != null && p.face > p.threshold) errors.push('券面额不能大于门槛');
+  } else if (r.type === 'deposit') {
+    if (!(p.deposit > 0)) errors.push('定金必须大于 0');
+    if (!(p.offset > 0)) errors.push('抵扣金额必须大于 0');
+    if (p.offset <= p.deposit) errors.push('抵扣金额要大于定金，否则没有膨胀效果');
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 /** 规则是否在指定时间生效（且平台匹配） */
 function isActive(rule, at, platform) {
   const t = new Date(at).getTime();
@@ -110,7 +145,16 @@ function applyRules(comparablePrice, rules, opts = {}) {
   const breakdown = [];
   const rulesUsed = [];
 
-  const sorted = [...rules].sort((a, b) => {
+  // 非法规则（手填错误）不参与计算，并记下来让界面提示
+  const skipped = [];
+  const usable = [];
+  for (const r of rules) {
+    const v = validateRule(r);
+    if (v.ok) usable.push(r);
+    else skipped.push({ id: r.id, name: r.name, errors: v.errors });
+  }
+
+  const sorted = [...usable].sort((a, b) => {
     const order = { official: 0, threshold: 1, coupon: 2, deposit: 3 };
     return (order[a.type] ?? 9) - (order[b.type] ?? 9);
   });
@@ -161,8 +205,11 @@ function applyRules(comparablePrice, rules, opts = {}) {
     finalPrice: round2(Math.max(price, 0)),
     breakdown,
     rulesUsed,
+    skipped,
     estimated: true,
-    note: '按规则估算，不是页面抓到的到手价',
+    note: skipped.length
+      ? `按规则估算（有 ${skipped.length} 条规则填错已跳过：${skipped.map((x) => x.name).join('、')}）`
+      : '按规则估算，不是页面抓到的到手价',
   };
 }
 
@@ -341,6 +388,7 @@ module.exports = {
   saveRules,
   normalize,
   isActive,
+  validateRule,
   activeRules,
   applyRules,
   detectPriceHike,

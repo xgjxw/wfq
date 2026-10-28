@@ -167,3 +167,28 @@ ok('currentEvent 能算出离下个大促几天', () => {
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n大促用例通过（${pass} 项）`);
+
+// ── 规则校验（防手误）──
+{
+  const good = { id: 'g', name: '满300减50', type: 'threshold', phase: 'onsale', start: '2026-11-01T00:00:00+08:00', end: '2026-11-11T23:59:59+08:00', params: { threshold: 300, minus: 50 } };
+  if (!promo.validateRule(good).ok) throw new Error('正常规则不该报错');
+
+  const badThreshold = { ...good, params: { threshold: 100, minus: 120 } };
+  const r1 = promo.validateRule(badThreshold);
+  if (r1.ok || !r1.errors.some((e) => e.includes('不能大于等于'))) throw new Error('减>满 必须报错');
+
+  const badRate = { ...good, type: 'official', params: { rate: 1.5 } };
+  if (promo.validateRule(badRate).ok) throw new Error('立减率 >1 必须报错');
+
+  const badWindow = { ...good, start: '2026-11-12T00:00:00+08:00', end: '2026-11-01T00:00:00+08:00' };
+  if (promo.validateRule(badWindow).ok) throw new Error('时间窗反了必须报错');
+
+  const badCoupon = { ...good, type: 'coupon', params: { face: 50, threshold: 30 } };
+  if (promo.validateRule(badCoupon).ok) throw new Error('券面额>门槛必须报错');
+
+  // 非法规则不参与计算，且结果里能查到被跳过
+  const out = promo.applyRules(1000, [badThreshold]);
+  if (out.finalPrice !== 1000) throw new Error('非法规则不该改变价格');
+  if (!out.skipped || out.skipped.length !== 1) throw new Error('被跳过的规则要能查到');
+  console.log('ok - 规则校验：填错不参与计算，且能查到原因');
+}

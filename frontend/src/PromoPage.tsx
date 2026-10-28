@@ -16,6 +16,8 @@ type Tab = 'candidates' | 'rules' | 'review';
 interface Rule {
   id: string;
   name: string;
+  /** 规则来源（官方公告链接），改的时候有据可查 */
+  sourceUrl?: string;
   phase: string;
   start: string;
   end: string;
@@ -51,6 +53,31 @@ interface Candidate {
 
 const PHASE_LABEL: Record<string, string> = { presale: '预售', deposit: '定金', final: '尾款', onsale: '现货' };
 const TYPE_LABEL: Record<string, string> = { threshold: '跨店满减', official: '官方立减', coupon: '平台券', deposit: '定金膨胀' };
+
+function validateRuleClient(rule: Rule): string[] {
+  const errors: string[] = [];
+  if (!rule.name || !rule.name.trim()) errors.push('规则名不能为空');
+  const s = new Date(rule.start).getTime();
+  const e = new Date(rule.end).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e)) errors.push('开始 / 结束时间格式不对');
+  else if (s >= e) errors.push('结束时间必须晚于开始时间');
+  const p = rule.params || {};
+  if (rule.type === 'threshold') {
+    if (!(Number(p.threshold) > 0)) errors.push('满减门槛必须大于 0');
+    if (!(Number(p.minus) > 0)) errors.push('满减金额必须大于 0');
+    if (Number(p.threshold) > 0 && Number(p.minus) >= Number(p.threshold)) errors.push('「减」不能大于等于「满」（会把价格算成 0 或负数）');
+  } else if (rule.type === 'official') {
+    const rate = Number(p.rate);
+    if (!(rate > 0 && rate < 1)) errors.push('立减率要在 0 和 1 之间（0.1 = 减 10%）');
+  } else if (rule.type === 'coupon') {
+    if (!(Number(p.face) > 0)) errors.push('券面额必须大于 0');
+    if (p.threshold != null && Number(p.face) > Number(p.threshold)) errors.push('券面额不能大于门槛');
+  } else if (rule.type === 'deposit') {
+    if (!(Number(p.deposit) > 0)) errors.push('定金必须大于 0');
+    if (Number(p.offset) <= Number(p.deposit)) errors.push('抵扣金额要大于定金，否则没有膨胀效果');
+  }
+  return errors;
+}
 
 function ruleState(rule: Rule, now: Date) {
   const s = new Date(rule.start).getTime();
@@ -229,9 +256,16 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
   };
 
   const saveRules = async () => {
+    const invalid = rules.filter((r) => validateRuleClient(r).length > 0);
     try {
       const res = await window.electronAPI?.promo?.saveRules?.({ rules, events });
-      if (res?.ok) notify('规则已保存（写入 data/promo-rules.json）');
+      if (res?.ok) {
+        notify(
+          invalid.length
+            ? `已保存，但有 ${invalid.length} 条规则填错了（不会参与到手价计算）`
+            : '规则与日历已保存（写入 data/promo-rules.json）'
+        );
+      }
       await loadRules();
     } catch (e) {
       notify('保存失败：' + (e as Error).message);
@@ -356,6 +390,56 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
             </div>
           </Notice>
 
+          {/* 大促日历（events）：可编辑，规则靠它算"还有几天" */}
+          <section className="card" style={{ padding: '12px 14px', marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <CalendarDays size={14} color="#7d6bf5" />
+              <strong style={{ fontSize: 13 }}>大促日历</strong>
+              <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>页头的「还有 N 天」和复盘的默认日期都用它</span>
+              <button
+                className="button ghost small"
+                style={{ marginLeft: 'auto', fontSize: 11.5 }}
+                onClick={() => setEvents((prev) => [...prev, { id: `ev-${Date.now()}`, name: '新大促', date: new Date().toISOString().slice(0, 10), extras: [] }])}
+              >
+                + 加一个大促
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {events.map((e, i) => (
+                <div key={e.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    value={e.name}
+                    onChange={(ev) => setEvents((prev) => prev.map((x, xi) => (xi === i ? { ...x, name: ev.target.value } : x)))}
+                    style={{ width: 160, fontSize: 12, padding: '3px 8px', borderRadius: 6, border: '1px solid #e4e4ec' }}
+                  />
+                  <input
+                    type="date"
+                    value={String(e.date).slice(0, 10)}
+                    onChange={(ev) => setEvents((prev) => prev.map((x, xi) => (xi === i ? { ...x, date: ev.target.value } : x)))}
+                    style={{ fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }}
+                  />
+                  {(() => {
+                    const days = Math.round((new Date(e.date).getTime() - Date.now()) / 86400000);
+                    if (Number.isNaN(days)) return null;
+                    return (
+                      <span style={{ fontSize: 11.5, color: days < 0 ? '#b8b9c6' : days <= 30 ? '#a13a1c' : '#8a8b9c' }}>
+                        {days < 0 ? `${-days} 天前` : days === 0 ? '今天' : `${days} 天后`}
+                      </span>
+                    );
+                  })()}
+                  <button
+                    className="button ghost small"
+                    style={{ fontSize: 11, marginLeft: 'auto', color: '#a0a1ad' }}
+                    onClick={() => setEvents((prev) => prev.filter((_, xi) => xi !== i))}
+                  >
+                    删除
+                  </button>
+                </div>
+              ))}
+              {!events.length && <div style={{ fontSize: 12, color: '#a0a1ad' }}>还没有大促日历，点右上「加一个大促」</div>}
+            </div>
+          </section>
+
           {rules.map((r) => {
             const st = ruleState(r, new Date());
             return (
@@ -373,6 +457,16 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
                     {r.updatedAt ? `更新于 ${String(r.updatedAt).slice(0, 10)}` : '未记录更新时间'}
                   </span>
                 </div>
+
+                {(() => {
+                  const errs = validateRuleClient(r);
+                  if (!errs.length) return null;
+                  return (
+                    <div style={{ marginTop: 6, fontSize: 11.5, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 8, padding: '6px 10px' }}>
+                      这条规则填错了，<strong>不会参与到手价计算</strong>：{errs.join('；')}
+                    </div>
+                  );
+                })()}
 
                 <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
                   <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
@@ -421,6 +515,19 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
                       <Platform key={pf} name={pf} compact />
                     ))}
                   </span>
+
+                  <input
+                    value={r.sourceUrl || ''}
+                    onChange={(e) => patchRule(r.id, { sourceUrl: e.target.value })}
+                    placeholder="规则来源链接（官方公告 URL，选填）"
+                    title="填上来源，半年后回头看才知道这数字是哪来的"
+                    style={{ flex: 1, minWidth: 220, fontSize: 11.5, padding: '3px 8px', borderRadius: 6, border: '1px solid #e4e4ec' }}
+                  />
+                  {r.sourceUrl ? (
+                    <a href={r.sourceUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: '#4b3fd0' }}>
+                      打开 ↗
+                    </a>
+                  ) : null}
                 </div>
               </div>
             );
