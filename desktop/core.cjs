@@ -556,7 +556,7 @@ function viewBatch(batch, opts = {}) {
 
 // ───────────────────────── 搜索历史 ─────────────────────────
 
-const SEARCH_DIR = path.join(PATHS.ROOT, 'data', 'searches');
+const SEARCH_DIR = path.join(PATHS.DATA, 'searches');
 const SEARCH_INDEX = path.join(SEARCH_DIR, 'index.json');
 const SEARCH_KEEP = 200; // 索引最多保留多少条
 
@@ -669,7 +669,7 @@ function compareProgressState() {
  * 同一个 offer 反复查（换关键词但命中同一批商品）时，缓存能把等待降到 0。
  * TTL 默认 6 小时 —— 价格不会 6 小时内大变，但也不会拿到几周前的旧价。
  */
-const DETAIL_CACHE_PATH = path.join(PATHS.ROOT, 'data', 'detail-cache.json');
+const DETAIL_CACHE_PATH = path.join(PATHS.DATA, 'detail-cache.json');
 const DETAIL_TTL_MS = 6 * 60 * 60 * 1000;
 
 function readDetailCache() {
@@ -735,12 +735,41 @@ function resolveRealPlatform(realPlatform, realUrl) {
  * 界面把候选留在内存里，但 CLI 是一条命令一个进程 —— 所以第一步 collect 落地，
  * 第三步 compare-confirmed 再读回来。这样终端里也能走完整的三步流程。
  */
-const CANDIDATE_CACHE = path.join(PATHS.ROOT, 'data', 'candidates-cache.json');
+const CANDIDATE_CACHE = path.join(PATHS.DATA, 'candidates-cache.json');
 
+const CANDIDATE_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * 写候选快照（同关键词内合并）。
+ *
+ * 为什么要合并：用户常常分平台拉（先拉 1688 找货源，再单独拉淘宝看零售）。
+ * 只存最后一次的话，先前那批货源就从快照里消失了，第 3 步会报
+ * 「标记的货源没有可用的价格数据」。所以按 platform:itemId 合并，
+ * 30 分钟内的都保留；换关键词则整个重置。
+ */
 function writeCandidateCache(payload) {
   try {
     fs.mkdirSync(path.dirname(CANDIDATE_CACHE), { recursive: true });
-    fs.writeFileSync(CANDIDATE_CACHE, JSON.stringify(payload), 'utf8');
+    let merged = payload;
+    try {
+      const prev = JSON.parse(fs.readFileSync(CANDIDATE_CACHE, 'utf8'));
+      const sameKeyword = prev && prev.keyword === payload.keyword;
+      const fresh = prev && prev.observedAt && Date.now() - Date.parse(prev.observedAt) < CANDIDATE_TTL_MS;
+      if (sameKeyword && fresh && prev.candidates) {
+        const key = (c) => `${c.platform}:${c.itemId}`;
+        const sources = new Map((prev.candidates.sources || []).map((c) => [key(c), c]));
+        for (const c of payload.candidates.sources || []) sources.set(key(c), c);
+        const retails = new Map((prev.candidates.retails || []).map((c) => [key(c), c]));
+        for (const c of payload.candidates.retails || []) retails.set(key(c), c);
+        merged = {
+          ...payload,
+          candidates: { sources: [...sources.values()], retails: [...retails.values()] },
+        };
+      }
+    } catch {
+      /* 旧快照不可读就用新的 */
+    }
+    fs.writeFileSync(CANDIDATE_CACHE, JSON.stringify(merged), 'utf8');
     return CANDIDATE_CACHE;
   } catch (err) {
     logger.warn('compare', 'cache-write-fail', `候选快照写入失败：${err.message}`);

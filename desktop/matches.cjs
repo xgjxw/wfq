@@ -15,7 +15,7 @@ const path = require('path');
 
 const PATHS = require('./paths.cjs');
 
-const STORE_PATH = path.join(PATHS.ROOT, 'data', 'matches.json');
+const STORE_PATH = path.join(PATHS.DATA, 'matches.json');
 const STATUSES = ['confirmed', 'rejected', 'pending'];
 
 function pairKey(sourcePlatform, sourceItemId, targetPlatform, targetItemId) {
@@ -123,7 +123,7 @@ function syncCsv(store) {
         ].join(',')
       );
     }
-    fs.writeFileSync(path.join(PATHS.ROOT, 'data', 'matches.csv'), '\uFEFF' + lines.join('\r\n'), 'utf8');
+    fs.writeFileSync(path.join(PATHS.DATA, 'matches.csv'), '\uFEFF' + lines.join('\r\n'), 'utf8');
   } catch {
     /* CSV 只是导出，写不进去不影响主流程 */
   }

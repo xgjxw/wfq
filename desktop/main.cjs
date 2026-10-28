@@ -5,6 +5,14 @@ const http = require('http');
 
 // 统一 userData：CLI 与界面必须看到同一套 Cookie（详见 paths.cjs 注释）
 const PATHS = require('./paths.cjs');
+
+// 老版本把状态写在程序目录里；打包后那地方只读，首次运行搬到用户目录
+try {
+  const migrated = PATHS.migrateLegacyData();
+  if (migrated.migrated) console.error(`[wfq] 已迁移 ${migrated.copied} 个数据文件到 ${migrated.to}`);
+} catch {
+  /* 迁移失败不阻断启动 */
+}
 app.setPath('userData', PATHS.USER_DATA);
 
 const stealth = require('./stealth.cjs');
@@ -47,7 +55,29 @@ function pushLogToRenderer(entry) {
 
 // 主进程启动时刻：用来判断「前端有没有比核心新」，进而提示是否该重启
 const PROCESS_STARTED_AT = Date.now();
-const DIST_PATH = path.resolve(__dirname, '../frontend/dist/index.html');
+/**
+ * 前端构建产物位置。
+ * 开发态：<项目>/frontend/dist/index.html
+ * 打包态：由 electron-builder 的 extraResources 放到 <resources>/frontend/dist
+ *         （__dirname 在 asar 内部，../frontend/dist 不存在）
+ */
+function resolveDistPath() {
+  const candidates = [
+    path.resolve(__dirname, '../frontend/dist/index.html'),
+    path.join(process.resourcesPath || '', 'frontend', 'dist', 'index.html'),
+    path.resolve(__dirname, 'frontend/dist/index.html'),
+  ];
+  for (const c of candidates) {
+    try {
+      if (c && fs.existsSync(c)) return c;
+    } catch {
+      /* 忽略 */
+    }
+  }
+  return candidates[0];
+}
+
+const DIST_PATH = resolveDistPath();
 // 统一品牌图标：侧边栏、浏览器标签、任务栏用同一份字形
 const APP_ICON = path.resolve(__dirname, 'assets/icon.png');
 

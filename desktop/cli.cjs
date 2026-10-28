@@ -31,6 +31,14 @@ const { app } = require('electron');
 
 // 统一 userData：必须与 main.cjs 一致，否则 CLI 与界面看到两套 Cookie
 const PATHS = require('./paths.cjs');
+
+// 老版本把状态写在程序目录里；打包后那地方只读，首次运行搬到用户目录
+try {
+  const migrated = PATHS.migrateLegacyData();
+  if (migrated.migrated) console.error(`[wfq] 已迁移 ${migrated.copied} 个数据文件到 ${migrated.to}`);
+} catch {
+  /* 迁移失败不阻断启动 */
+}
 app.setPath('userData', PATHS.USER_DATA);
 
 const render = require('./cli_render.cjs');
@@ -201,7 +209,7 @@ function printLogin(rows) {
  * 既会撞浏览器会话目录的文件锁（表现为「卡住」），又会让请求密度翻倍触发限频。
  * 这里用 pid 文件做互斥：已有任务时直接报错，而不是默默排队。
  */
-const CLI_LOCK_PATH = path.join(PATHS.ROOT, 'data', 'cli.lock');
+const CLI_LOCK_PATH = path.join(PATHS.DATA, 'cli.lock');
 
 function readLock() {
   try {

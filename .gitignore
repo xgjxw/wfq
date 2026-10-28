@@ -46,3 +46,6 @@ config/local.json
 /desktop/node_modules/
 /desktop/.electron/
 /desktop/out/
+/dist-installer/
+/cli/node_modules/
+/cli/vendor/

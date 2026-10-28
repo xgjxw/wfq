@@ -19,7 +19,7 @@ const path = require('path');
 const PATHS = require('./paths.cjs');
 const logger = require('./logger.cjs');
 
-const STORE_PATH = path.join(PATHS.ROOT, 'data', 'quota.json');
+const STORE_PATH = path.join(PATHS.DATA, 'quota.json');
 const HOUR = 60 * 60 * 1000;
 
 /**

@@ -28,7 +28,7 @@ const crypto = require('crypto');
 const PATHS = require('./paths.cjs');
 const logger = require('./logger.cjs');
 
-const PORT_FILE = path.join(PATHS.ROOT, 'data', 'local_api.json');
+const PORT_FILE = path.join(PATHS.DATA, 'local_api.json');
 
 let server = null;
 let token = null;

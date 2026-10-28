@@ -8,12 +8,65 @@
     "cli": "electron cli.cjs",
     "verify:stealth": "electron verify_stealth.cjs",
     "detect:round2": "electron detect_round2.cjs",
-    "check:login": "electron check_logins.cjs"
+    "check:login": "electron check_logins.cjs",
+    "build:win": "electron-builder --win nsis",
+    "build:dir": "electron-builder --dir"
   },
   "dependencies": {
     "iconv-lite": "^0.7.3"
   },
   "devDependencies": {
-    "electron": "^33.2.1"
-  }
+    "electron": "^33.2.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.wangfengqi.desktop",
+    "productName": "望风起",
+    "copyright": "望风起",
+    "directories": {
+      "output": "../dist-installer",
+      "buildResources": "build"
+    },
+    "files": [
+      "**/*",
+      "!node_modules/.cache/**",
+      "!**/*.map",
+      "!build/**",
+      "!test_*.cjs",
+      "!verify_stealth.cjs",
+      "!detect_round2.cjs",
+      "!probe_limit.cjs",
+      "!diag_*.cjs",
+      "!diagnose_*.cjs",
+      "!_*"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "望风起-${version}-安装包.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "望风起",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "author": "wangfengqi"
 }

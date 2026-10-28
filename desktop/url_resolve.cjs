@@ -19,7 +19,7 @@ const path = require('path');
 
 const PATHS = require('./paths.cjs');
 
-const STORE_PATH = path.join(PATHS.ROOT, 'data', 'url-map.json');
+const STORE_PATH = path.join(PATHS.DATA, 'url-map.json');
 
 const RULES = [
   [/item\.jd\.com|item\.m\.jd\.com|u\.jd\.com|3\.cn/i, 'jd', /(\d{6,})\.html/, /sku[=/](\d{6,})/i],

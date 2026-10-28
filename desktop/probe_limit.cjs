@@ -41,7 +41,7 @@ const platformId = arg('platform', '1688');
 const keyword = arg('keyword', '保温杯');
 const steps = arg('steps', '30,20,15,10,5').split(',').map(Number).filter((n) => n > 0);
 const reps = Number(arg('reps', 2)) || 2;
-const outFile = path.join(PATHS.ROOT, 'data', `probe-limit-${platformId}.json`);
+const outFile = path.join(PATHS.DATA, `probe-limit-${platformId}.json`);
 
 const extractor = require(`./extractors/${platformId}.cjs`);
 

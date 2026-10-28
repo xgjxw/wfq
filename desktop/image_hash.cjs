@@ -19,7 +19,7 @@ const https = require('https');
 
 const PATHS = require('./paths.cjs');
 
-const CACHE_PATH = path.join(PATHS.ROOT, 'data', 'image-hash.json');
+const CACHE_PATH = path.join(PATHS.DATA, 'image-hash.json');
 const CACHE_MAX = 4000;
 
 // ───────────────────────── 图片 URL 处理 ─────────────────────────

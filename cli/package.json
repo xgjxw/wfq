@@ -1,0 +1,19 @@
+{
+  "name": "wangfengqi-cli",
+  "version": "0.1.0",
+  "description": "望风起查价/比价 CLI（纯 Node，控制已运行的桌面客户端；抓取在桌面端真浏览器里跑）",
+  "bin": {
+    "wfq": "wfq.js",
+    "wangfengqi": "wfq.js"
+  },
+  "main": "wfq.js",
+  "files": ["wfq.js", "vendor/", "README.md"],
+  "engines": { "node": ">=18" },
+  "keywords": ["电商", "选品", "比价", "1688", "淘宝", "京东"],
+  "license": "UNLICENSED",
+  "scripts": {
+    "sync:render": "node scripts/sync-render.js",
+    "check:render": "node scripts/sync-render.js --check",
+    "prepack": "node scripts/sync-render.js"
+  }
+}
