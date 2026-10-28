@@ -490,7 +490,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     if (!window.electronAPI?.history) return;
     try {
       const payload = await window.electronAPI.history.get(entry.id);
-      setBatch(payload);
+      // 回看的这份就是历史快照：把 id 挂上，去比价时才能「按快照打开」而不是重新搜
+      setBatch({ ...payload, historyId: entry.id });
       setKeyword(entry.keyword);
       setHistoryOpen(false);
       notify(`已回看：${entry.keyword}（${entry.totalCount} 条）`);
@@ -606,6 +607,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                       keyword: keyword.trim(),
                       platforms: selected,
                       historyId: batch?.historyId || null,
+                      // 从历史快照点的：直接按快照打开；从新拉取点的：也复用刚存的这份快照
+                      fromSnapshot: Boolean(batch?.historyId),
                       at: Date.now(),
                     })
                   );

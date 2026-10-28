@@ -332,7 +332,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
    * 从查价页点「去比价」带过来的上下文（V2 迭代 2：查价页合并了比价第一步）
    * { keyword, platforms, historyId, at } —— 10 分钟内有效，可以复用那次拉取的快照
    */
-  const [carry, setCarry] = useState<{ keyword: string; platforms: string[]; historyId: string | null } | null>(null);
+  const [carry, setCarry] = useState<{ keyword: string; platforms: string[]; historyId: string | null; fromSnapshot?: boolean } | null>(null);
+  /** 待自动打开的快照 id：从历史快照点「去比价」时，进页面就按快照打开，不用再点一次 */
+  const [autoCarry, setAutoCarry] = useState<string | null>(null);
 
   // 从查价页点「去比价」时，关键词放在 localStorage 里带过来，落地即可直接点拉取
   const [keyword, setKeyword] = useState(() => {
@@ -352,11 +354,18 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       const raw = localStorage.getItem('wfq.compare.carry');
       if (!raw) return;
       localStorage.removeItem('wfq.compare.carry');
-      const c = JSON.parse(raw) as { keyword?: string; platforms?: string[]; historyId?: string | null; at?: number };
+      const c = JSON.parse(raw) as { keyword?: string; platforms?: string[]; historyId?: string | null; fromSnapshot?: boolean; at?: number };
       if (!c || !c.at || Date.now() - c.at > 10 * 60 * 1000) return; // 过期就不认
-      setCarry({ keyword: c.keyword || '', platforms: Array.isArray(c.platforms) ? c.platforms : [], historyId: c.historyId || null });
+      setCarry({
+        keyword: c.keyword || '',
+        platforms: Array.isArray(c.platforms) ? c.platforms : [],
+        historyId: c.historyId || null,
+        fromSnapshot: Boolean(c.fromSnapshot),
+      });
       if (c.keyword) setKeyword(c.keyword);
       if (Array.isArray(c.platforms) && c.platforms.length) setSelected(c.platforms);
+      // 有快照就直接打开，不等用户再点「复用快照」
+      if (c.historyId) setAutoCarry(String(c.historyId));
     } catch {
       /* 忽略 */
     }
@@ -469,6 +478,14 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
       setRunning(false);
     }
   }, [keyword, selected, limit, detailTop, notify, loadManual]);
+
+  // 从历史快照进来的：进页面就按快照打开（不重新拉列表）
+  useEffect(() => {
+    if (!autoCarry) return;
+    const id = autoCarry;
+    setAutoCarry(null);
+    void collect(id);
+  }, [autoCarry, collect]);
 
   /** 第 3 步：只对人工确认的配对比价 */
   const runCompare = useCallback(async () => {
@@ -625,7 +642,11 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           >
             <span style={{ flex: 1, minWidth: 240 }}>
               已从查价页带过来：关键词「{carry.keyword || '未填'}」· {carry.platforms.length} 个平台
-              {carry.historyId ? ' · 可以复用刚才那份快照，不重新抓列表' : ' · 需要重新拉一次'}
+              {carry.historyId
+                ? carry.fromSnapshot
+                  ? ' · 正在按这份历史快照打开（不会重新搜）'
+                  : ' · 可以复用刚才那份快照，不重新抓列表'
+                : ' · 需要重新拉一次'}
             </span>
             <button
               className="button primary small"
@@ -637,7 +658,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
               }}
               disabled={running}
             >
-              {carry.historyId ? '复用快照去核对' : '拉取候选'}
+              {carry.historyId ? '再次打开快照' : '拉取候选'}
             </button>
             <button className="button ghost small" style={{ fontSize: 12 }} onClick={() => setCarry(null)}>
               忽略
