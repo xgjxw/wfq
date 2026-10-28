@@ -114,10 +114,9 @@ function compute(source, listPrice, platform, assumptions) {
     if (!returnFig.known) unknownFields.push('退货计提');
     if (!adFig.known) unknownFields.push('获客成本');
   }
-  // 运费按 0 的历史默认值是常见的坑，单独拦一次
-  if (shipFig.known && shipFig.value === 0 && shipSource === 'default') {
-    unknownFields.push('运费（默认 0 不可信）');
-  }
+  // 运费用默认 0：不阻塞结论（代发确实是 0），但要在文案里说清"按 0 计算"，
+  // 并在 unconfirmed 里提醒——以前的 6 元防呆值会让代发用户看到凭空的运费。
+  const shippingAssumedZero = shipFig.known && shipFig.value === 0 && shipSource === 'default';
 
   let verdict;
   let verdictText;
@@ -126,13 +125,13 @@ function compute(source, listPrice, platform, assumptions) {
     verdictText = '还不能定价：' + [...new Set(unknownFields)].slice(0, 3).join('、') + '还没确认';
   } else if (contribution >= targetFig.value) {
     verdict = 'ok';
-    verdictText = `贡献达标（¥${contribution.toFixed(2)} ≥ 目标 ¥${targetFig.value}）`;
+    verdictText = `贡献达标（¥${contribution.toFixed(2)} ≥ 目标 ¥${targetFig.value}）${shippingAssumedZero ? '，按运费 0 计算' : ''}`;
   } else if (contribution > 0) {
     verdict = 'tight';
-    verdictText = `勉强（贡献 ¥${contribution.toFixed(2)}，低于目标 ¥${targetFig.value}）`;
+    verdictText = `勉强（贡献 ¥${contribution.toFixed(2)}，低于目标 ¥${targetFig.value}）${shippingAssumedZero ? '，按运费 0 计算' : ''}`;
   } else {
     verdict = 'bad';
-    verdictText = `不达标（贡献 ¥${contribution.toFixed(2)}，售价低于保本价 ¥${breakeven.toFixed(2)}）`;
+    verdictText = `不达标（贡献 ¥${contribution.toFixed(2)}，售价低于保本价 ¥${breakeven.toFixed(2)}）${shippingAssumedZero ? '，按运费 0 计算' : ''}`;
   }
 
   // 默认值没确认过的字段要醒目（界面据此上色）
@@ -166,6 +165,7 @@ function compute(source, listPrice, platform, assumptions) {
     verdictText,
     unknownFields: [...new Set(unknownFields)],
     unconfirmed,
+    shippingAssumedZero,
     notes,
   };
 }

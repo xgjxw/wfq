@@ -16,10 +16,10 @@ const ok = (name, fn) => {
 };
 
 // ── assumptions ──
-ok('默认一件代发运费不为 0（验收第 1 条）', () => {
+ok('代发运费默认 0，但标记为「默认值·未确认」', () => {
   const e = assumptions.effective('taobao', tmp);
-  assert.ok(e.values.dropshipShipping > 0, '代发运费默认必须 > 0');
-  assert.strictEqual(e.source.dropshipShipping, 'default');
+  assert.strictEqual(e.values.dropshipShipping, 0, '一件代发默认 0 运费（供应商直发）');
+  assert.strictEqual(e.source.dropshipShipping, 'default', '仍然是默认值，界面上要标未确认');
 });
 
 ok('用户填过的字段变成 user 来源并记住', () => {
@@ -100,11 +100,21 @@ ok('平台没有佣金口径 → 不能定价（只让手动填价）', () => {
   assert.ok(/佣金率/.test(r.verdictText));
 });
 
-ok('运费默认 0 被判为不可信（历史坑）', () => {
+ok('运费 0（默认）不阻塞结论，但结论里说明「按运费 0 计算」', () => {
   const zero = { values: { ...eff.values, dropshipShipping: 0 }, source: { ...eff.source, dropshipShipping: 'default' } };
   const r = costing.compute({ price: 20 }, 50, 'taobao', zero);
-  assert.strictEqual(r.verdict, 'unknown');
-  assert.ok(r.unknownFields.some((f) => f.includes('运费')));
+  assert.notStrictEqual(r.verdict, 'unknown', '代发运费 0 是正常业务，不该判成不能定价');
+  assert.strictEqual(r.shippingAssumedZero, true);
+  assert.ok(/按运费 0 计算/.test(r.verdictText), '结论要说明这个前提');
+});
+
+ok('用户明确填过 0 运费 → 视为已确认', () => {
+  assumptions.write({ global: { dropshipShipping: 0 } }, tmp);
+  const e3 = assumptions.effective('taobao', tmp);
+  assert.strictEqual(e3.values.dropshipShipping, 0);
+  assert.strictEqual(e3.source.dropshipShipping, 'user');
+  const r = costing.compute({ price: 20 }, 50, 'taobao', e3);
+  assert.strictEqual(r.shippingAssumedZero, false, '用户确认过的 0 不再提示"按 0 计算"');
 });
 
 ok('默认值字段会被列进 unconfirmed（界面要上色）', () => {

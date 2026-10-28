@@ -302,16 +302,16 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
           </div>
 
           {[
-            ['进货价', goodsPrice, setGoodsPrice, '页面抓到的货源价'],
-            ['运费', shipPrice, setShipPrice, '留空 = 用假设值里的代发运费'],
-            ['上架售价', listPrice, setListPrice, MANUAL_PRICE.includes(platform) ? '这个平台需要手动填价' : '留空 = 不测算贡献'],
-          ].map(([label, value, setter, hint]) => (
+            ['进货价', goodsPrice, setGoodsPrice, '页面抓到的货源价', '例：18.6'],
+            ['运费', shipPrice, setShipPrice, '留空 = 用假设值（一件代发默认 ¥0，可在下面明细里改并记住）', '留空即用假设值'],
+            ['上架售价', listPrice, setListPrice, MANUAL_PRICE.includes(platform) ? '这个平台需要手动填价' : '留空 = 不测算贡献', '例：39.9'],
+          ].map(([label, value, setter, hint, placeholder]) => (
             <div key={label as string} style={{ marginBottom: 10 }}>
               <label style={{ display: 'block', fontSize: 12, color: '#6b6c80', marginBottom: 4 }}>{label as string}</label>
               <input
                 value={value as string}
                 onChange={(e) => (setter as (v: string) => void)(e.target.value)}
-                placeholder="0.00"
+                placeholder={placeholder as string}
                 inputMode="decimal"
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #e4e4ec', fontSize: 13 }}
               />
@@ -389,7 +389,11 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
                   {fig.source === 'default' ? '·未确认' : ''}
                 </span>
 
-                {fig.formula && <span style={{ fontSize: 10.5, color: '#c0c1cc', flex: 1, minWidth: 0 }}>{fig.formula}</span>}
+                <span style={{ fontSize: 10.5, color: '#c0c1cc', flex: 1, minWidth: 0 }}>
+                  {key === 'shipping' && fig.value === 0 && fig.source === 'default'
+                    ? '一件代发默认 0（供应商直发）；要自己贴运费就点数字改'
+                    : fig.formula || ''}
+                </span>
               </div>
             );
           })}
@@ -409,6 +413,19 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
           ))}
         </Notice>
       )}
+
+      <div className="card" style={{ padding: '14px 16px', marginTop: 14, fontSize: 12, color: '#6b6c80', lineHeight: 1.9 }}>
+        <strong style={{ fontSize: 12.5, color: '#1b1b26' }}>这页在算什么</strong>
+        <div>1. <strong>到手成本</strong> = 进货价 + 运费 + 包装 + 退货计提（退货率 ×（进货价 + 运费 + 退货运费））</div>
+        <div>2. <strong>总成本</strong> = 到手成本 + 单件获客成本（推广费摊到每单）</div>
+        <div>3. <strong>保本价</strong> = 总成本 /（1 − 佣金率）—— 卖到这个价才不亏</div>
+        <div>4. <strong>目标价</strong> =（总成本 + 目标贡献）/（1 − 佣金率）—— 卖到这个价才赚够你要的每单利润</div>
+        <div>5. <strong>最大可承受获客</strong> = 售价 − 佣金 − 到手成本 —— 再多花一分广告费就亏</div>
+        <div>6. <strong>单件贡献</strong> = 售价 − 佣金 − 总成本 —— 三个结论都看它：≥ 目标算达标，&gt;0 但不到算勉强，≤0 算不达标</div>
+        <div style={{ marginTop: 6, color: '#a0a1ad' }}>
+          注意：<strong>进货价 = 售价</strong> 时必然「不达标」，那不是公式错，是这单真的不赚（比如你拿零售价当进货价算）。
+        </div>
+      </div>
 
       <div style={{ fontSize: 11.5, color: '#a0a1ad', marginTop: 6 }}>
         口径说明：保本价 = 总成本 /（1 - 佣金率）；目标价 =（总成本 + 目标贡献）/（1 - 佣金率）；
