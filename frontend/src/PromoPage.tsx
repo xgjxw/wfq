@@ -462,7 +462,7 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
                     type="date"
                     value={String(e.date).slice(0, 10)}
                     onChange={(ev) => setEvents((prev) => prev.map((x, xi) => (xi === i ? { ...x, date: ev.target.value } : x)))}
-                    style={{ fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }}
+                    style={{ width: 138 }}
                   />
                   {(() => {
                     const days = Math.round((new Date(e.date).getTime() - Date.now()) / 86400000);
@@ -514,61 +514,64 @@ export function PromoPage({ notify }: { notify: (msg: string) => void }) {
                   );
                 })()}
 
-                <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
-                  <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 12, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="field">
                     开始
-                    <input type="date" value={String(r.start).slice(0, 10)} onChange={(e) => patchRule(r.id, { start: `${e.target.value}T00:00:00+08:00` })} style={{ fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                    <input type="date" value={String(r.start).slice(0, 10)} onChange={(e) => patchRule(r.id, { start: `${e.target.value}T00:00:00+08:00` })} style={{ width: 138 }} />
                   </label>
-                  <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                  <label className="field">
                     结束
-                    <input type="date" value={String(r.end).slice(0, 10)} onChange={(e) => patchRule(r.id, { end: `${e.target.value}T23:59:59+08:00` })} style={{ fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                    <input type="date" value={String(r.end).slice(0, 10)} onChange={(e) => patchRule(r.id, { end: `${e.target.value}T23:59:59+08:00` })} style={{ width: 138 }} />
                   </label>
 
                   {r.type === 'threshold' && (
                     <>
-                      <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                      <label className="field">
                         满
-                        <input type="number" value={Number(r.params.threshold || 0)} onChange={(e) => patchParam(r.id, 'threshold', Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                        <input type="number" value={Number(r.params.threshold || 0)} onChange={(e) => patchParam(r.id, 'threshold', Number(e.target.value))} className="num" style={{ width: 76 }} />
                       </label>
-                      <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                      <label className="field">
                         减
-                        <input type="number" value={Number(r.params.minus || 0)} onChange={(e) => patchParam(r.id, 'minus', Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                        <input type="number" value={Number(r.params.minus || 0)} onChange={(e) => patchParam(r.id, 'minus', Number(e.target.value))} className="num" style={{ width: 76 }} />
                       </label>
                     </>
                   )}
                   {r.type === 'official' && (
-                    <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                    <label className="field">
                       立减率
-                      <input type="number" step="0.01" value={Number(r.params.rate || 0)} onChange={(e) => patchParam(r.id, 'rate', Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                      <input type="number" step="0.01" value={Number(r.params.rate || 0)} onChange={(e) => patchParam(r.id, 'rate', Number(e.target.value))} className="num" style={{ width: 76 }} />
                     </label>
                   )}
                   {r.type === 'coupon' && (
                     <>
-                      <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                      <label className="field">
                         门槛
-                        <input type="number" value={Number(r.params.threshold || 0)} onChange={(e) => patchParam(r.id, 'threshold', Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                        <input type="number" value={Number(r.params.threshold || 0)} onChange={(e) => patchParam(r.id, 'threshold', Number(e.target.value))} className="num" style={{ width: 76 }} />
                       </label>
-                      <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                      <label className="field">
                         面额
-                        <input type="number" value={Number(r.params.face || 0)} onChange={(e) => patchParam(r.id, 'face', Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid #e4e4ec' }} />
+                        <input type="number" value={Number(r.params.face || 0)} onChange={(e) => patchParam(r.id, 'face', Number(e.target.value))} className="num" style={{ width: 76 }} />
                       </label>
                     </>
                   )}
 
-                  <span style={{ color: '#a0a1ad', display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                  <span style={{ color: 'var(--ink-400)', display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 11.5 }}>
                     平台
                     {(r.platforms || []).map((pf) => (
                       <Platform key={pf} name={pf} compact />
                     ))}
                   </span>
 
-                  <input
-                    value={r.sourceUrl || ''}
-                    onChange={(e) => patchRule(r.id, { sourceUrl: e.target.value })}
-                    placeholder="规则来源链接（官方公告 URL，选填）"
-                    title="填上来源，半年后回头看才知道这数字是哪来的"
-                    style={{ flex: 1, minWidth: 220, fontSize: 11.5, padding: '3px 8px', borderRadius: 6, border: '1px solid #e4e4ec' }}
-                  />
+                  <label className="field" style={{ flex: 1, minWidth: 240 }}>
+                    来源
+                    <input
+                      value={r.sourceUrl || ''}
+                      onChange={(e) => patchRule(r.id, { sourceUrl: e.target.value })}
+                      placeholder="官方公告 URL（选填，方便半年后回查）"
+                      title="填上来源，半年后回头看才知道这数字是哪来的"
+                      style={{ flex: 1 }}
+                    />
+                  </label>
                   {r.sourceUrl ? (
                     <a href={r.sourceUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: '#4b3fd0' }}>
                       打开 ↗

@@ -170,7 +170,7 @@ export function LogsPage({ notify }: { notify: (msg: string) => void }) {
             <Badge tone={isDesktop ? 'green' : 'amber'}>
               {isDesktop ? '桌面客户端 · 可实时订阅' : 'Web 预览 · 无日志后端'}
             </Badge>
-            <button className="button secondary small" onClick={() => void load()} disabled={loading}>
+            <button className="btn secondary" onClick={() => void load()} disabled={loading}>
               <RefreshCw size={14} className={loading ? 'spin' : ''} />
               刷新
             </button>
@@ -186,38 +186,27 @@ export function LogsPage({ notify }: { notify: (msg: string) => void }) {
         </div>
       )}
 
-      {/* 级别统计条 */}
-      <div style={{ display: 'flex', gap: '10px', margin: '16px 0', flexWrap: 'wrap' }}>
-        <button
-          className={`button small ${level === '' ? 'primary' : 'secondary'}`}
-          onClick={() => setLevel('')}
-        >
-          全部 {entries.length}
-        </button>
-        <button
-          className={`button small ${level === 'error' ? 'primary' : 'secondary'}`}
-          onClick={() => setLevel('error')}
-        >
-          <XCircle size={13} /> 错误 {counts.error}
-        </button>
-        <button
-          className={`button small ${level === 'warn' ? 'primary' : 'secondary'}`}
-          onClick={() => setLevel('warn')}
-        >
-          <AlertTriangle size={13} /> 警告 {counts.warn}
-        </button>
-        <button
-          className={`button small ${level === 'info' ? 'primary' : 'secondary'}`}
-          onClick={() => setLevel('info')}
-        >
-          <Info size={13} /> 信息 {counts.info}
-        </button>
-        <button
-          className={`button small ${level === 'debug' ? 'primary' : 'secondary'}`}
-          onClick={() => setLevel('debug')}
-        >
-          <Bug size={13} /> 调试 {counts.debug}
-        </button>
+      {/* 级别统计条：分段控件，比 5 个独立按钮更省地方、也不会误认成主操作 */}
+      <div className="segmented" role="tablist" aria-label="按级别筛选">
+        {[
+          ['', '全部', entries.length],
+          ['error', '错误', counts.error],
+          ['warn', '警告', counts.warn],
+          ['info', '信息', counts.info],
+          ['debug', '调试', counts.debug],
+        ].map(([value, label, count]) => (
+          <button
+            key={String(value)}
+            type="button"
+            role="tab"
+            aria-selected={level === value}
+            className={`segmented-item ${level === value ? 'active' : ''}`}
+            onClick={() => setLevel(value as typeof level)}
+          >
+            {label as string}
+            <span className="num">{count as number}</span>
+          </button>
+        ))}
       </div>
 
       {/* 筛选器 */}
@@ -249,7 +238,7 @@ export function LogsPage({ notify }: { notify: (msg: string) => void }) {
             style={{ flex: 1, padding: '6px 10px', border: '1px solid #ddd', borderRadius: '4px' }}
           />
           {keyword && (
-            <button className="button ghost small" onClick={() => setKeyword('')}>
+            <button className="btn ghost" onClick={() => setKeyword('')}>
               <XCircle size={13} />
             </button>
           )}
@@ -264,17 +253,17 @@ export function LogsPage({ notify }: { notify: (msg: string) => void }) {
           {live ? '实时中' : '已暂停'}
         </button>
 
-        <button className="button secondary small" onClick={handleExport} disabled={!visible.length}>
+        <button className="btn secondary" onClick={handleExport} disabled={!visible.length}>
           <Download size={13} />
           导出
         </button>
 
-        <button className="button secondary small" onClick={() => void handleOpenFolder()}>
+        <button className="btn secondary" onClick={() => void handleOpenFolder()}>
           <FolderOpen size={13} />
           日志目录
         </button>
 
-        <button className="button ghost small" onClick={() => void handleClear()}>
+        <button className="btn ghost" onClick={() => void handleClear()}>
           <Trash2 size={13} />
           清空
         </button>

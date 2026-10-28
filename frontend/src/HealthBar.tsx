@@ -84,10 +84,8 @@ export function HealthBar({ items }: { items: HealthItem[] }) {
             <button
               type="button"
               onClick={item.onAction}
-              style={{
-                background: '#fff', border: `1px solid ${t.border}`, color: t.color,
-                borderRadius: 999, padding: '3px 11px', fontSize: 12, cursor: 'pointer', fontWeight: 500,
-              }}
+              className="btn xs"
+              style={{ background: '#fff', borderColor: t.border, color: t.color }}
             >
               {item.actionLabel}
             </button>

@@ -1062,18 +1062,15 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                   : ' · 按平台分组（桌面端未返回分组建议，已降级）'
                 : ' · 平铺'}
             </span>
-            <div style={{ display: 'inline-flex', border: '1px solid #e4e4ec', borderRadius: 8, overflow: 'hidden' }}>
+            <div className="segmented" style={{ margin: 0 }} role="tablist" aria-label="结果视图">
               {([['group', '分组'], ['flat', '平铺']] as const).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
+                  role="tab"
+                  aria-selected={view === k}
+                  className={`segmented-item ${view === k ? 'active' : ''}`}
                   onClick={() => switchView(k)}
-                  style={{
-                    fontSize: 12, padding: '4px 12px', border: 'none', cursor: 'pointer',
-                    background: view === k ? '#f0eefc' : '#fff',
-                    color: view === k ? '#4b3fd0' : '#6b6c80',
-                    fontWeight: view === k ? 700 : 400,
-                  }}
                 >
                   {label}
                 </button>

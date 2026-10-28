@@ -205,23 +205,23 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {platforms.map((p) => (
-              <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '2px 0' }}>
                 <Platform name={p.id} />
                 <Badge tone={p.loggedIn === true ? 'green' : p.needLogin ? 'amber' : 'neutral'}>
                   {p.loggedIn === true ? '已登录' : p.needLogin ? '待登录' : '免登录'}
                 </Badge>
-                <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>Cookie {p.cookieCount}</span>
+                <span className="num" style={{ fontSize: 11.5, color: 'var(--ink-400)', width: 84 }}>Cookie {p.cookieCount}</span>
                 {/* 只有「需要登录且确实没登上」才给去登录；已登录不再显示这个按钮，
                     否则会出现「已登录 + 去登录」并存的矛盾状态 */}
+                <span className="row-actions" style={{ marginLeft: 'auto', minWidth: 168 }}>
                 {p.needLogin && p.loggedIn !== true && (
-                  <button className="button primary small" style={{ fontSize: 11.5 }} onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}>
+                  <button className="btn primary xs" onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}>
                     去登录
                   </button>
                 )}
                 {p.needLogin && p.loggedIn === true && (
                   <button
-                    className="button ghost small"
-                    style={{ fontSize: 11.5, color: '#8a8b9c' }}
+                    className="btn ghost xs"
                     title="换账号或登录态过期时用"
                     onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}
                   >
@@ -229,14 +229,14 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
                   </button>
                 )}
                 <button
-                  className="button ghost small"
-                  style={{ fontSize: 11.5, color: '#a0a1ad' }}
+                  className="btn ghost xs"
                   title="对这一个平台做一次指纹自检（隔离沙箱，不联网）"
                   onClick={() => void handleAudit(p.id)}
                   disabled={auditing}
                 >
                   自检
                 </button>
+                </span>
               </div>
             ))}
           </div>
