@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "note": "默认模板（随包发、只读）。用户改的是 data/promo-rules.json 里的副本，这里不要手改。",
+  "events": [
+    { "id": "double11-2026", "name": "2026 双11", "date": "2026-11-11", "extras": ["2026-11-10", "2026-11-12"] },
+    { "id": "double12-2026", "name": "2026 双12", "date": "2026-12-12", "extras": [] },
+    { "id": "spring-2027", "name": "2027 年货节", "date": "2027-01-18", "extras": [] },
+    { "id": "618-2027", "name": "2027 618", "date": "2027-06-18", "extras": ["2027-06-01", "2027-06-20"] }
+  ],
+  "rules": [
+    {
+      "id": "tb-11-onsale",
+      "name": "淘宝 双11 跨店满减",
+      "phase": "onsale",
+      "start": "2026-11-01T00:00:00+08:00",
+      "end": "2026-11-11T23:59:59+08:00",
+      "platforms": ["taobao"],
+      "categories": ["*"],
+      "type": "threshold",
+      "params": { "threshold": 300, "minus": 50, "stackable": false },
+      "updatedAt": "2026-10-28T00:00:00+08:00"
+    },
+    {
+      "id": "tb-11-presale",
+      "name": "淘宝 双11 预售定金",
+      "phase": "presale",
+      "start": "2026-10-20T00:00:00+08:00",
+      "end": "2026-10-31T23:59:59+08:00",
+      "platforms": ["taobao"],
+      "categories": ["*"],
+      "type": "deposit",
+      "params": { "deposit": 50, "offset": 100 },
+      "updatedAt": "2026-10-28T00:00:00+08:00"
+    },
+    {
+      "id": "jd-11-official",
+      "name": "京东 双11 官方立减",
+      "phase": "onsale",
+      "start": "2026-11-01T00:00:00+08:00",
+      "end": "2026-11-11T23:59:59+08:00",
+      "platforms": ["jd"],
+      "categories": ["*"],
+      "type": "official",
+      "params": { "rate": 0.1, "cap": 200 },
+      "updatedAt": "2026-10-28T00:00:00+08:00"
+    },
+    {
+      "id": "tb-12-onsale",
+      "name": "淘宝 双12 跨店满减",
+      "phase": "onsale",
+      "start": "2026-12-09T00:00:00+08:00",
+      "end": "2026-12-12T23:59:59+08:00",
+      "platforms": ["taobao"],
+      "categories": ["*"],
+      "type": "threshold",
+      "params": { "threshold": 200, "minus": 20, "stackable": false },
+      "updatedAt": "2026-10-28T00:00:00+08:00"
+    },
+    {
+      "id": "pdd-618-coupon",
+      "name": "拼多多 618 平台券",
+      "phase": "onsale",
+      "start": "2027-06-01T00:00:00+08:00",
+      "end": "2027-06-20T23:59:59+08:00",
+      "platforms": ["pdd"],
+      "categories": ["*"],
+      "type": "coupon",
+      "params": { "face": 20, "threshold": 100 },
+      "updatedAt": "2026-10-28T00:00:00+08:00"
+    }
+  ]
+}

@@ -74,6 +74,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     series: (platform, itemId) => ipcRenderer.invoke('history:series', { platform, itemId }),
   },
 
+  // ── 大促（V2 迭代 5）──────────────────────
+  promo: {
+    rules: () => ipcRenderer.invoke('promo:rules'),
+    saveRules: (payload) => ipcRenderer.invoke('promo:save-rules', payload),
+    estimate: (price, platform, at) => ipcRenderer.invoke('promo:estimate', { price, platform, at }),
+    hike: (platform, itemId, promoAt) => ipcRenderer.invoke('promo:hike', { platform, itemId, promoAt }),
+    score: (input) => ipcRenderer.invoke('promo:score', input),
+  },
+
   // ── 测算 2.0（V2 迭代 4）──────────────────
   cost: {
     assumptions: () => ipcRenderer.invoke('cost:assumptions'),

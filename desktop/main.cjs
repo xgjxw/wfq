@@ -33,6 +33,7 @@ const scheduler = require('./scheduler.cjs');
 const grouping = require('./grouping.cjs');
 const assumptions = require('./assumptions.cjs');
 const costing = require('./costing.cjs');
+const promo = require('./promo.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -436,6 +437,30 @@ ipcMain.handle('watch:refresh', async () => {
   });
   return res;
 });
+
+// ── 大促（V2 迭代 5）：规则读写、到手价估算、先涨后降、候选打分 ──
+ipcMain.handle('promo:rules', async () => promo.loadRules());
+ipcMain.handle('promo:save-rules', async (_e, payload) => ({ ok: true, saved: promo.saveRules(payload || {}) }));
+ipcMain.handle('promo:estimate', async (_e, { price, platform, at }) => {
+  try {
+    const { rules } = promo.loadRules();
+    const when = at || new Date().toISOString();
+    const active = promo.activeRules(rules, when, platform);
+    return { ok: true, active, result: promo.applyRules(price == null ? null : Number(price), active) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('promo:hike', async (_e, { platform, itemId, promoAt }) => {
+  try {
+    const history = require('./price_history.cjs');
+    const points = history.series(platform, itemId);
+    return { ok: true, result: promo.detectPriceHike(points, promoAt || new Date().toISOString()) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('promo:score', async (_e, input) => ({ ok: true, result: promo.scoreCandidate(input || {}) }));
 
 // ── 测算 2.0（V2 迭代 4）：假设值与单方案测算 ──
 ipcMain.handle('cost:assumptions', async () => assumptions.read());
