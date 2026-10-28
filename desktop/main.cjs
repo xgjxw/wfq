@@ -432,6 +432,9 @@ ipcMain.handle('watch:refresh', async () => {
   return res;
 });
 
+// ── 配额快照（健康提示条用：哪个平台这一小时已经用完）──
+ipcMain.handle('quota:snapshot', async () => require('./quota.cjs').snapshot());
+
 // ── 价格历史（曲线用）──
 ipcMain.handle('history:series', async (_e, { platform, itemId }) => ({
   points: priceHistory.series(platform, itemId),

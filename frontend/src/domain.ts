@@ -716,6 +716,10 @@ declare global {
         /** V2：价格曲线数据 */
         series?: (platform: string, itemId: string) => Promise<{ points: PricePoint[]; stats: Record<string, number | string | null> }>;
       };
+      quota?: {
+        /** 各平台这一小时的搜索/详情配额（健康提示条用） */
+        snapshot: () => Promise<Record<string, Record<string, { used: number; limit: number; remaining: number; resetInSeconds: number }>>>;
+      };
       watch?: {
         list: () => Promise<WatchList>;
         add: (item: Partial<WatchItem> & { platform: string; itemId: string }) => Promise<{ item: WatchItem; created: boolean; count: number; overLimit: boolean }>;

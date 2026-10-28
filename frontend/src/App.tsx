@@ -4,9 +4,11 @@ import { BrandMark } from './BrandMark';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
 import { LEGACY_HASH } from './domain';
+import type { ElectronPlatformStatus } from './domain';
 import { PlatformsPage } from './PlatformsPage';
 import { ComparePage } from './ComparePage';
 import { WatchPage } from './WatchPage';
+import { HealthBar, buildHealthItems } from './HealthBar';
 import { SettingsPage } from './SettingsPage';
 
 /**
@@ -46,6 +48,11 @@ export default function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 前端构建产物比核心新 → 需要重启核心才能生效 */
   const [staleCore, setStaleCore] = useState(false);
+  // 健康提示条的数据源（§5.1）
+  const [healthPlatforms, setHealthPlatforms] = useState<ElectronPlatformStatus[]>([]);
+  const [quota, setQuota] = useState<Record<string, Record<string, { remaining: number; resetInSeconds: number }>> | null>(null);
+  const [verifyMap, setVerifyMap] = useState<Record<string, { needsVerification: boolean; verifyUrl: string | null }>>({});
+  const [migrationFailed, setMigrationFailed] = useState(false);
   const [restarting, setRestarting] = useState(false);
 
   const notify = useCallback((message: string) => {
@@ -67,14 +74,41 @@ export default function App() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  // 检查核心是否落后于前端构建：改了 core.cjs 但没重启时给出提示
+  // 健康检查（§5.1）：核心是否落后、平台登录、验证拦截、配额、迁移失败
   useEffect(() => {
     let alive = true;
     const check = async () => {
       try {
-        const info = await window.electronAPI?.appInfo?.();
-        if (!alive || !info || info.dev || info.distMtime == null) return;
-        setStaleCore(info.distMtime > info.startedAt);
+        const api = window.electronAPI;
+        const info = await api?.appInfo?.();
+        if (!alive) return;
+        if (info && !info.dev && info.distMtime != null) setStaleCore(info.distMtime > info.startedAt);
+
+        const [plats, q] = await Promise.all([api?.getAllPlatforms?.(), api?.quota?.snapshot?.()]);
+        if (!alive) return;
+        if (plats) setHealthPlatforms(plats);
+        if (q) setQuota(q as Record<string, Record<string, { remaining: number; resetInSeconds: number }>>);
+
+        // 验证状态：平台不多，逐个问一次
+        const verify: Record<string, { needsVerification: boolean; verifyUrl: string | null }> = {};
+        for (const p of plats || []) {
+          try {
+            const st = await api?.searchState?.(p.id);
+            if (st) verify[p.id] = { needsVerification: Boolean(st.needsVerification), verifyUrl: st.verifyUrl ?? null };
+          } catch {
+            /* 忽略单个平台 */
+          }
+        }
+        if (!alive) return;
+        setVerifyMap(verify);
+
+        // 迁移失败：日志里找 migrate 相关的 error
+        try {
+          const logs = await api?.logs?.query?.({ level: 'error', limit: 50 });
+          setMigrationFailed(Boolean(logs?.some((l) => String(l.action || '').startsWith('migrate'))));
+        } catch {
+          /* 忽略 */
+        }
       } catch {
         /* 忽略 */
       }
@@ -157,18 +191,33 @@ export default function App() {
               </span>
             )}
             {staleCore && (
-              <button
-                className="button ghost small"
-                onClick={() => void relaunch()}
-                disabled={restarting}
-                title="核心（core.cjs / main.cjs）还是启动时加载的旧代码，点一下重启"
-                style={{ fontSize: 12, color: '#8a5a00' }}
+              <span
+                title="核心（core.cjs / main.cjs）还是启动时加载的旧代码"
+                style={{ fontSize: 11.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 7, padding: '3px 8px' }}
               >
-                {restarting ? '重启中…' : '重启核心'}
-              </button>
+                核心待重启
+              </span>
             )}
           </div>
         </header>
+
+        <HealthBar
+          items={buildHealthItems({
+            platforms: healthPlatforms,
+            quota,
+            verify: verifyMap,
+            staleCore,
+            migrationFailed,
+            onLogin: (platform) => void window.electronAPI?.openPlatformWindow?.(platform),
+            onVerify: (platform, url) => {
+              void window.electronAPI?.openPlatformWindow?.(platform);
+              if (url) void window.electronAPI?.navigatePlatform?.(platform, url);
+            },
+            onQuota: () => go('settings'),
+            onRestart: () => void relaunch(),
+            onMigrate: () => go('settings'),
+          })}
+        />
 
         <main id="main-content" tabIndex={-1}>
           {page === 'search' && <PlatformsPage notify={notify} />}
