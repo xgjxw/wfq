@@ -115,17 +115,43 @@ function loadGroups() {
   return { file, groups: [...groups.values()] };
 }
 
-function readJudgments() {
+/**
+ * 判定状态：**以内存为准，串行落盘**。
+ * 之前每次 POST 都是 read→改→write，浏览器连点时并发请求互相覆盖，实测只留下 5/117 条。
+ */
+let state = (() => {
   try {
     return JSON.parse(fs.readFileSync(JUDGE, 'utf8'));
   } catch (e) {
     return {};
   }
+})();
+let writeTimer = null;
+
+function flushJudgments() {
+  writeTimer = null;
+  try {
+    fs.writeFileSync(JUDGE, JSON.stringify(state, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('写入 judgments.json 失败：' + err.message);
+  }
 }
 
-function writeJudgments(obj) {
-  fs.writeFileSync(JUDGE, JSON.stringify(obj, null, 2), 'utf8');
+function scheduleWrite() {
+  if (writeTimer) return;
+  writeTimer = setTimeout(flushJudgments, 150);
 }
+
+function readJudgments() {
+  return state;
+}
+process.on('SIGINT', () => {
+  flushJudgments();
+  process.exit(0);
+});
+process.on('exit', () => {
+  if (writeTimer) flushJudgments();
+});
 
 const REFERERS = {
   '1688': 'https://detail.1688.com/',
@@ -241,15 +267,30 @@ footer{padding:20px;text-align:center;color:var(--mut);font-size:12px}
   <strong>同款分组复核</strong>
   <span id="stat">已复核 ${done}/${total}</span>
   <div class="bar"><i id="bar"></i></div>
-  <span style="color:var(--mut);font-size:12px">点「同款 / 不同款」即可，自动保存</span>
+  <button id="adopt" class="bulk">采纳我全部预判</button>
+  <button id="clear" class="bulk">清空我的判定</button>
+  <span style="color:var(--mut);font-size:12px">点「同款 / 不同款」即自动保存</span>
 </header>
 <div class="wrap">${cards}</div>
 <footer>判定写入 desktop/fixtures/grouping/judgments.json · 完成后跑 tools/freeze_grouping_fixture.cjs</footer>
 <script>
 const TOTAL = ${total};
 async function save(key, v){
-  await fetch('/judge', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, verdict: v})});
+  const r = await fetch('/judge', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key, verdict: v})});
+  try { const j = await r.json(); if (j && typeof j.total === 'number') setStat(j.total); } catch(e) {}
 }
+function setStat(n){
+  document.getElementById('stat').textContent = '已复核 ' + n + '/' + TOTAL;
+  document.getElementById('bar').style.width = (100*n/TOTAL).toFixed(1) + '%';
+}
+async function bulk(mode){
+  const r = await fetch('/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode})});
+  const j = await r.json();
+  location.reload();
+  return j;
+}
+document.getElementById('adopt').onclick = () => { if (confirm('把还没判的行都按我的预判记下来？（你改过的不会被覆盖）')) bulk('prefill'); };
+document.getElementById('clear').onclick = () => { if (confirm('清空所有人工判定？')) bulk('clear'); };
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.btns button');
   if (btn) {
@@ -288,8 +329,7 @@ document.addEventListener('click', async (e) => {
 });
 function refreshStat(){
   const done = document.querySelectorAll('.item[data-done="1"]').length;
-  document.getElementById('stat').textContent = '已复核 ' + done + '/' + TOTAL;
-  document.getElementById('bar').style.width = (100*done/TOTAL).toFixed(1) + '%';
+  setStat(done);
 }
 </script></body></html>`;
 }
@@ -317,6 +357,33 @@ const server = http.createServer(async (req, res) => {
       res.end(buf);
       return;
     }
+    if (url.pathname === '/bulk' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        try {
+          const { mode } = JSON.parse(body || '{}');
+          const { groups } = loadGroups();
+          if (mode === 'clear') {
+            state = {};
+          } else {
+            // 采纳预判：只补还没判的，不覆盖人工改过的
+            for (const g of groups) {
+              for (const it of g.items) {
+                if (!state[it.key] && it.pi) state[it.key] = it.pi;
+              }
+            }
+          }
+          scheduleWrite();
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, total: Object.keys(state).length }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+        }
+      });
+      return;
+    }
     if (url.pathname === '/judge' && req.method === 'POST') {
       let body = '';
       req.on('data', (c) => (body += c));
@@ -324,12 +391,11 @@ const server = http.createServer(async (req, res) => {
         try {
           const { key, verdict } = JSON.parse(body || '{}');
           if (!key) throw new Error('missing key');
-          const all = readJudgments();
-          if (verdict === '1' || verdict === '0') all[key] = verdict;
-          else delete all[key];
-          writeJudgments(all);
+          if (verdict === '1' || verdict === '0') state[key] = verdict;
+          else delete state[key];
+          scheduleWrite();
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, total: Object.keys(all).length }));
+          res.end(JSON.stringify({ ok: true, total: Object.keys(state).length }));
         } catch (err) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: err.message }));

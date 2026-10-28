@@ -47,6 +47,24 @@ function jaccard(a, b) {
   return inter / (a.size + b.size - inter);
 }
 
+/**
+ * 常见品牌表：品牌不同 → 一票否决。
+ * 没有品牌词典时，「欣格婴儿积木…」和「泰迪拾光婴儿积木…」标题重合度 0.88，
+ * 会被误判成同款。表可以继续加；没收录的品牌不影响其它规则。
+ */
+const BRANDS = [
+  '欣格', '泰迪拾光', '布鲁奇', '乐乐鱼', 'hape', '骆驼', '探路者', '马克华菲',
+  '志高', '奥克斯', '苏泊尔', '小熊', '美的', '九阳', '格力', '京严', '京冇',
+  '荣事达', '榄茵', '美厨', 'maxcook', '佳帮手', '洁比世', '妙洁', '3m',
+  '南极人', '花花公子', '回力', '得力', '晨光', '小米', '华为', '倍思', '绿联',
+];
+
+/** 标题里出现的品牌（小写比较） */
+function brandsIn(title) {
+  const t = String(title || '').toLowerCase();
+  return BRANDS.filter((b) => t.includes(b));
+}
+
 /** 规格画像：只抽能"一票否决"的那几类 */
 function specProfile(title) {
   const t = String(title || '');
@@ -112,6 +130,11 @@ function specConflicts(a, b) {
   }
   if (pa.mode && pb.mode && pa.mode !== 'mixed' && pb.mode !== 'mixed' && pa.mode !== pb.mode) {
     out.push(`工作方式不同（${pa.mode} vs ${pb.mode}）`);
+  }
+  const brandA = brandsIn(a.title);
+  const brandB = brandsIn(b.title);
+  if (brandA.length && brandB.length && !brandA.some((x) => brandB.includes(x))) {
+    out.push(`品牌不同（${brandA[0]} vs ${brandB[0]}）`);
   }
   if (pa.models.length && pb.models.length) {
     const same = pa.models.some((m) => pb.models.some((x) => x === m || x.startsWith(m) || m.startsWith(x)));
@@ -228,4 +251,4 @@ function suggestGroups(items, opts = {}) {
   return groups;
 }
 
-module.exports = { DEFAULTS, specProfile, specConflicts, pairDecision, suggestGroups, titleTokens, jaccard, containment };
+module.exports = { DEFAULTS, BRANDS, brandsIn, specProfile, specConflicts, pairDecision, suggestGroups, titleTokens, jaccard, containment };
