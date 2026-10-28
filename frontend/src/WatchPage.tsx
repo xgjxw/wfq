@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Star, Trash2, ExternalLink } from 'lucide-react';
-import { Badge, Empty, Modal, Notice, PageHeading, Platform } from './components';
+import { Badge, Btn, Empty, MenuButton, Modal, Notice, PageHeading, Platform } from './components';
 import { PriceChart } from './PriceChart';
 import { errorLine } from './errorText';
 import type { PricePoint, WatchEstimate, WatchItem, WatchRefreshResult } from './domain';
@@ -253,24 +253,24 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
                     <td style={{ padding: '10px 10px', color: st?.days ? '#1b1b26' : '#a0a1ad' }}>
                       {st ? `${st.days} 天` : '—'}
                     </td>
-                    <td style={{ padding: '10px 10px', fontWeight: st?.min != null ? 700 : 400, color: st?.min != null ? '#1b1b26' : '#a0a1ad' }}>
+                    <td className="num num-r" style={{ padding: '10px 12px', fontWeight: st?.min != null ? 700 : 400, color: st?.min != null ? '#1b1b26' : '#a0a1ad' }}>
                       {st?.min != null ? `¥${st.min.toFixed(2)}` : '—'}
                     </td>
                     <td style={{ padding: '10px 10px', color: '#8a8b9c', fontSize: 12 }}>
                       {st?.lastAt ? String(st.lastAt).slice(5, 16).replace('T', ' ') : '—'}
                     </td>
                     <td style={{ padding: '10px 10px', display: 'flex', gap: 4 }}>
-                      <button className="button ghost small" onClick={() => void openDetail(it)} title="价格曲线" style={{ fontSize: 11.5 }}>
-                        曲线
-                      </button>
-                      <button
-                        className="button ghost small"
-                        onClick={() => void handleRemove(it)}
-                        title="取消关注（历史价格不会删）"
-                        style={{ fontSize: 11.5 }}
-                      >
-                        <Trash2 size={12} /> 取消
-                      </button>
+                      <div className="row-actions">
+                        <Btn tone="ghost" size="xs" onClick={() => void openDetail(it)}>
+                          曲线
+                        </Btn>
+                        <MenuButton
+                          actions={[
+                            { key: 'open', label: it.url ? '打开商品页' : '没有链接', icon: <ExternalLink size={12} />, disabled: !it.url, onSelect: () => it.url && window.open(it.url, '_blank', 'noreferrer') },
+                            { key: 'remove', label: '取消关注', icon: <Trash2 size={12} />, danger: true, hint: '历史保留', onSelect: () => void handleRemove(it) },
+                          ]}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Copy, Download, RefreshCw } from 'lucide-react';
 import { errorLine } from './errorText';
-import { Badge, Notice, PageHeading } from './components';
+import { Badge, Btn, MenuButton, Notice, PageHeading } from './components';
 
 /**
  * 零货源测算 2.0（docs/32 §4 迭代 4）
@@ -226,16 +226,18 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         title="这件代发能不能做、卖多少钱保本"
         description="货源和同款从查价页带过来；每个数字都能点开看依据，默认值没确认过的会标出来。系统不替你做结论。"
         action={
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="button ghost small" onClick={() => void compute()} disabled={busy}>
-              <RefreshCw size={13} className={busy ? 'spin' : ''} /> 重新测算
-            </button>
-            <button className="button ghost small" onClick={exportMarkdown} disabled={!result}>
-              <Copy size={13} /> 复制 Markdown
-            </button>
-            <button className="button ghost small" onClick={exportCsv} disabled={!result}>
-              <Download size={13} /> 导出 CSV
-            </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Btn tone="primary" loading={busy} onClick={() => void compute()}>
+              <RefreshCw size={14} /> 重新测算
+            </Btn>
+            <MenuButton
+              size="sm"
+              label="更多"
+              actions={[
+                { key: 'md', label: '复制 Markdown', icon: <Copy size={13} />, hint: '带依据列', disabled: !result, onSelect: exportMarkdown },
+                { key: 'csv', label: '导出 CSV', icon: <Download size={13} />, hint: 'Excel 可开', disabled: !result, onSelect: exportCsv },
+              ]}
+            />
           </div>
         }
       />

@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { ArrowRight, Check, Info, Search, X, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, Check, Info, MoreHorizontal, Search, X, type LucideIcon } from 'lucide-react';
 import { platforms } from './domain';
 
 export function IconButton({ label, onClick, children, className = '' }: { label: string; onClick: () => void; children: ReactNode; className?: string }) {
@@ -44,4 +44,176 @@ export function Modal({ title, subtitle, children, onClose, wide = false, drawer
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener('keydown', handler); previous?.focus(); };
   }, []);
   return <div className={`overlay ${drawer ? 'drawer-overlay' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`modal ${wide ? 'wide' : ''} ${drawer ? 'drawer' : ''} ${className}`}><header className="modal-header"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><IconButton label="关闭弹窗" onClick={onClose}><X size={20} /></IconButton></header>{children}</div></div>;
+}
+
+/* ───────────────────────── 按钮（V2 打磨：全站统一） ───────────────────────── */
+
+export type BtnTone = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost';
+export type BtnSize = 'xs' | 'sm' | 'md';
+
+/**
+ * 统一按钮。
+ * 规则：一屏一个 primary；行内操作用 ghost/xs；删除用 danger。
+ */
+export function Btn({
+  children,
+  tone = 'secondary',
+  size = 'sm',
+  onClick,
+  disabled,
+  loading,
+  title,
+  type = 'button',
+  className = '',
+  style,
+}: {
+  children: ReactNode;
+  tone?: BtnTone;
+  size?: BtnSize;
+  onClick?: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  title?: string;
+  type?: 'button' | 'submit';
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <button
+      type={type}
+      className={`btn ${tone} ${size === 'sm' ? '' : size} ${className}`.trim()}
+      onClick={onClick}
+      disabled={disabled || loading}
+      title={title}
+      style={{ minWidth: loading ? 84 : undefined, ...style }}
+    >
+      {loading ? <Spinner size={12} /> : null}
+      {children}
+    </button>
+  );
+}
+
+/** 纯图标按钮：必须给 label（title + aria-label 都会设） */
+export function IconBtn({
+  label,
+  onClick,
+  children,
+  size = 'xs',
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+  size?: 'xs' | 'sm';
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`btn icon ${size === 'sm' ? 'sm' : ''}`.trim()}
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Spinner({ size = 12 }: { size?: number }) {
+  return (
+    <svg className="spin" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export interface MenuAction {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  hint?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * 「⋯ 更多」弹出菜单（§5.2 里的"更多"）
+ * 键盘：Esc 关闭、点外部关闭、Tab 可遍历
+ */
+export function MenuButton({
+  actions,
+  label = '更多操作',
+  align = 'right',
+  size = 'xs',
+}: {
+  actions: MenuAction[];
+  label?: string;
+  align?: 'left' | 'right';
+  size?: 'xs' | 'sm';
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const visible = actions.filter(Boolean);
+  if (!visible.length) return null;
+
+  return (
+    <div className="menu-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`btn icon ${size === 'sm' ? 'sm' : ''}`.trim()}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={label}
+        aria-label={label}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <MoreHorizontal size={size === 'sm' ? 15 : 14} />
+      </button>
+      {open && (
+        <div className={`menu-pop ${align === 'left' ? 'left' : ''}`} role="menu">
+          {visible.map((a, i) => (
+            <button
+              key={a.key}
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              disabled={a.disabled}
+              style={a.danger ? { color: 'var(--red)' } : undefined}
+              onClick={() => {
+                close();
+                a.onSelect();
+              }}
+              title={a.hint || a.label}
+            >
+              {a.icon}
+              <span>{a.label}</span>
+              {a.hint && <span className="num">{a.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

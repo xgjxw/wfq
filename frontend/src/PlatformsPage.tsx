@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from 're
 import {
   ArrowRight, ArrowUpRight, ImageOff,
   MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
-  History, Trash2, RotateCw, Star, StarOff,
+  History, Trash2, RotateCw, Star, StarOff, ExternalLink,
 } from 'lucide-react';
-import { Badge, Notice, PageHeading, Platform } from './components';
+import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
 import { GroupCard, summarizeGroup } from './GroupCard';
 import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
@@ -176,52 +176,41 @@ function ItemRow({
             </span>
           </div>
         )}
-        {item.url && (
-          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 5 }}>
+        <div className="row-actions" style={{ marginTop: 6 }}>
+          {window.electronAPI?.watch && (
             <button
               type="button"
-              onClick={() => onOpenInApp(item)}
-              title="在内置视窗打开，沿用当前登录态，不需要重新登录"
-              style={{
-                fontSize: 11.5, color: '#4b3fd0', background: '#f3f1ff', border: '1px solid #e2ddff',
-                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
-                alignItems: 'center', gap: 3,
-              }}
-            >
-              内置视窗看 <ArrowUpRight size={11} />
-            </button>
-            {window.electronAPI?.watch && (
-            <button
-              type="button"
+              className={`btn icon ${watched ? 'is-watched' : ''}`.trim()}
               onClick={() => onToggleWatch(item)}
-              title={watched ? '已关注：刷新时按关键词重新拉一次' : '加入关注清单，之后可一键刷新价格'}
-              style={{
-                fontSize: 11.5,
-                color: watched ? '#a16207' : '#6b6c80',
-                background: watched ? '#fef6e0' : '#fff',
-                border: `1px solid ${watched ? '#f6dfa4' : '#e4e4ec'}`,
-                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
-                alignItems: 'center', gap: 3,
-              }}
+              title={watched ? '已关注（点击取消）' : '加入关注清单'}
+              aria-label={watched ? '已关注，点击取消' : '加入关注清单'}
+              style={watched ? { color: '#eab308' } : undefined}
             >
-              {watched ? <Star size={11} fill="#eab308" color="#eab308" /> : <StarOff size={11} />}
-              {watched ? '已关注' : '关注'}
+              {watched ? <Star size={14} fill="#eab308" color="#eab308" /> : <StarOff size={14} />}
             </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onCopy(item)}
-              title="复制标题 + 价格 + 链接，可直接分享"
-              style={{
-                fontSize: 11.5, color: '#6b6c80', background: '#fff', border: '1px solid #e4e4ec',
-                borderRadius: 999, padding: '2px 9px', cursor: 'pointer', display: 'inline-flex',
-                alignItems: 'center', gap: 3,
-              }}
-            >
-              <Copy size={11} /> 复制
-            </button>
-          </div>
-        )}
+          )}
+          <MenuButton
+            label="更多操作"
+            actions={[
+              {
+                key: 'open',
+                label: '内置视窗看',
+                icon: <ArrowUpRight size={12} />,
+                hint: '带登录态',
+                disabled: !item.url,
+                onSelect: () => onOpenInApp(item),
+              },
+              { key: 'copy', label: '复制标题价格链接', icon: <Copy size={12} />, onSelect: () => onCopy(item) },
+              {
+                key: 'openlink',
+                label: '在系统浏览器打开',
+                icon: <ExternalLink size={12} />,
+                disabled: !item.url,
+                onSelect: () => item.url && window.open(item.url, '_blank', 'noreferrer'),
+              },
+            ]}
+          />
+        </div>
       </div>
     </div>
   );
@@ -736,7 +725,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
             <button
-              className="button primary small"
+              className="button secondary small"
               title={keyword.trim() ? `带着「${keyword.trim()}」去比价` : '去比价页（可先输关键词）'}
               onClick={goCompare}
             >

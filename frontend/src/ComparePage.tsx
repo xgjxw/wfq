@@ -3,7 +3,7 @@ import {
   ArrowRight, ChevronDown, ChevronRight, Copy, Database, Download, History, ImageOff, Info, Link2, Play,
   RefreshCw, Settings2, ShieldAlert, Star, X,
 } from 'lucide-react';
-import { PageHeading, Platform } from './components';
+import { Btn, MenuButton, PageHeading, Platform } from './components';
 import { MatchBoard } from './MatchBoard';
 import { errorLine, humanizeError } from './errorText';
 import { MatchManager } from './MatchManager';
@@ -593,28 +593,34 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         title="智能比价"
         description="先拉候选，再人工核对同款，最后算成本与贡献。顺序不能颠倒：没核对过的两条商品默认不是同款。"
         action={
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="button secondary small" onClick={() => setShowAssumptions((v) => !v)}>
-              <Settings2 size={15} /> 假设值
-            </button>
-            <button
-              className="button secondary small"
-              onClick={() => setManagerOpen((v) => !v)}
-              title="查看 / 撤销已确认的同款与货源标记"
-            >
-              <Database size={15} /> 确认库{marked.length || pairCount ? ` ${pairCount}` : ''}
-            </button>
-            <button
-              className="button secondary small"
-              onClick={() => void exportFiles()}
-              disabled={exporting || !pairCount || !marked.length}
-              title="导出 Markdown + Excel 到 data/比价/（货源、成本、上架方案、参考价、口径）"
-            >
-              <Download size={15} /> {exporting ? '导出中…' : '导出'}
-            </button>
-            <button className="button secondary small" onClick={() => void copyShare()} disabled={!report}>
-              <Copy size={15} /> 复制分享
-            </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {/* 一屏一个主按钮；其余收进 更多 */}
+            <Btn tone="primary" loading={running} onClick={() => void collect()} disabled={!keyword.trim() && !selected.length}>
+              <Play size={14} /> 拉取候选
+            </Btn>
+            <MenuButton
+              size="sm"
+              label="更多"
+              actions={[
+                { key: 'assumptions', label: showAssumptions ? '收起假设值' : '假设值', icon: <Settings2 size={13} />, onSelect: () => setShowAssumptions((v) => !v) },
+                {
+                  key: 'manager',
+                  label: `确认库${marked.length || pairCount ? ` ${pairCount}` : ''}`,
+                  icon: <Database size={13} />,
+                  hint: '撤销标记',
+                  onSelect: () => setManagerOpen((v) => !v),
+                },
+                {
+                  key: 'export',
+                  label: exporting ? '导出中…' : '导出文件',
+                  icon: <Download size={13} />,
+                  hint: 'MD+Excel',
+                  disabled: exporting || !pairCount || !marked.length,
+                  onSelect: () => void exportFiles(),
+                },
+                { key: 'share', label: '复制分享', icon: <Copy size={13} />, disabled: !report, onSelect: () => void copyShare() },
+              ]}
+            />
           </div>
         }
       />

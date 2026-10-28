@@ -304,14 +304,14 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
               <div style={{ fontSize: 11.5, color: '#8a8b9c', display: 'flex', gap: 5, alignItems: 'center' }}>
                 <TrendingDown size={13} /> 今天降价
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{drops.length}</div>
+              <div className="num" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{drops.length}</div>
               <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>个关注商品比上次便宜</div>
             </div>
             <div className="card" style={{ padding: '14px 16px' }}>
               <div style={{ fontSize: 11.5, color: '#8a8b9c', display: 'flex', gap: 5, alignItems: 'center' }}>
                 <TrendingUp size={13} /> 创新低
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{lows.length}</div>
+              <div className="num" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{lows.length}</div>
               <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>
                 个商品现在是历史最低
                 {rows.some((r) => r.days < MIN_DAYS_FOR_LOW) && (
@@ -325,7 +325,7 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
               <div style={{ fontSize: 11.5, color: '#8a8b9c', display: 'flex', gap: 5, alignItems: 'center' }}>
                 <CalendarDays size={13} /> 下个大促
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{event ? `${event.daysLeft} 天` : '—'}</div>
+              <div className="num" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{event ? `${event.daysLeft} 天` : '—'}</div>
               <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>{event ? event.name : '没有配置大促日历'}</div>
             </div>
           </div>
@@ -374,8 +374,8 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
                         {r.isLow && <Badge tone="green">新低</Badge>}
                       </td>
                       <td style={{ padding: '7px 4px' }}><Platform name={r.platform} compact /></td>
-                      <td style={{ padding: '7px 4px', fontWeight: 600 }}>{r.cur == null ? '—' : `¥${r.cur.toFixed(2)}`}</td>
-                      <td style={{ padding: '7px 4px', color: (r.delta ?? 0) < 0 ? '#127a45' : (r.delta ?? 0) > 0 ? '#a13a1c' : '#8a8b9c' }}>
+                      <td className="num num-r" style={{ padding: '7px 10px', fontWeight: 600 }}>{r.cur == null ? '—' : `¥${r.cur.toFixed(2)}`}</td>
+                      <td className="num num-r" style={{ padding: '7px 10px', color: (r.delta ?? 0) < 0 ? '#127a45' : (r.delta ?? 0) > 0 ? '#a13a1c' : '#8a8b9c' }}>
                         {r.delta == null ? '—' : `${r.delta > 0 ? '↑' : r.delta < 0 ? '↓' : '持平'} ${Math.abs(r.delta).toFixed(2)}`}
                         {r.deltaPct != null && <span style={{ color: '#a0a1ad', marginLeft: 4 }}>({r.deltaPct.toFixed(1)}%)</span>}
                       </td>
