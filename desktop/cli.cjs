@@ -43,6 +43,7 @@ app.setPath('userData', PATHS.USER_DATA);
 
 const render = require('./cli_render.cjs');
 const matchStore = require('./matches.cjs');
+const watchlist = require('./watchlist.cjs');
 const sourceStore = require('./sources.cjs');
 const exporters = require('./export.cjs');
 
@@ -62,6 +63,12 @@ function flag(name, fallback = null) {
 function has(name) {
   return argv.includes('--' + name);
 }
+
+/**
+ * 两段式命令：`watch list` → `watch-list`，`watch refresh` → `watch-refresh`。
+ * 只对已知的两段式前缀生效，避免把其他命令的参数吃掉。
+ */
+const TWO_WORD = { watch: { list: 'watch-list', refresh: 'watch-refresh', estimate: 'watch-estimate' } };
 
 /** 取第一个非旗标、且不是旗标值的参数作为命令 */
 function command() {
@@ -122,6 +129,21 @@ async function invokeLocal(core, action, params = {}) {
       return core.deleteSearch(params.id);
     case 'logs-path':
       return core.logs.path();
+    case 'watch-list':
+      return { view: 'watch-list', ...watchlist.list() };
+    case 'watch-refresh': {
+      const mod = require('./watch_refresh.cjs');
+      const res = await mod.refresh({
+        core,
+        limit: params.limit,
+        onProgress: (p) => console.error(`[wfq] ${p.platform} · ${p.keyword} · ${p.items} 个关注项`),
+      });
+      return { view: 'watch-refresh', ...res };
+    }
+    case 'watch-estimate': {
+      const mod = require('./watch_refresh.cjs');
+      return { view: 'watch-estimate', ...mod.estimate() };
+    }
     default:
       throw new Error('未知动作：' + action);
   }
@@ -687,6 +709,13 @@ app.whenReady().then(async () => {
         }
         console.log(`\n共 ${entries.length} 条 · ${path.file}`);
       }
+    } else if (cmd === 'watch') {
+      const sub = String(argv[argv.indexOf('watch') + 1] || 'list');
+      const map = { list: 'watch-list', refresh: 'watch-refresh', estimate: 'watch-estimate' };
+      const action = map[sub];
+      if (!action) throw new Error('watch 只支持 list / refresh / estimate');
+      const limit = Number(flag('limit', 0)) || undefined;
+      emitPayload(await call(action, { limit }), { exitCodes: false });
     } else if (cmd === 'open') {
       const platformId = flag('platform');
       if (!platformId || platformId === true) throw new Error('缺少 --platform');

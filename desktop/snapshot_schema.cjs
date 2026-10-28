@@ -146,12 +146,17 @@ function normalizeSnapshotItem(item, ctx = {}) {
 function normalizeSnapshot(payload) {
   if (!payload || typeof payload !== 'object') return payload;
   const results = Array.isArray(payload.results)
-    ? payload.results.map((r) => ({
-        ...r,
-        items: Array.isArray(r.items)
-          ? r.items.map((it) => normalizeSnapshotItem(it, { platform: r.platform }))
-          : [],
-      }))
+    ? payload.results.map((r) => {
+        // 新快照同时存了 items（原始）和 shaped（已加工），优先用 shaped：
+        // 它是 shapeItem 的产物，口径已经算好，归一化是幂等的。
+        const source = Array.isArray(r.shaped) && r.shaped.length ? r.shaped : r.items;
+        return {
+          ...r,
+          items: Array.isArray(source)
+            ? source.map((it) => normalizeSnapshotItem(it, { platform: r.platform }))
+            : [],
+        };
+      })
     : [];
 
   return {

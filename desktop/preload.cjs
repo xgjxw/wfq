@@ -70,6 +70,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
     list: (opts) => ipcRenderer.invoke('history:list', opts),
     get: (id) => ipcRenderer.invoke('history:get', id),
     remove: (id) => ipcRenderer.invoke('history:delete', id),
+    // V2：价格曲线数据（归一化后的采样点 + 统计）
+    series: (platform, itemId) => ipcRenderer.invoke('history:series', { platform, itemId }),
+  },
+
+  // ── 关注清单（V2 迭代 1）───────────────────
+  watch: {
+    list: () => ipcRenderer.invoke('watch:list'),
+    add: (item) => ipcRenderer.invoke('watch:add', item),
+    remove: (key) => ipcRenderer.invoke('watch:remove', key),
+    update: (key, patch) => ipcRenderer.invoke('watch:update', { key, patch }),
+    estimate: () => ipcRenderer.invoke('watch:refresh-estimate'),
+    refresh: () => ipcRenderer.invoke('watch:refresh'),
+    onProgress: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on('watch:progress', handler);
+      return () => ipcRenderer.removeListener('watch:progress', handler);
+    },
   },
 
   // ── 运行日志 ───────────────────────────────

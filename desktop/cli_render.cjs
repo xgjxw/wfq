@@ -1,5 +1,6 @@
 /**
 
+
  * CLI 渲染层（只负责把 core 的结构化结果画出来）
 
  *
@@ -17,6 +18,9 @@
  */
 
 'use strict';
+
+// 换行符常量：避免在代码里写转义字符
+const NL = String.fromCharCode(10);
 
 
 
@@ -1209,6 +1213,54 @@ function renderJson(payload) {
 
  */
 
+/** 关注清单（wfq watch list） */
+function renderWatchList(payload) {
+  const items = payload.items || [];
+  const lines = [];
+  lines.push(`关注 ${payload.count} 个${payload.overLimit ? `（超过建议上限 ${payload.softLimit}，刷新会变慢）` : ''}`);
+  lines.push('');
+  if (!items.length) {
+    lines.push('  （还没有关注）在查价结果里点星标即可加入。');
+    return lines.join(NL);
+  }
+  for (const it of items) {
+    lines.push(`  ${it.key}  ${it.title || '(无标题)'}`);
+    lines.push(`      关键词 ${it.keyword || '(缺，刷不了)'} · 加入于 ${String(it.addedAt || '').slice(0, 16).replace('T', ' ')}`);
+  }
+  return lines.join(NL);
+}
+
+/** 刷新结果（wfq watch refresh） */
+function renderWatchRefresh(payload) {
+  const lines = [];
+  const secs = Math.round(((new Date(payload.finishedAt) - new Date(payload.startedAt)) || 0) / 1000);
+  lines.push(`刷新完成：${payload.groups} 组 / ${payload.requests} 次请求 / 用时 ${secs}s`);
+  lines.push(`  命中 ${payload.updated} 个 · 本次未出现 ${payload.missing} 个`);
+  const stopped = Object.entries(payload.stoppedPlatforms || {});
+  if (stopped.length) {
+    lines.push('');
+    lines.push('已暂停的平台：');
+    for (const [platform, info] of stopped) lines.push(`  ${platformName(platform)}：${info.text}`);
+  }
+  return lines.join(NL);
+}
+
+/** 刷新前估算（wfq watch estimate） */
+function renderWatchEstimate(payload) {
+  const lines = [];
+  const mins = Math.max(1, Math.round((payload.estMs || 0) / 60000));
+  lines.push(`关注 ${payload.items} 个（可刷新 ${payload.refreshable} 个）→ ${payload.requests} 次请求，约 ${mins} 分钟`);
+  if (payload.missingKeyword) lines.push(`  有 ${payload.missingKeyword} 个关注项缺少关键词，刷新会跳过它们`);
+  if ((payload.platforms || []).length) {
+    lines.push('');
+    for (const p of payload.platforms) {
+      const left = p.remaining == null ? '配额未知' : `本小时剩 ${p.remaining} 次`;
+      lines.push(`  ${platformName(p.platform)}：需要 ${p.requests} 次 · ${left}${p.enough === false ? '（不够，会被限频）' : ''}`);
+    }
+  }
+  return lines.join(NL);
+}
+
 function render(payload, opts = {}) {
 
   const format = opts.format || 'text';
@@ -1218,6 +1270,11 @@ function render(payload, opts = {}) {
 
 
   if (format === 'json') return renderJson(payload);
+
+  // V2 关注清单 / 刷新 / 估算
+  if (payload && payload.view === 'watch-list') return renderWatchList(payload);
+  if (payload && payload.view === 'watch-refresh') return renderWatchRefresh(payload);
+  if (payload && payload.view === 'watch-estimate') return renderWatchEstimate(payload);
 
   if (format === 'md') return renderMarkdown(payload);
 

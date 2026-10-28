@@ -244,6 +244,15 @@ async function fetchManyInner(list, keyword, limit, opts) {
     payload = viewBatch(payload, { sort: opts.sort, top: opts.top });
   }
 
+  // 保存前补主图指纹（限量、可失败）：迭代 3 的同款分组要用它
+  if (opts.record !== false) {
+    const allShaped = (payload.results || []).flatMap((r) => r.shaped || []);
+    if (allShaped.length) {
+      const hashRes = await attachImageHashes(allShaped, 60);
+      payload.imageHash = hashRes;
+    }
+  }
+
   // 每次拉取都记入历史（只读回看 + 一键重搜）
   if (opts.record !== false) payload.historyId = (recordSearch(payload) || {}).id || null;
   return payload;
@@ -319,6 +328,9 @@ const SOURCE_PLATFORMS = new Set(['1688']);
  * 把一个平台返回的原始 item 转成展示用结构。
  * 界面与 CLI 都渲染这个结构，不再自己拆价格字符串。
  */
+/** 快照结构版本（docs/32 §3.4）：旧文件不改写，读的时候归一化 */
+const SNAPSHOT_SCHEMA_VERSION = 2;
+
 function shapeItem(platform, item) {
   const parsed = priceParse.parseItemPrice(item.price_text, {
     rawListPrice: item.list_price_text,
@@ -350,7 +362,50 @@ function shapeItem(platform, item) {
     priceRaw: parsed.raw,
     // 排序用的可比较值
     sortPrice: parsed.price.value,
+
+    // ── V2 价格口径（docs/32 §3.1）──
+    // 可比价：没有附加条件的成交价，只有它参与最低价 / 中位价 / 先涨后降
+    priceBasis: parsed.priceBasis, // plain | conditional | range | unknown
+    comparablePrice: parsed.comparablePrice,
+    finalPrice: parsed.finalPrice,
+    listPrice: parsed.listPrice,
+    conditions: parsed.conditions,
+    listPriceRaw: parsed.listPriceRaw,
+    signalRaw: parsed.signalRaw,
+    // 主图指纹：这里只算 id（纯字符串操作）；dhash 由 attachImageHashes 保存前补
+    imageId: item.image_url || item.image ? imageHash.imageId(item.image_url || item.image) : null,
+    imageHash: null,
   };
+}
+
+/**
+ * 保存快照前补主图 dhash（限量、可失败）
+ *
+ * 复用 compare 流程里那个隐藏窗口解码器（imageHash.__hasher），避免多开一个窗口。
+ * 任何失败都只是少一个 hash，不阻塞保存 —— 拿不到 hash 时迭代 3 靠标题 + 规格分组。
+ */
+async function attachImageHashes(items, limit = 60) {
+  const list = (items || []).filter((it) => it && it.image);
+  if (!list.length) return { hashed: 0, total: 0 };
+  try {
+    if (!imageHash.__hasher) {
+      imageHash.__hasher = imageHash.createCanvasHasher(BrowserWindow);
+    }
+    const hashes = await imageHash.ensureHashes(list, { hasher: imageHash.__hasher, limit });
+    let hashed = 0;
+    for (const it of list) {
+      const h = hashes.get(it.image || '');
+      if (h && h.dhash) {
+        it.imageHash = h.dhash;
+        if (!it.imageId) it.imageId = h.imageId || imageHash.imageId(it.image);
+        hashed += 1;
+      }
+    }
+    return { hashed, total: list.length };
+  } catch (err) {
+    logger.warn('app', 'image-hash-fail', `快照图片指纹计算失败：${err.message}`);
+    return { hashed: 0, total: list.length, error: err.message };
+  }
 }
 
 /** 单个平台的统计 */
@@ -589,9 +644,13 @@ function searchId(observedAt, keyword) {
  * 记录一次搜索。完整结果落盘，索引只存轻量元信息，
  * 这样界面能「回看」历史，也能一键重搜。
  */
-function recordSearch(payload) {
+function recordSearch(payload, opts = {}) {
   try {
     const id = searchId(payload.observedAt, payload.keyword);
+    const source = opts.source || payload.source || 'search';
+    // V2：快照带版本号与来源（search / watch-refresh / schedule），读的时候才敢做迁移
+    payload.schemaVersion = SNAPSHOT_SCHEMA_VERSION;
+    payload.source = source;
     const entry = {
       id,
       keyword: payload.keyword,
@@ -1484,6 +1543,8 @@ module.exports = {
   fetchState,
   // 结构化
   shapeItem,
+  attachImageHashes,
+  SNAPSHOT_SCHEMA_VERSION,
   summarizeBatch,
   summarizePlatform,
   parseItemPrice: priceParse.parseItemPrice,

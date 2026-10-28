@@ -24,6 +24,10 @@ const logger = require('./logger.cjs');
 const { windows } = require('./platform_windows.cjs');
 const localApi = require('./local_api.cjs');
 const matchStore = require('./matches.cjs');
+const watchlist = require('./watchlist.cjs');
+const priceHistory = require('./price_history.cjs');
+const watchRefresh = require('./watch_refresh.cjs');
+const migrations = require('./migrations.cjs');
 const exporters = require('./export.cjs');
 const sourceStore = require('./sources.cjs');
 const updater = require('./updater.cjs');
@@ -412,6 +416,28 @@ ipcMain.handle('history:list', async (_e, opts) => core.listSearches(opts || {})
 ipcMain.handle('history:get', async (_e, id) => core.getSearch(id));
 ipcMain.handle('history:delete', async (_e, id) => core.deleteSearch(id));
 
+// ── 关注清单（V2 迭代 1）──
+ipcMain.handle('watch:list', async () => watchlist.list());
+ipcMain.handle('watch:add', async (_e, input) => watchlist.add(input || {}));
+ipcMain.handle('watch:remove', async (_e, key) => watchlist.remove(key || ''));
+ipcMain.handle('watch:update', async (_e, { key, patch }) => watchlist.update(key, patch || {}));
+ipcMain.handle('watch:refresh-estimate', async () => watchRefresh.estimate());
+ipcMain.handle('watch:refresh', async () => {
+  const res = await watchRefresh.refresh({
+    core,
+    onProgress: (p) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send('watch:progress', p);
+    },
+  });
+  return res;
+});
+
+// ── 价格历史（曲线用）──
+ipcMain.handle('history:series', async (_e, { platform, itemId }) => ({
+  points: priceHistory.series(platform, itemId),
+  stats: priceHistory.seriesStats(platform, itemId),
+}));
+
 ipcMain.handle('logs:query', async (_e, filter) => core.logs.query(filter));
 ipcMain.handle('logs:query-disk', async (_e, filter) => core.logs.queryDisk(filter));
 ipcMain.handle('logs:clear', async () => core.logs.clear());
@@ -445,6 +471,20 @@ app.whenReady().then(async () => {
       pid: process.pid,
     },
   });
+
+  // 数据迁移（docs/32 §3.4）：版本落后就备份 + 回灌，失败不阻塞启动
+  try {
+    if (migrations.needsMigration()) {
+      const res = migrations.migrate();
+      if (res.migrated) {
+        logger.info('app', 'migrate', `数据迁移完成 v${res.from} → v${res.to}，回灌 ${res.points} 个采样点`);
+      } else if (res.error) {
+        logger.error('app', 'migrate-fail', `数据迁移未完成（旧数据仍可用）：${res.error}`);
+      }
+    }
+  } catch (err) {
+    logger.error('app', 'migrate-error', `数据迁移异常（旧数据仍可用）：${err.message}`);
+  }
 
   // 本机 RPC：CLI 与 Python 通过它拿到同一份会话，不再另起进程抢 Cookie 库
   try {
