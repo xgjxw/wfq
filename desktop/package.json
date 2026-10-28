@@ -10,7 +10,10 @@
     "detect:round2": "electron detect_round2.cjs",
     "check:login": "electron check_logins.cjs",
     "build:win": "electron-builder --win nsis",
-    "build:dir": "electron-builder --dir"
+    "build:dir": "electron-builder --dir",
+    "build:signed": "electron-builder --win nsis",
+    "hash:artifact": "node scripts/hash-artifact.js",
+    "gen:cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gen-cert.ps1"
   },
   "dependencies": {
     "iconv-lite": "^0.7.3"
@@ -56,7 +59,8 @@
         }
       ],
       "icon": "assets/icon.png",
-      "artifactName": "望风起-${version}-安装包.${ext}"
+      "artifactName": "望风起-${version}-安装包.${ext}",
+      "forceCodeSigning": false
     },
     "nsis": {
       "oneClick": false,
@@ -66,7 +70,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "望风起",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "forceCodeSigning": true
   },
   "author": "wangfengqi"
 }

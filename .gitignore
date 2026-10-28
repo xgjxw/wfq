@@ -49,3 +49,6 @@ config/local.json
 /dist-installer/
 /cli/node_modules/
 /cli/vendor/
+/desktop/build/certs/*.pfx
+/desktop/build/certs/*.p12
+/dist-installer/SHA256SUMS.txt
