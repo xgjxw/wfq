@@ -328,7 +328,16 @@ function AssumptionPanel({ value, onChange, onClose }: { value: CompareAssumptio
 }
 
 export function ComparePage({ notify }: { notify: (m: string) => void }) {
-  const [keyword, setKeyword] = useState('');
+  // 从查价页点「去比价」时，关键词放在 localStorage 里带过来，落地即可直接点拉取
+  const [keyword, setKeyword] = useState(() => {
+    try {
+      const carried = localStorage.getItem('wfq.compare.keyword') || '';
+      if (carried) localStorage.removeItem('wfq.compare.keyword');
+      return carried;
+    } catch {
+      return '';
+    }
+  });
   const [selected, setSelected] = useState<string[]>(['1688', 'taobao', 'jd']);
   const [limit, setLimit] = useState(12);
   // 1688 实测 90 秒内 3 次请求就会被要验证，所以默认只取 1 条详情；

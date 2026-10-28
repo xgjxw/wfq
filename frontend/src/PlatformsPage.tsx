@@ -573,6 +573,20 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             <button className="button secondary small" onClick={() => void loadStatus()} disabled={loadingStatus}>
               <RefreshCw size={14} className={loadingStatus ? 'spin' : ''} /> 刷新状态
             </button>
+            <button
+              className="button primary small"
+              title={keyword.trim() ? `带着「${keyword.trim()}」去比价` : '去比价页（可先输关键词）'}
+              onClick={() => {
+                try {
+                  if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
+                } catch {
+                  /* 忽略 */
+                }
+                window.location.hash = 'compare';
+              }}
+            >
+              <ArrowRight size={14} /> 去比价
+            </button>
           </div>
         }
       />
