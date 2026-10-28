@@ -68,7 +68,7 @@ function has(name) {
  * 两段式命令：`watch list` → `watch-list`，`watch refresh` → `watch-refresh`。
  * 只对已知的两段式前缀生效，避免把其他命令的参数吃掉。
  */
-const TWO_WORD = { watch: { list: 'watch-list', refresh: 'watch-refresh', estimate: 'watch-estimate' } };
+const TWO_WORD = { watch: { list: 'watch-list', refresh: 'watch-refresh', estimate: 'watch-estimate' }, promo: { report: 'promo-report' } };
 
 /** 取第一个非旗标、且不是旗标值的参数作为命令 */
 function command() {
@@ -129,6 +129,47 @@ async function invokeLocal(core, action, params = {}) {
       return core.deleteSearch(params.id);
     case 'logs-path':
       return core.logs.path();
+    case 'promo-report': {
+      const promo = require('./promo.cjs');
+      const history = require('./price_history.cjs');
+      const watch = require('./watchlist.cjs');
+      const loaded = promo.loadRules();
+      const now = new Date();
+      const active = promo.activeRules(loaded.rules, now.toISOString());
+      const rows = [];
+      for (const it of watch.list().items) {
+        const points = history.series(it.platform, it.itemId);
+        const st = history.seriesStats(it.platform, it.itemId);
+        const priced = points.filter((p) => typeof p.comparablePrice === 'number');
+        const cur = priced.length ? priced[priced.length - 1].comparablePrice : null;
+        const position = typeof st.min === 'number' && typeof st.max === 'number' && cur != null && st.max > st.min ? (cur - st.min) / (st.max - st.min) : null;
+        const estimate = promo.applyRules(cur, promo.activeRules(loaded.rules, now.toISOString(), it.platform));
+        const score = promo.scoreCandidate({
+          pricePosition: position,
+          sampleDays: st.days,
+          daysSinceSample: st.lastAt ? Math.round((now.getTime() - new Date(st.lastAt).getTime()) / 86400000) : null,
+        });
+        rows.push({
+          key: it.key,
+          title: it.title,
+          platform: it.platform,
+          current: cur,
+          days: st.days,
+          estimated: estimate.finalPrice,
+          breakdown: estimate.breakdown,
+          score,
+        });
+      }
+      rows.sort((a, b) => b.score.score - a.score.score);
+      return {
+        view: 'promo-report',
+        generatedAt: now.toISOString(),
+        rulesFile: loaded.path,
+        rulesCount: loaded.rules.length,
+        activeRules: active.map((r) => ({ id: r.id, name: r.name, type: r.type })),
+        candidates: rows,
+      };
+    }
     case 'watch-list':
       return { view: 'watch-list', ...watchlist.list() };
     case 'watch-refresh': {

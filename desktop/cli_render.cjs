@@ -1267,6 +1267,38 @@ function renderWatchEstimate(payload) {
   return lines.join(NL);
 }
 
+/** 大促候选（wfq promo report） */
+function renderPromoReport(payload) {
+  const lines = [];
+  lines.push(`大促候选 · 生成于 ${String(payload.generatedAt).slice(0, 16).replace('T', ' ')}`);
+  lines.push(`规则文件 ${payload.rulesFile}（共 ${payload.rulesCount} 条，当前生效 ${(payload.activeRules || []).length} 条）`);
+  if ((payload.activeRules || []).length) {
+    lines.push('  生效中：' + payload.activeRules.map((r) => `${r.name}`).join(' · '));
+  } else {
+    lines.push('  当前没有生效中的规则（到手价 = 可比价）');
+  }
+  lines.push('');
+  if (!(payload.candidates || []).length) {
+    lines.push('  （关注清单为空，先 wfq watch add 或在查价页点关注）');
+    return lines.join(NL);
+  }
+  for (const c of payload.candidates) {
+    const est = c.estimated == null ? '—' : `¥${c.estimated}`;
+    lines.push(`  ${c.score.summary}  ${platformName(c.platform)} ${String(c.title).slice(0, 34)}`);
+    lines.push(`      现价 ${c.current == null ? '—' : '¥' + c.current} · 按规则估算到手 ${est} · ${c.days} 天采样`);
+    for (const part of c.score.parts) {
+      lines.push(`      ${part.label.padEnd(6)} ${String(part.point).padEnd(5)} ×${(part.weight * 100).toFixed(0)}%  ${part.reason}`);
+    }
+    if ((c.breakdown || []).length) {
+      lines.push('      规则明细：' + c.breakdown.map((b) => `${b.rule} -¥${b.cut}`).join('；'));
+    }
+    if (c.score.missing.length) lines.push('      缺：' + c.score.missing.join('、'));
+  }
+  lines.push('');
+  lines.push('说明：缺项不计分；没有测算过的候选「单件贡献」为 0 分，不会被当成优点。');
+  return lines.join(NL);
+}
+
 function render(payload, opts = {}) {
 
   const format = opts.format || 'text';
@@ -1281,6 +1313,7 @@ function render(payload, opts = {}) {
   if (payload && payload.view === 'watch-list') return renderWatchList(payload);
   if (payload && payload.view === 'watch-refresh') return renderWatchRefresh(payload);
   if (payload && payload.view === 'watch-estimate') return renderWatchEstimate(payload);
+  if (payload && payload.view === 'promo-report') return renderPromoReport(payload);
 
   if (format === 'md') return renderMarkdown(payload);
 
