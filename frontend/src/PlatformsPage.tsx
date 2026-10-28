@@ -297,6 +297,30 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     [watchKeys, keyword, notify, reloadWatch]
   );
 
+  /**
+   * 去比价：把这次查价的上下文整包带过去。
+   * 组头按钮、页头按钮都走这一个函数 —— 之前只更新了页头那个，组头只带关键词，
+   * 所以从历史快照点「去比价」还是退化成了重新搜。
+   */
+  const goCompare = useCallback(() => {
+    try {
+      if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
+      localStorage.setItem(
+        'wfq.compare.carry',
+        JSON.stringify({
+          keyword: keyword.trim(),
+          platforms: selected,
+          historyId: batch?.historyId || null,
+          fromSnapshot: Boolean(batch?.historyId),
+          at: Date.now(),
+        })
+      );
+    } catch {
+      /* 忽略 */
+    }
+    window.location.hash = 'compare';
+  }, [keyword, selected, batch]);
+
   const handleRefreshWatch = useCallback(async () => {
     const api = window.electronAPI?.watch;
     if (!api) return;
@@ -597,26 +621,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             <button
               className="button primary small"
               title={keyword.trim() ? `带着「${keyword.trim()}」去比价` : '去比价页（可先输关键词）'}
-              onClick={() => {
-                try {
-                  if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
-                  // 把这次查价的上下文整包带过去：比价页不用重输、可以复用同一份快照
-                  localStorage.setItem(
-                    'wfq.compare.carry',
-                    JSON.stringify({
-                      keyword: keyword.trim(),
-                      platforms: selected,
-                      historyId: batch?.historyId || null,
-                      // 从历史快照点的：直接按快照打开；从新拉取点的：也复用刚存的这份快照
-                      fromSnapshot: Boolean(batch?.historyId),
-                      at: Date.now(),
-                    })
-                  );
-                } catch {
-                  /* 忽略 */
-                }
-                window.location.hash = 'compare';
-              }}
+              onClick={goCompare}
             >
               <ArrowRight size={14} /> 去比价
             </button>
@@ -986,14 +991,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                     }}
                     collapsed={collapsed.has(key)}
                     onToggle={() => toggleGroup(key)}
-                    onCompare={() => {
-                      try {
-                        if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
-                      } catch {
-                        /* 忽略 */
-                      }
-                      window.location.hash = 'compare';
-                    }}
+                    onCompare={goCompare}
                     errorSlot={
                       <div style={{ padding: '14px 16px' }}>
                         <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>

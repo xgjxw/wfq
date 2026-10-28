@@ -236,6 +236,9 @@ export function MatchBoard({
   const [showRefs, setShowRefs] = useState(false);
   const [sortBy, setSortBy] = useState<'price' | 'image'>('price');
   const [onlySimilar, setOnlySimilar] = useState(false);
+  // 历史货源默认收起
+  const [showHistorySources, setShowHistorySources] = useState(false);
+
   const [cursor, setCursor] = useState(0);
   const [overlay, setOverlay] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -251,6 +254,18 @@ export function MatchBoard({
   }, [candidates]);
 
   const sourceKeys = useMemo(() => new Set(markedSources.map(keyOf)), [markedSources]);
+  /**
+   * 货源库是全局的（换个关键词也不清），但板上要分清：
+   *   本次货源  = 这条货源出现在当前候选里
+   *   历史货源  = 之前别的关键词标的，默认折叠，避免"莫名出现一条不相关的货源"
+   */
+  const sourceBuckets = useMemo(() => {
+    const inBatch: Array<{ platform: string; itemId: string; title: string }> = [];
+    const history: Array<{ platform: string; itemId: string; title: string }> = [];
+    const keys = new Set(all.map(keyOf));
+    for (const s of markedSources) (keys.has(keyOf(s)) ? inBatch : history).push(s);
+    return { inBatch, history };
+  }, [markedSources, all]);
   const active = markedSources.find((s) => keyOf(s) === activeKey) || markedSources[0] || null;
   const activeK = active ? keyOf(active) : null;
   const activeItem = useMemo(() => all.find((c) => keyOf(c) === activeK) || null, [all, activeK]);
@@ -460,8 +475,23 @@ export function MatchBoard({
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(250px, 0.85fr) minmax(380px, 1.6fr)' }}>
         {/* 左：已标货源 */}
         <div style={{ borderRight: '1px solid #f2f3f5', maxHeight: 560, overflowY: 'auto' }}>
-          <div style={{ padding: '8px 12px', fontSize: 11, color: '#9a9bab', background: '#fbfbfd', position: 'sticky', top: 0 }}>
-            货源（你标记的）· {markedSources.length} 个
+          <div style={{ padding: '8px 12px', fontSize: 11, color: '#9a9bab', background: '#fbfbfd', position: 'sticky', top: 0, display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span>货源（你标记的）· {markedSources.length} 个</span>
+            {sourceBuckets.inBatch.length > 0 && (
+              <span style={{ color: '#127a45', background: '#eafaf1', borderRadius: 6, padding: '1px 6px' }}>
+                本次 {sourceBuckets.inBatch.length}
+              </span>
+            )}
+            {sourceBuckets.history.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHistorySources((v) => !v)}
+                title="这些是别的关键词下标的货源，不在本次结果里"
+                style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#8a8b9c', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                历史 {sourceBuckets.history.length} {showHistorySources ? '▴' : '▾'}
+              </button>
+            )}
           </div>
 
           {!markedSources.length && (
@@ -470,7 +500,8 @@ export function MatchBoard({
             </div>
           )}
 
-          {markedSources.map((s) => {
+          {[...sourceBuckets.inBatch, ...(showHistorySources ? sourceBuckets.history : [])].map((s) => {
+            const isHistoryOnly = !sourceBuckets.inBatch.some((x) => keyOf(x) === keyOf(s));
             const sk = keyOf(s);
             const item = all.find((c) => keyOf(c) === sk);
             const on = activeK === sk;
@@ -488,6 +519,11 @@ export function MatchBoard({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div title={s.title} style={{ ...CLAMP_ONE, fontSize: 12.5, color: '#16213e', lineHeight: 1.45 }}>
                     {s.title}
+                    {isHistoryOnly && (
+                      <span style={{ marginLeft: 6, fontSize: 10, color: '#8a8b9c', background: '#f2f3f5', borderRadius: 5, padding: '0 4px' }}>
+                        历史
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 3 }}>
                     {item ? priceOf(item) : '价格未知'}
