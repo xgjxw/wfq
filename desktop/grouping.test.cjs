@@ -166,3 +166,15 @@ if (fs.existsSync(fixture)) {
 }
 
 console.log(`\n同款分组用例通过（${pass} 项）`);
+
+// ── 逐单位比较件数（40抽×30包 vs 40抽×10包）──
+{
+  const a = { title: '可心柔云柔巾 婴儿柔纸巾 3层40抽×30包 乳霜保湿' };
+  const b = { title: '可心柔云柔巾 婴儿柔纸巾 3层40抽×10包 便携出行' };
+  const d = g.pairDecision(a, b);
+  assert.strictEqual(d.same, false, '30包 和 10包 不能判同款');
+  assert.ok(d.conflicts.some((c) => c.includes('包')), '冲突理由要说清是包数不同');
+  const c = { title: '可心柔 婴儿柔纸巾 3层40抽×30包 乳霜保湿' };
+  assert.deepStrictEqual(g.specConflicts(a, c), [], '同规格不该报冲突');
+  console.log('ok - 件数按单位比较（30包 vs 10包）');
+}

@@ -126,10 +126,27 @@ function specConflicts(a, b) {
   if (pa.weight != null && pb.weight != null && !near(pa.weight, pb.weight, 0.1)) {
     out.push(`重量不同（${pa.weight}g vs ${pb.weight}g）`);
   }
+  // 逐单位比较，不能取「最大值」：
+  // 「40抽×30包」和「40抽×10包」按最大值都是 40，就漏了 30 包 vs 10 包的差异。
   if (pa.counts.length && pb.counts.length) {
-    const aMax = Math.max(...pa.counts.map((c) => c.n));
-    const bMax = Math.max(...pb.counts.map((c) => c.n));
-    if (!near(aMax, bMax, 0.01)) out.push(`件数不同（${aMax} vs ${bMax}）`);
+    const unitMap = (list) => {
+      const m = new Map();
+      for (const c of list) {
+        // 同一单位出现多次时取最大的那个（避免「3层40抽」把层数当抽数）
+        if (!m.has(c.unit) || c.n > m.get(c.unit)) m.set(c.unit, c.n);
+      }
+      return m;
+    };
+    const ma = unitMap(pa.counts);
+    const mb = unitMap(pb.counts);
+    for (const [unit, na] of ma) {
+      if (!mb.has(unit)) continue;
+      const nb = mb.get(unit);
+      if (!near(na, nb, 0.01)) {
+        out.push(`件数不同（${na}${unit} vs ${nb}${unit}）`);
+        break;
+      }
+    }
   }
   if (pa.mode && pb.mode && pa.mode !== 'mixed' && pb.mode !== 'mixed' && pa.mode !== pb.mode) {
     out.push(`工作方式不同（${pa.mode} vs ${pb.mode}）`);
