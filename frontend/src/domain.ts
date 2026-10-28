@@ -6,7 +6,20 @@
  * 这里**只做类型声明，不重复解析逻辑**。
  */
 
-export type Page = 'platforms' | 'compare' | 'logs';
+/**
+ * 页面（V2 迭代 2 的导航）：
+ *   search   查价（原「平台工作台」+ 比价第一步合并）
+ *   watch    关注
+ *   settings 设置（原「运行日志」并入这里）
+ *   compare  智能比价（不再占导航位，从查价结果点「去比价」进入；旧地址仍可直达）
+ */
+export type Page = 'search' | 'watch' | 'settings' | 'compare';
+
+/** 旧地址 → 新地址（书签和 CLI 文档里的老链接不能 404） */
+export const LEGACY_HASH: Record<string, Page> = {
+  platforms: 'search',
+  logs: 'settings',
+};
 
 // ───────────────────────── 平台与会话 ─────────────────────────
 

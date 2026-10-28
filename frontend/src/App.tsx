@@ -1,24 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, CheckCircle2, ChevronRight, Menu, MonitorCheck, Power, RotateCw, ScrollText, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { Badge, IconButton } from './components';
 import type { Page } from './domain';
+import { LEGACY_HASH } from './domain';
 import { PlatformsPage } from './PlatformsPage';
 import { ComparePage } from './ComparePage';
-import { LogsPage } from './LogsPage';
-import { UpdatePill } from './UpdatePill';
+import { WatchPage } from './WatchPage';
+import { SettingsPage } from './SettingsPage';
 
+/**
+ * 导航（V2 迭代 2）：查价 / 关注 / 设置。
+ * 「智能比价」不再占导航位 —— 从查价结果点「去比价」进入，旧地址 #compare 仍然直达。
+ * 没做完的页面（今日 / 零货源测算 / 大促）先不显示。
+ */
 const navigation = [
-  // 三个导航图标取同一视觉家族（等重线条、同为「物件」类），
-  // 不用 Sparkles 这类装饰星，也不用 ListTree 这类细枝
-  { id: 'platforms' as const, name: '平台工作台', english: 'Platforms', icon: MonitorCheck },
-  { id: 'compare' as const, name: '智能比价', english: 'Compare', icon: ArrowLeftRight },
-  { id: 'logs' as const, name: '运行日志', english: 'Logs', icon: ScrollText },
+  { id: 'search' as const, name: '查价', english: 'Search', icon: Search },
+  { id: 'watch' as const, name: '关注', english: 'Watch', icon: Star },
+  { id: 'settings' as const, name: '设置', english: 'Settings', icon: Settings },
 ];
 
-function hashPage(): Page {
-  const hash = window.location.hash.slice(1);
-  return navigation.some((n) => n.id === hash) ? (hash as Page) : 'platforms';
+/** 可路由的页面：导航里的三个 + 隐藏的 compare */
+function isPage(id: string): id is Page {
+  return navigation.some((n) => n.id === id) || id === 'compare';
+}
+
+/** 读 hash 并处理旧地址：platforms → search，logs → settings */
+function hashPage(rewriteLegacy = true): Page {
+  const raw = window.location.hash.slice(1);
+  if (isPage(raw)) return raw;
+  const legacy = LEGACY_HASH[raw];
+  if (legacy) {
+    if (rewriteLegacy) window.location.replace('#' + legacy);
+    return legacy;
+  }
+  return 'search';
 }
 
 export default function App() {
@@ -83,13 +99,13 @@ export default function App() {
     setMobileNav(false);
   };
 
-  const active = navigation.find((n) => n.id === page)!;
+  const active = navigation.find((n) => n.id === page) || { id: page, name: '智能比价', english: 'Compare', icon: MonitorCheck };
 
   return (
     <div className="app-shell">
       {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)} />}
       <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-        <a href="#platforms" className="brand" onClick={() => go('platforms')}>
+        <a href="#search" className="brand" onClick={() => go('search')}>
           <div className="brand-symbol"><BrandMark size={24} /></div>
           <div><strong>望风起<span>®</span></strong><small>WANGFENGQI</small></div>
         </a>
@@ -138,32 +154,25 @@ export default function App() {
                 核心待重启
               </span>
             )}
-            <UpdatePill notify={notify} />
-            <button
-              className="button ghost small"
-              onClick={reloadPage}
-              title="重新加载页面（相当于 Ctrl+R）：只更新前端，不改核心"
-              style={{ fontSize: 12 }}
-            >
-              <RotateCw size={14} /> 刷新页面
-            </button>
-            <button
-              className="button ghost small"
-              onClick={() => void relaunch()}
-              disabled={restarting}
-              title="重启核心（改了 core.cjs / main.cjs 后需要）：会自动回到当前页面"
-              style={{ fontSize: 12, color: staleCore ? '#8a5a00' : undefined }}
-            >
-              <Power size={14} /> {restarting ? '重启中…' : '重启核心'}
-            </button>
-            <span className="local-indicator"><i />本地运行</span>
+            {staleCore && (
+              <button
+                className="button ghost small"
+                onClick={() => void relaunch()}
+                disabled={restarting}
+                title="核心（core.cjs / main.cjs）还是启动时加载的旧代码，点一下重启"
+                style={{ fontSize: 12, color: '#8a5a00' }}
+              >
+                {restarting ? '重启中…' : '重启核心'}
+              </button>
+            )}
           </div>
         </header>
 
         <main id="main-content" tabIndex={-1}>
-          {page === 'platforms' && <PlatformsPage notify={notify} />}
+          {page === 'search' && <PlatformsPage notify={notify} />}
+          {page === 'watch' && <WatchPage notify={notify} />}
+          {page === 'settings' && <SettingsPage notify={notify} />}
           {page === 'compare' && <ComparePage notify={notify} />}
-          {page === 'logs' && <LogsPage notify={notify} />}
           <footer className="app-footer">
             <span>望风起 <i />见趋势，识先机。</span>
             <span>

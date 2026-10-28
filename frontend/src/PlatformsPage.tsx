@@ -561,9 +561,9 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   return (
     <div style={{ padding: '24px 32px' }}>
       <PageHeading
-        eyebrow="MULTI-SOURCE FETCH"
-        title="多源数据拉取"
-        description="勾平台、输关键词、一次并发拉回。价格、起批量、运费、销量由桌面核心统一解析，界面与命令行口径一致。"
+        eyebrow="SEARCH"
+        title="查价"
+        description="勾平台、输关键词、回车即搜。价格拆成三种口径：可比价参与最低价，到手价单独显示，区间价不参与。"
         action={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
