@@ -34,10 +34,10 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
     void loadStatus();
   }, [loadStatus]);
 
-  const handleAudit = useCallback(async () => {
+  const handleAudit = useCallback(async (platformId = '') => {
     setAuditing(true);
     try {
-      const r = await window.electronAPI?.platformFingerprint?.('');
+      const r = await window.electronAPI?.platformFingerprint?.(platformId);
       notify(r?.ok ? `环境自检通过（${r.durationMs ?? '?'}ms）` : `环境自检发现问题：${(r?.issues || []).slice(0, 2).join('；') || r?.message || '未知'}`);
     } catch (e) {
       notify('自检失败：' + (e as Error).message);
@@ -105,6 +105,15 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
                     重新登录
                   </button>
                 )}
+                <button
+                  className="button ghost small"
+                  style={{ fontSize: 11.5, color: '#a0a1ad' }}
+                  title="对这一个平台做一次指纹自检（隔离沙箱，不联网）"
+                  onClick={() => void handleAudit(p.id)}
+                  disabled={auditing}
+                >
+                  自检
+                </button>
               </div>
             ))}
           </div>

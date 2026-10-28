@@ -204,6 +204,8 @@ export interface BatchResult {
   results: ElectronSearchResult[];
   summary?: BatchSummary;
   view?: { sort?: string; top?: number };
+  /** 这次拉取在 searches/ 里的记录 id（比价页可以复用它，不重新拉列表） */
+  historyId?: string | null;
 }
 
 // ───────────────────────── 智能比价 ─────────────────────────

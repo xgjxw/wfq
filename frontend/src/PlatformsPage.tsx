@@ -593,18 +593,22 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         action={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
-            <button className="button secondary small" onClick={() => void handleFingerprint('')} disabled={auditing}>
-              <ShieldCheck size={14} className={auditing ? 'spin' : ''} /> 环境自检
-            </button>
-            <button className="button secondary small" onClick={() => void loadStatus()} disabled={loadingStatus}>
-              <RefreshCw size={14} className={loadingStatus ? 'spin' : ''} /> 刷新状态
-            </button>
             <button
               className="button primary small"
               title={keyword.trim() ? `带着「${keyword.trim()}」去比价` : '去比价页（可先输关键词）'}
               onClick={() => {
                 try {
                   if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
+                  // 把这次查价的上下文整包带过去：比价页不用重输、可以复用同一份快照
+                  localStorage.setItem(
+                    'wfq.compare.carry',
+                    JSON.stringify({
+                      keyword: keyword.trim(),
+                      platforms: selected,
+                      historyId: batch?.historyId || null,
+                      at: Date.now(),
+                    })
+                  );
                 } catch {
                   /* 忽略 */
                 }
@@ -660,64 +664,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           </button>
         </div>
       )}
-
-      {/* ── 平台状态条（紧凑，一行） ── */}
-      <div
-        className="card"
-        style={{
-          padding: '10px 14px', margin: '14px 0 12px',
-          display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
-        }}
-      >
-        <span style={{ fontSize: 12.5, color: '#9a9bab', marginRight: 2 }}>平台</span>
-        {platformsList.map((p) => {
-          const tone = p.loggedIn === true ? '#1f7a4d' : p.loggedIn === false ? '#a15200' : '#6b6c80';
-          const bg = p.loggedIn === true ? '#eefaf2' : p.loggedIn === false ? '#fff7e8' : '#f5f6fa';
-          const label = !isDesktop
-            ? '待检测'
-            : p.loggedIn === true
-              ? `已登录 · ${p.cookieCount}`
-              : p.loggedIn === false
-                ? '待登录'
-                : '免登录';
-          return (
-            <span
-              key={p.id}
-              title={`${p.name}｜${p.role}${p.loggedIn === true ? '｜' + (p.loginLabel || '账号') + '已登录' : ''}`}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '3px 8px 3px 4px', borderRadius: 999,
-                background: bg, color: tone, fontSize: 12,
-                border: '1px solid rgba(0,0,0,0.04)',
-              }}
-            >
-              <Platform name={p.id} compact />
-              <span>{p.name}</span>
-              <span style={{ opacity: 0.75 }}>{label}</span>
-              <button
-                type="button"
-                onClick={() => void handleFingerprint(p.id)}
-                disabled={auditing}
-                title="指纹自检（不联网）"
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, color: 'inherit', display: 'inline-flex' }}
-              >
-                <ShieldCheck size={12} />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleOpen(p.id)}
-                title="打开内置视窗（登录 / 过验证）"
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, color: 'inherit', display: 'inline-flex' }}
-              >
-                <MonitorCheck size={12} />
-              </button>
-              {!p.hasExtractor && (
-                <span style={{ fontSize: 10.5, color: '#a0a1ad' }}>无提取器</span>
-              )}
-            </span>
-          );
-        })}
-      </div>
 
       {/* ── 指纹自检结果 ── */}
       {fingerprint && (

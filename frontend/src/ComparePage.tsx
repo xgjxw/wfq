@@ -328,6 +328,12 @@ function AssumptionPanel({ value, onChange, onClose }: { value: CompareAssumptio
 }
 
 export function ComparePage({ notify }: { notify: (m: string) => void }) {
+  /**
+   * 从查价页点「去比价」带过来的上下文（V2 迭代 2：查价页合并了比价第一步）
+   * { keyword, platforms, historyId, at } —— 10 分钟内有效，可以复用那次拉取的快照
+   */
+  const [carry, setCarry] = useState<{ keyword: string; platforms: string[]; historyId: string | null } | null>(null);
+
   // 从查价页点「去比价」时，关键词放在 localStorage 里带过来，落地即可直接点拉取
   const [keyword, setKeyword] = useState(() => {
     try {
@@ -340,6 +346,21 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
   });
   const [selected, setSelected] = useState<string[]>(['1688', 'taobao', 'jd']);
   const [limit, setLimit] = useState(12);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('wfq.compare.carry');
+      if (!raw) return;
+      localStorage.removeItem('wfq.compare.carry');
+      const c = JSON.parse(raw) as { keyword?: string; platforms?: string[]; historyId?: string | null; at?: number };
+      if (!c || !c.at || Date.now() - c.at > 10 * 60 * 1000) return; // 过期就不认
+      setCarry({ keyword: c.keyword || '', platforms: Array.isArray(c.platforms) ? c.platforms : [], historyId: c.historyId || null });
+      if (c.keyword) setKeyword(c.keyword);
+      if (Array.isArray(c.platforms) && c.platforms.length) setSelected(c.platforms);
+    } catch {
+      /* 忽略 */
+    }
+  }, []);
   // 1688 实测 90 秒内 3 次请求就会被要验证，所以默认只取 1 条详情；
   // 需要更准时用户自己往上调（会消耗配额）
   const [detailTop, setDetailTop] = useState(1);
@@ -593,6 +614,36 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           <strong style={{ fontSize: 15 }}>第 1 步 · 拉取候选</strong>
           <span style={{ fontSize: 12, color: '#9a9bab' }}>只收集商品，不猜同款</span>
         </div>
+
+        {carry && (
+          <div
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+              padding: '8px 12px', marginBottom: 12, borderRadius: 10,
+              background: '#f3f1ff', border: '1px solid #e2ddff', color: '#4b3fd0', fontSize: 12.5,
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 240 }}>
+              已从查价页带过来：关键词「{carry.keyword || '未填'}」· {carry.platforms.length} 个平台
+              {carry.historyId ? ' · 可以复用刚才那份快照，不重新抓列表' : ' · 需要重新拉一次'}
+            </span>
+            <button
+              className="button primary small"
+              style={{ fontSize: 12 }}
+              onClick={() => {
+                const id = carry.historyId || undefined;
+                setCarry(null);
+                void collect(id);
+              }}
+              disabled={running}
+            >
+              {carry.historyId ? '复用快照去核对' : '拉取候选'}
+            </button>
+            <button className="button ghost small" style={{ fontSize: 12 }} onClick={() => setCarry(null)}>
+              忽略
+            </button>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <input
