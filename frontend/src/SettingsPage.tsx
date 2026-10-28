@@ -84,13 +84,25 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
             {platforms.map((p) => (
               <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <Platform name={p.id} />
-                <Badge tone={p.loggedIn ? 'green' : p.needLogin ? 'amber' : 'neutral'}>
-                  {p.loggedIn ? '已登录' : p.needLogin ? '待登录' : '免登录'}
+                <Badge tone={p.loggedIn === true ? 'green' : p.needLogin ? 'amber' : 'neutral'}>
+                  {p.loggedIn === true ? '已登录' : p.needLogin ? '待登录' : '免登录'}
                 </Badge>
                 <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>Cookie {p.cookieCount}</span>
-                {p.needLogin && (
-                  <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}>
+                {/* 只有「需要登录且确实没登上」才给去登录；已登录不再显示这个按钮，
+                    否则会出现「已登录 + 去登录」并存的矛盾状态 */}
+                {p.needLogin && p.loggedIn !== true && (
+                  <button className="button primary small" style={{ fontSize: 11.5 }} onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}>
                     去登录
+                  </button>
+                )}
+                {p.needLogin && p.loggedIn === true && (
+                  <button
+                    className="button ghost small"
+                    style={{ fontSize: 11.5, color: '#8a8b9c' }}
+                    title="换账号或登录态过期时用"
+                    onClick={() => void window.electronAPI?.openPlatformWindow?.(p.id)}
+                  >
+                    重新登录
                   </button>
                 )}
               </div>

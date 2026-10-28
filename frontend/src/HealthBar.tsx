@@ -125,7 +125,8 @@ export function buildHealthItems(input: {
   const nameOf = (id: string) => input.platforms.find((p) => p.id === id)?.name || id;
 
   // 1) 登录失效：需要登录但没登录上的平台
-  const loginNeeded = input.platforms.filter((p) => p.needLogin && !p.loggedIn);
+  // 只有「需要登录且明确判定为未登录」才算问题；loggedIn 为 null 表示该平台本就不需要登录
+  const loginNeeded = input.platforms.filter((p) => p.needLogin && p.loggedIn === false);
   if (loginNeeded.length) {
     const first = loginNeeded[0];
     items.push({
