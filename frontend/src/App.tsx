@@ -113,10 +113,23 @@ export default function App() {
         // 关注清单太久没刷：读 settings 里的 lastRefreshAt（桌面端每次刷新都会写）
         try {
           const [st, wl] = await Promise.all([api?.settings?.get?.(), api?.watch?.list?.()]);
-          const last = st && (st as any).watch ? (st as any).watch.lastRefreshAt : null;
+          const fromSettings = st && (st as any).watch ? (st as any).watch.lastRefreshAt : null;
+          // 兼容：老版本只把时间存在前端 localStorage，取两者里更近的那个，避免误报"太久没刷"
+          const fromLocal = (() => {
+            try {
+              return localStorage.getItem('wfq.watch.lastRefresh');
+            } catch {
+              return null;
+            }
+          })();
+          const candidates = [fromSettings, fromLocal]
+            .filter(Boolean)
+            .map((v) => new Date(v as string).getTime())
+            .filter((t) => Number.isFinite(t));
+          const lastMs = candidates.length ? Math.max(...candidates) : null;
           const count = wl?.count || 0;
           if (alive && count > 0) {
-            setWatchStaleHours(last ? (Date.now() - new Date(last).getTime()) / 3600000 : 999);
+            setWatchStaleHours(lastMs ? (Date.now() - lastMs) / 3600000 : 999);
           } else if (alive) {
             setWatchStaleHours(null);
           }
