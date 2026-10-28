@@ -17,6 +17,8 @@ import {
   abnormalPrice,
   comparableMedian,
   unitPrice,
+  isNewLow,
+  MIN_DAYS_FOR_LOW,
 } from './resultFormat';
 
 function item(over: Partial<ShapedItem> = {}): ShapedItem {
@@ -234,5 +236,23 @@ describe('unitPrice', () => {
 
   it('条件价不参与单位价计算', () => {
     expect(unitPrice({ title: '保温杯 500ml', comparablePrice: null, finalPrice: 9.9 } as any)).toBe(null);
+  });
+});
+
+describe('isNewLow（假新低防呆）', () => {
+  it('只有 1 个采样点时不算新低（不然天天喊新低）', () => {
+    expect(isNewLow(18.6, 18.6, 1)).toBe(false);
+    expect(isNewLow(18.6, 18.6, 2)).toBe(false);
+  });
+
+  it('满 3 天且当前价 ≤ 历史最低才算新低', () => {
+    expect(isNewLow(18.6, 18.6, MIN_DAYS_FOR_LOW)).toBe(true);
+    expect(isNewLow(17.9, 18.6, 5)).toBe(true);
+    expect(isNewLow(19.9, 18.6, 5)).toBe(false);
+  });
+
+  it('没有价格时不算', () => {
+    expect(isNewLow(null, 18.6, 10)).toBe(false);
+    expect(isNewLow(18.6, null, 10)).toBe(false);
   });
 });

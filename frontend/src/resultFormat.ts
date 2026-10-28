@@ -235,3 +235,17 @@ export function unitPrice(item: ShapedItem): UnitPrice | null {
   }
   return null;
 }
+
+/**
+ * 是否算「创新低」
+ *
+ * 坑：只有 1~2 个采样点时，「当前价 ≤ 历史最低」必然成立，
+ * 于是天天喊新低。所以要求至少 MIN_DAYS_FOR_LOW 天日采样才敢下结论。
+ */
+export const MIN_DAYS_FOR_LOW = 3;
+
+export function isNewLow(cur: number | null, min: number | null, days: number): boolean {
+  if (cur == null || min == null) return false;
+  if (!(days >= MIN_DAYS_FOR_LOW)) return false;
+  return cur <= min;
+}

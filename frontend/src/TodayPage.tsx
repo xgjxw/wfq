@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
 import { Badge, Modal, PageHeading, Platform } from './components';
+import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
 import { PriceChart } from './PriceChart';
 
 /**
@@ -115,7 +116,8 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
             prev,
             delta,
             deltaPct,
-            isLow: cur != null && min != null && cur <= min,
+            // 只有 1~2 个采样点时「当前 ≤ 最低」必然成立，会天天喊新低 → 至少 3 天
+            isLow: isNewLow(cur, min, days),
             days,
           });
         } catch {
@@ -309,7 +311,14 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
                 <TrendingUp size={13} /> 创新低
               </div>
               <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{lows.length}</div>
-              <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>个商品现在是历史最低</div>
+              <div style={{ fontSize: 11.5, color: '#8a8b9c' }}>
+                个商品现在是历史最低
+                {rows.some((r) => r.days < MIN_DAYS_FOR_LOW) && (
+                  <span title={`采样不足 ${MIN_DAYS_FOR_LOW} 天的商品不参与判断，避免"假新低"`} style={{ color: '#a0a1ad' }}>
+                    　（采样不足 {MIN_DAYS_FOR_LOW} 天不计）
+                  </span>
+                )}
+              </div>
             </div>
             <div className="card" style={{ padding: '14px 16px' }}>
               <div style={{ fontSize: 11.5, color: '#8a8b9c', display: 'flex', gap: 5, alignItems: 'center' }}>
