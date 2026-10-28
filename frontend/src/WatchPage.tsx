@@ -243,6 +243,7 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
 
       {detail && (
         <Modal title="价格曲线" subtitle={`${detail.platform} · ${detail.title || ''}`} onClose={() => setDetail(null)} drawer>
+          <div className="modal-body">
           {detailLoading ? (
             <div style={{ padding: '24px 8px', fontSize: 13, color: '#8a8b9c' }}>读取价格历史…</div>
           ) : (
@@ -254,6 +255,7 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
               onOpenUrl={(url) => void window.electronAPI?.openInApp?.(detail.platform, url)}
             />
           )}
+          </div>
         </Modal>
       )}
 

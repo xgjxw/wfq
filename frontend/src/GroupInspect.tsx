@@ -29,12 +29,13 @@ export function GroupInspect({
 
   return (
     <Modal title="看图核对是否同款" subtitle={title} onClose={onClose} wide>
-      <div style={{ padding: '4px 2px 8px', fontSize: 12.5, color: '#6b6c80', lineHeight: 1.7 }}>
+      <div className="modal-body">
+      <div style={{ padding: '0 2px 8px', fontSize: 12.5, color: '#6b6c80', lineHeight: 1.7 }}>
         这些条目没有主图指纹（老数据），系统不敢直接判成同款。请对比主图与规格：
         <strong>图一样、规格一致才算同款</strong>；只是标题像，不算。
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
         {items.map((item) => {
           const unit = unitPrice(item);
           const key = `${item.platform}:${item.itemId}`;
@@ -43,7 +44,7 @@ export function GroupInspect({
             <div key={key} style={{ border: '1px solid #eee', borderRadius: 12, padding: 10, background: '#fff' }}>
               <div
                 style={{
-                  width: '100%', aspectRatio: '1 / 1', background: '#fafafc', borderRadius: 10,
+                  width: '100%', height: 200, background: '#fafafc', borderRadius: 10,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
                   cursor: item.image ? 'zoom-in' : 'default',
                 }}
@@ -80,6 +81,8 @@ export function GroupInspect({
             </div>
           );
         })}
+      </div>
+
       </div>
 
       {zoom && (
