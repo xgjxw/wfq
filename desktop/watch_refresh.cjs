@@ -18,6 +18,7 @@ const PATHS = require('./paths.cjs');
 const logger = require('./logger.cjs');
 const watchlist = require('./watchlist.cjs');
 const history = require('./price_history.cjs');
+const guards = require('./guards.cjs');
 
 const REFRESH_DIR = () => path.join(PATHS.DATA, 'refreshes');
 
@@ -27,17 +28,14 @@ function stampFile() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/** 把一次失败翻译成「能不能继续」 */
+/**
+ * 把一次失败翻译成「能不能继续」
+ *
+ * 具体归类在 guards.cjs（唯一真相）：引擎返回 verification / needs-login / blank-page 等，
+ * 以前这里比对的是 verify / login，两边从没对上过，导致"遇拦截就停"从没生效。
+ */
 function classifyFailure(result) {
-  const guard = result && result.guard;
-  if (guard === 'blocked' || guard === 'verify') return { stop: true, reason: 'verify', text: '需要验证，刷新已暂停' };
-  if (guard === 'login') return { stop: true, reason: 'login', text: '登录已失效，刷新已暂停' };
-  if (guard === 'quota') return { stop: true, reason: 'quota', text: '配额已用完，刷新已暂停' };
-  const msg = String((result && result.error) || '');
-  if (/验证|滑块|blocked|verify/i.test(msg)) return { stop: true, reason: 'verify', text: '需要验证，刷新已暂停' };
-  if (/登录|login/i.test(msg)) return { stop: true, reason: 'login', text: '登录已失效，刷新已暂停' };
-  if (/配额|限频|quota|429/i.test(msg)) return { stop: true, reason: 'quota', text: '配额已用完，刷新已暂停' };
-  return { stop: false, reason: 'error', text: msg || '本次拉取失败' };
+  return guards.classifyFailure(result);
 }
 
 /**

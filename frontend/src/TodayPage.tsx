@@ -243,8 +243,11 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
     void load();
   }, [load]);
 
-  const drops = useMemo(() => rows.filter((r) => (r.deltaPct ?? 0) < 0).slice(0, 6), [rows]);
-  const lows = useMemo(() => rows.filter((r) => r.isLow).slice(0, 6), [rows]);
+  // 计数用全量，只有「最多展示几条」才截取（V3.1-4：以前先 slice 再计数，最大只能显示 6）
+  const dropRows = useMemo(() => rows.filter((r) => (r.deltaPct ?? 0) < 0), [rows]);
+  const lowRows = useMemo(() => rows.filter((r) => r.isLow), [rows]);
+  const drops = dropRows;
+  const lows = lowRows;
   const isEmpty = !loading && watchCount === 0 && rows.length === 0;
 
   // 首次加载：骨架屏，避免一片空白 + 高度跳动

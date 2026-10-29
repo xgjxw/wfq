@@ -88,19 +88,26 @@ const fakeCore = {
   // 6) 验证页：立刻停，不重试，并说清停在哪个平台
   const blockedCore = {
     async fetchMany() {
-      return { observedAt: '2026-10-28T11:00:00.000Z', results: [{ platform: '1688', ok: false, guard: 'verify', error: '需要滑块验证' }] };
+      return { observedAt: '2026-10-28T11:00:00.000Z', results: [{ platform: '1688', ok: false, guard: 'verification', message: '触发人机验证' }] };
     },
   };
   const blocked = await refreshMod.refresh({ core: blockedCore, dataDir: tmp });
   assert.strictEqual(blocked.updated, 0);
-  assert.strictEqual(blocked.stoppedPlatforms['1688'].reason, 'verify');
+  assert.strictEqual(blocked.stoppedPlatforms['1688'].reason, 'verify', '引擎返回 verification，必须归类为 verify 并停止');
   assert.ok(/验证/.test(blocked.stoppedPlatforms['1688'].text));
   assert.strictEqual(blocked.results.filter((x) => x.skipped === 'platform-stopped').length, 1, '同一平台的后续组要跳过，不再发请求');
 
-  // 7) classifyFailure 的映射
-  assert.deepStrictEqual(refreshMod.classifyFailure({ guard: 'login' }).reason, 'login');
-  assert.deepStrictEqual(refreshMod.classifyFailure({ guard: 'quota' }).reason, 'quota');
-  assert.strictEqual(refreshMod.classifyFailure({ error: '普通网络错误' }).stop, false);
+  // 7) classifyFailure 用引擎真实返回的 guard 名（V3.1-1 回归）
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'verification' }).reason, 'verify');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'verification-in-script' }).reason, 'verify');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'needs-login' }).reason, 'login');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'blank-page' }).reason, 'blank');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'quota' }).reason, 'quota');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'throttled' }).reason, 'quota');
+  assert.strictEqual(refreshMod.classifyFailure({ guard: 'cooldown' }).reason, 'cooldown');
+  // 读 message（引擎只写 message）
+  assert.ok(refreshMod.classifyFailure({ guard: 'exception', message: '提取过程出错：X' }).detail.includes('X'));
+  assert.strictEqual(refreshMod.classifyFailure({ message: '普通网络错误' }).stop, false);
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('关注刷新用例通过（7 项）');

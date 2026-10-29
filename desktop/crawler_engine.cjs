@@ -550,7 +550,8 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       const bodyLen = page.bodyLen || 0;
 
       // 白屏 / 骨架屏：与「结构变化」区分开，给能直接照做的建议
-      if (settled.reason === 'timeout' && bodyLen < 300) {
+      // 判定空白页：等超时 + 正文几乎为空 + **没有结果容器**（V3.1-3，少了最后一条会把慢加载误判成限流）
+      if (settled.reason === 'timeout' && bodyLen < 300 && !page.hasResultContainer) {
         // 空页是 1688 的静默限流形态（比验证码更隐蔽），按「被打」处理：
         // 之后 30 分钟收紧预算，避免继续加码把它推到验证码
         quota.recordBlock(platformId);
