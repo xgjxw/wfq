@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Star, Trash2, ExternalLink } from 'lucide-react';
-import { Badge, Btn, Empty, MenuButton, Modal, Notice, PageHeading, Platform } from './components';
+import { Badge, Btn, Empty, MenuButton, Modal, Notice, PageHeading, Platform, SkeletonTable } from './components';
 import { PriceChart } from './PriceChart';
 import { errorLine } from './errorText';
 import type { PricePoint, WatchEstimate, WatchItem, WatchRefreshResult } from './domain';
@@ -196,7 +196,9 @@ export function WatchPage({ notify }: { notify: (msg: string) => void }) {
       </div>
 
       {loading ? (
-        <Notice>正在读取关注清单…</Notice>
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <SkeletonTable rows={4} cols={5} />
+        </div>
       ) : items.length === 0 ? (
         <Empty
           title="还没有关注"

@@ -113,7 +113,7 @@ function CompareOverlay({
           )}
           {url && (
             <button
-              className="button ghost small"
+              className="btn ghost"
               style={{ marginLeft: 'auto', fontSize: 11 }}
               onClick={() => onOpenUrl(c!.platform, url)}
             >
@@ -169,16 +169,16 @@ function CompareOverlay({
           <span style={{ fontSize: 11.5, color: '#9a9bab' }}>{index + 1} / {total}</span>
           <span style={{ fontSize: 11, color: '#b8b9c6' }}>J/K 切换 · Enter 同款 · Esc 否决 · 空格/点击图 缩放</span>
           <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            <button className="button secondary small" onClick={onPrev} disabled={index <= 0}>
+            <button className="btn secondary" onClick={onPrev} disabled={index <= 0}>
               <ChevronLeft size={13} /> 上一个
             </button>
-            <button className="button secondary small" onClick={onNext} disabled={index >= total - 1}>
+            <button className="btn secondary" onClick={onNext} disabled={index >= total - 1}>
               下一个 <ChevronRight size={13} />
             </button>
-            <button className="button secondary small" onClick={onZoom} title="缩放">
+            <button className="btn secondary" onClick={onZoom} title="缩放">
               {zoom > 1 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
-            <button className="button ghost small" onClick={onClose}><X size={14} /></button>
+            <button className="btn ghost" onClick={onClose}><X size={14} /></button>
           </span>
         </div>
 
@@ -189,10 +189,10 @@ function CompareOverlay({
         </div>
 
         <div style={{ display: 'flex', gap: 10, marginTop: 10, justifyContent: 'center' }}>
-          <button className="button primary" onClick={onConfirm} style={{ background: '#12805a' }}>
+          <button className="btn primary md" onClick={onConfirm} style={{ background: '#12805a' }}>
             <Check size={15} /> 是同款（Enter）
           </button>
-          <button className="button secondary" onClick={onReject} style={{ color: '#b3261e', borderColor: '#f0b3ad' }}>
+          <button className="btn secondary md" onClick={onReject} style={{ color: '#b3261e', borderColor: '#f0b3ad' }}>
             <ThumbsDown size={14} /> 不是同款（Esc）
           </button>
         </div>
@@ -465,10 +465,10 @@ export function MatchBoard({
             货源 {markedSources.length} · 已勾 {totalPicked}
             {activeK ? ` · 本货源已核 ${decided}/${flat.length}` : ''}
           </span>
-          <button className="button primary small" onClick={save} disabled={!markedSources.length}>
+          <button className="btn primary" onClick={save} disabled={!markedSources.length}>
             <Check size={13} /> 保存
           </button>
-          <button className="button ghost small" onClick={onClose}><X size={14} /></button>
+          <button className="btn ghost" onClick={onClose}><X size={14} /></button>
         </span>
       </div>
 
@@ -580,7 +580,7 @@ export function MatchBoard({
 
             {activeK && suggestions.length > 0 && (
               <button
-                className="button tinted small" style={{ fontSize: 11, whiteSpace: 'nowrap' }}
+                className="btn secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}
                 title="把图片相似度 ≥70% 的候选一次性勾上（仍可逐条取消）"
                 onClick={() => setPicked((prev) => {
                   const cur = new Set(prev[activeK] || []);
@@ -594,7 +594,7 @@ export function MatchBoard({
 
             {refGroupCount > 0 && (
               <button
-                className="button ghost small"
+                className="btn ghost"
                 style={{ fontSize: 11, color: showRefs ? '#8a5a00' : '#7d6bf5', whiteSpace: 'nowrap' }}
                 title="1688 是批发价、慢慢买/购物党是第三方比价站 —— 都不算你的销售渠道"
                 onClick={() => setShowRefs((v) => !v)}
@@ -604,7 +604,7 @@ export function MatchBoard({
             )}
 
             <button
-              className="button ghost small"
+              className="btn ghost"
               style={{ fontSize: 11, color: '#7d6bf5' }}
               onClick={() => setCollapsed(grouped.length > 0 && grouped.every((g) => collapsed.has(g.platform)) ? new Set() : new Set(grouped.map((g) => g.platform)))}
             >

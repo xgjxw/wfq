@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
-import { Badge, Modal, PageHeading, Platform } from './components';
+import { Badge, Modal, PageHeading, Platform, Skeleton, SkeletonTable } from './components';
 import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
 import { errorLine } from './errorText';
 import { PriceChart } from './PriceChart';
@@ -246,6 +246,27 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
   const drops = useMemo(() => rows.filter((r) => (r.deltaPct ?? 0) < 0).slice(0, 6), [rows]);
   const lows = useMemo(() => rows.filter((r) => r.isLow).slice(0, 6), [rows]);
   const isEmpty = !loading && watchCount === 0 && rows.length === 0;
+
+  // 首次加载：骨架屏，避免一片空白 + 高度跳动
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeading eyebrow="TODAY" title="今日" description="正在读取关注清单与价格历史…" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 14 }}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card" style={{ padding: '14px 16px' }}>
+              <Skeleton width={80} height={11} />
+              <Skeleton width={56} height={24} style={{ marginTop: 8 }} />
+              <Skeleton width={120} height={11} style={{ marginTop: 6 }} />
+            </div>
+          ))}
+        </div>
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <SkeletonTable rows={4} cols={5} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page">

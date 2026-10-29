@@ -217,3 +217,27 @@ export function MenuButton({
     </div>
   );
 }
+
+/** 骨架屏：首次进入时不至于一片空白 */
+export function Skeleton({ height = 16, width = '100%', radius = 6, style }: { height?: number; width?: number | string; radius?: number; style?: React.CSSProperties }) {
+  return <div className="skeleton" style={{ height, width, borderRadius: radius, ...style }} aria-hidden />;
+}
+
+/** 表格骨架：行数固定，避免加载完成时高度跳动 */
+export function SkeletonTable({ rows = 4, cols = 4 }: { rows?: number; cols?: number }) {
+  return (
+    <div style={{ padding: '10px 14px' }}>
+      {Array.from({ length: rows }).map((_, r) => (
+        <div key={r} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: r ? '1px solid #f6f6fa' : 'none' }}>
+          <Skeleton width={40} height={40} radius={8} />
+          <Skeleton width={`${40 + ((r * 13) % 30)}%`} height={13} />
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
+            {Array.from({ length: Math.max(1, cols - 2) }).map((__, c) => (
+              <Skeleton key={c} width={56} height={13} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
