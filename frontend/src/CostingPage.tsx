@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Copy, Download, RefreshCw } from 'lucide-react';
 import { errorLine } from './errorText';
 import { Badge, Btn, MenuButton, Notice, PageHeading } from './components';
+import type { SourceChannel } from './domain';
 
 /**
  * 一件代发测算 2.0（docs/32 §4 迭代 4）
@@ -35,8 +36,19 @@ interface CostResult {
 interface Carry {
   title?: string;
   platform?: string;
-  source?: { price: number | null; shipping?: number | null };
+  source?: {
+    price: number | null;
+    shipping?: number | null;
+    platform?: string;
+    channel?: SourceChannel;
+    mode?: 'dropship' | 'stock';
+  };
   listPrice?: number | null;
+  /** 全网最低零售价（竞品）：低于保本价就没空间 */
+  marketLow?: { price: number | null; platform?: string | null } | null;
+  /** 这组没有供货渠道：带过来的进货价其实是零售价，只能按自备货参考 */
+  noSupplyChannel?: boolean;
+  mode?: 'dropship' | 'stock';
   itemIds?: string[];
 }
 
@@ -86,6 +98,14 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
   const [goodsPrice, setGoodsPrice] = useState<string>('');
   const [shipPrice, setShipPrice] = useState<string>('');
   const [listPrice, setListPrice] = useState<string>('');
+  // 进货渠道（docs/37 G0-3b）：只有 1688 是自动采集的，其它要么手填要么走供销
+  const [channel, setChannel] = useState<SourceChannel>('1688');
+  const [channelNote, setChannelNote] = useState('');
+  // 自备货（尤其是拿零售平台当进货）必须填件数：单价 × 件数才是你要掏的钱
+  const [stockQty, setStockQty] = useState<string>('');
+  // 全网最低零售价（竞品），用来判断「还有没有空间」
+  const [marketLow, setMarketLow] = useState<string>('');
+  const [marketLowPlatform, setMarketLowPlatform] = useState<string>('');
   const [result, setResult] = useState<CostResult | null>(null);
   const [assumptions, setAssumptions] = useState<any>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -105,6 +125,12 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
       if (c.source?.shipping != null) setShipPrice(String(c.source.shipping));
       if (c.listPrice != null) setListPrice(String(c.listPrice));
       if (c.platform && SELL_PLATFORMS.includes(c.platform)) setPlatform(c.platform);
+      if (c.source?.channel) setChannel(c.source.channel);
+      if (c.source?.mode === 'stock') setMode('stock');
+      if (c.marketLow?.price != null) {
+        setMarketLow(String(c.marketLow.price));
+        setMarketLowPlatform(String(c.marketLow.platform || ''));
+      }
     } catch {
       /* 忽略 */
     }
@@ -129,14 +155,15 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         { price: goodsPrice === '' ? null : Number(goodsPrice), shipping: shipPrice === '' ? undefined : Number(shipPrice) },
         listPrice === '' ? null : Number(listPrice),
         platform,
-        mode
+        mode,
+        marketLow === '' ? null : { price: Number(marketLow), platform: marketLowPlatform || null }
       );
       if (res?.ok) setResult((res.result as unknown) as CostResult);
       else if (res?.error) notify('测算失败：' + res.error);
     } finally {
       setBusy(false);
     }
-  }, [goodsPrice, shipPrice, listPrice, platform, mode, notify]);
+  }, [goodsPrice, shipPrice, listPrice, platform, mode, marketLow, marketLowPlatform, notify]);
 
   useEffect(() => {
     void compute();
@@ -253,6 +280,13 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         </Notice>
       )}
 
+      {carry?.noSupplyChannel && (
+        <Notice tone="warning">
+          这组没有供货渠道（没有 1688 的货）。带过来的价格是<strong>零售价</strong>，只能按自备货参考：
+          可以切到自备货自己填件数，或者手动录入直供 / 供销平台的进货价。
+        </Notice>
+      )}
+
       {/* 结论 */}
       <div
         className="card"
@@ -355,6 +389,91 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
               <div style={{ fontSize: 10.5, color: '#b8b9c6', marginTop: 3 }}>{hint as string}</div>
             </div>
           ))}
+        </section>
+
+        {/* 货源渠道（docs/37 G0-3b）：1688 自动采集，其它渠道要自己说清来源 */}
+        <section className="card" style={{ padding: 16 }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>货源渠道</h3>
+          <p style={{ margin: '0 0 10px', fontSize: 11.5, color: '#8a8b9c' }}>
+            只有 1688 能自动采集价格；其它渠道要么自己填，要么去平台上核对。零售平台的商品只能按自备货算。
+          </p>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#6b6c80' }}>
+              渠道
+              <select
+                value={channel}
+                onChange={(e) => {
+                  const next = e.target.value as SourceChannel;
+                  setChannel(next);
+                  // 选零售平台就自动切自备货（一件代发拿零售价当进价是红线）
+                  if (next === 'retail') setMode('stock');
+                }}
+                style={{ padding: '4px 8px', borderRadius: 8, border: '1px solid #e6e7ee', fontSize: 12.5 }}
+              >
+                <option value="1688">1688（自动采集）</option>
+                <option value="tmall-gongxiao">天猫供销</option>
+                <option value="douyin-gongxiao">抖音供销</option>
+                <option value="direct">直供（厂家/档口）</option>
+                <option value="retail">零售平台（仅自备货）</option>
+              </select>
+            </label>
+
+            {channel !== '1688' && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#6b6c80', flex: 1, minWidth: 240 }}>
+                来源链接/备注
+                <input
+                  value={channelNote}
+                  onChange={(e) => setChannelNote(e.target.value)}
+                  placeholder="供货链接、拿货价怎么来的、找谁拿"
+                  style={{ flex: 1, padding: '4px 8px', borderRadius: 8, border: '1px solid #e6e7ee', fontSize: 12.5 }}
+                />
+              </label>
+            )}
+
+            {mode === 'stock' && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#6b6c80' }}>
+                件数
+                <input
+                  value={stockQty}
+                  onChange={(e) => setStockQty(e.target.value.replace(/[^\d]/g, ''))}
+                  placeholder={channel === 'retail' ? '必填' : '可选'}
+                  inputMode="numeric"
+                  style={{
+                    width: 76, padding: '4px 8px', borderRadius: 8, fontSize: 12.5, textAlign: 'right',
+                    border: `1px solid ${channel === 'retail' && !stockQty ? '#e0a03a' : '#e6e7ee'}`,
+                    background: channel === 'retail' && !stockQty ? '#fffdf5' : '#fff',
+                  }}
+                />
+                件
+              </label>
+            )}
+          </div>
+
+          {channel === 'retail' && (
+            <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 10, background: '#fff8e6', border: '1px solid #f2e0b0', fontSize: 11.5, color: '#8a5a00', lineHeight: 1.9 }}>
+              零售商品当进货来源，风险要自己认：价里含对方利润、可能限购或改价、部分类目要品牌授权、可能开不了发票。
+              {!stockQty && <strong> 先把「件数」填上，否则算不出你要掏多少钱。</strong>}
+            </div>
+          )}
+
+          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f6f6fa', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <span style={{ fontSize: 12.5, color: '#6b6c80' }}>全网最低零售价（竞品）</span>
+            <input
+              value={marketLow}
+              onChange={(e) => setMarketLow(e.target.value.replace(/[^\d.]/g, ''))}
+              placeholder="比如 19.90"
+              inputMode="decimal"
+              style={{ width: 96, padding: '4px 8px', borderRadius: 8, border: '1px solid #e6e7ee', fontSize: 12.5, textAlign: 'right' }}
+            />
+            <input
+              value={marketLowPlatform}
+              onChange={(e) => setMarketLowPlatform(e.target.value)}
+              placeholder="平台（可留空）"
+              style={{ width: 110, padding: '4px 8px', borderRadius: 8, border: '1px solid #e6e7ee', fontSize: 12.5 }}
+            />
+            <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>低于你的保本价时，结论会直接写「没有空间」</span>
+          </div>
         </section>
 
         {/* 明细：每个数字带依据，默认值可就地改 */}

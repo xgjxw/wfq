@@ -1164,9 +1164,18 @@ async function compareConfirmed(opts = {}) {
   const mode = opts.mode === 'dropship' || opts.mode === 'stock' ? opts.mode : null;
   if (mode) assumptions.mode = mode;
 
-  const sources = sourceStore.list();
-  if (!sources.length) {
+  const allSources = sourceStore.list();
+  if (!allSources.length) {
     throw new Error('还没有标记任何货源。先在候选里点「标为货源」，再勾选同款对比项。');
+  }
+  // 一件代发时零售货源不能当进货价：直接排除，并把原因带回去给界面显示
+  const effectiveMode = mode || assumptions.mode || 'dropship';
+  const { usable: sources, excluded: excludedSources } = sourceStore.listForMode(effectiveMode);
+  if (!sources.length) {
+    const why = excludedSources.length
+      ? `标了 ${excludedSources.length} 条货源，但都不适用于${effectiveMode === 'dropship' ? '一件代发' : '当前经营方式'}：${excludedSources[0].reason}`
+      : '还没有标记任何货源。';
+    throw new Error(why);
   }
 
   let candidateSet = opts.candidates && opts.candidates.sources ? opts.candidates : null;
@@ -1202,6 +1211,8 @@ async function compareConfirmed(opts = {}) {
   report.sourceStats = sourceStore.stats();
   report.timing = opts.timing || null;
   report.orphanSources = orphan;
+  report.excludedSources = excludedSources;
+  report.effectiveMode = effectiveMode;
   report.awaitingTargets = groups.filter((g) => !g.targets.length).length;
 
   logger.info('compare', 'compare-confirmed', `比价完成（人工确认）：${report.summary.groupCount} 组`, {

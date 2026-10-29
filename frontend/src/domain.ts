@@ -222,6 +222,21 @@ export interface BatchResult {
 //
 // 结构与 desktop/compare.cjs 的输出一一对应，界面不重算任何价格。
 
+/** 货源渠道（docs/37 G0-3） */
+export type SourceChannel = '1688' | 'tmall-gongxiao' | 'douyin-gongxiao' | 'direct' | 'retail';
+
+export interface MarkedSource {
+  platform: string;
+  itemId: string;
+  title?: string;
+  url?: string;
+  image?: string;
+  channel: SourceChannel;
+  mode: BusinessMode;
+  note?: string;
+  markedAt?: string;
+}
+
 /** 业务模式：一件代发 / 自己囤货发货 */
 export type BusinessMode = 'dropship' | 'stock';
 
@@ -684,7 +699,11 @@ declare global {
         platformStatus?: ComparePlatformStatus[];
         timing?: CompareReport['timing'];
       }) => Promise<ConfirmedReport>;
-      markSource?: (item: CompareCandidate, note?: string) => Promise<{ ok: boolean; key: string }>;
+      markSource?: (
+        item: CompareCandidate,
+        note?: string,
+        opts?: { mode?: BusinessMode; channel?: SourceChannel }
+      ) => Promise<{ ok: boolean; key: string; reason?: string; code?: string; store?: Record<string, MarkedSource> }>;
       unmarkSource?: (platform: string, itemId: string) => Promise<{ removed: boolean; removedPairs: number }>;
       compare?: (opts: {
         keyword?: string;
@@ -765,7 +784,8 @@ declare global {
           source: { price: number | null; shipping?: number | null },
           listPrice: number | null,
           platform: string,
-          mode?: 'dropship' | 'stock'
+          mode?: 'dropship' | 'stock',
+          marketLow?: { price: number | null; platform?: string | null } | null
         ) => Promise<{ ok: boolean; error?: string; result?: Record<string, unknown> }>;
       };
       group?: {

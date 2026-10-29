@@ -104,6 +104,22 @@ ok('最大可承受获客 = 售价 - 佣金 - 到手成本', () => {
   assert.strictEqual(f.maxAd.value, Number(expect.toFixed(2)));
 });
 
+// ── 全网最低零售价（docs/37 G0-3c）──
+ok('全网最低零售价低于保本价 → 结论直接说没有空间', () => {
+  const e = assumptions.effective('taobao', tmp);
+  const r = costing.compute({ price: 20, shipping: 0 }, 60, 'taobao', e, { price: 22, platform: 'jd' });
+  assert.strictEqual(r.verdict, 'bad');
+  assert.ok(/没有空间/.test(r.verdictText), '结论要写没有空间');
+  assert.ok(/22\.00/.test(r.verdictText) && /23\.28/.test(r.verdictText), '要把两个数字都写出来');
+});
+
+ok('全网最低零售价高于保本价 → 不误判成没有空间', () => {
+  const e = assumptions.effective('taobao', tmp);
+  const r = costing.compute({ price: 20, shipping: 0 }, 60, 'taobao', e, { price: 45, platform: 'jd' });
+  assert.strictEqual(r.verdict === 'ok' || r.verdict === 'tight', true);
+  assert.strictEqual(r.notes.some((n) => n.includes('没有空间')), false);
+});
+
 ok('贡献达标 → ok；低于目标但为正 → tight；为负 → bad', () => {
   const big = costing.compute({ price: 10, shipping: 5 }, 100, 'taobao', eff);
   assert.strictEqual(big.verdict, 'ok');

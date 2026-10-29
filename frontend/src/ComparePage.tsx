@@ -547,11 +547,24 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
     }
   }, [collected, marked, pairCount, assumptions, notify]);
 
-  const markSource = useCallback(async (c: CompareCandidate) => {
-    await window.electronAPI?.markSource?.(c);
-    await loadManual();
-    notify('已标为货源');
-  }, [loadManual, notify]);
+  const markSource = useCallback(
+    async (c: CompareCandidate) => {
+      // 零售平台只能按自备货当进货来源：必须显式带 mode，界面还要说清风险
+      const isSupply = c.platform === '1688';
+      const r = await window.electronAPI?.markSource?.(c, '', { mode: isSupply ? 'dropship' : 'stock' });
+      if (r && r.ok === false) {
+        notify(`没标成：${r.reason}`);
+        return;
+      }
+      await loadManual();
+      notify(
+        isSupply
+          ? '已标为 1688 货源（一件代发）'
+          : `已标为货源，按「自备货」记：${c.platform} 是零售平台，价格里含对方利润，件数要自己填`
+      );
+    },
+    [loadManual, notify]
+  );
 
   const unmarkSource = useCallback(async (c: { platform: string; itemId: string }) => {
     const r = await window.electronAPI?.unmarkSource?.(c.platform, c.itemId);

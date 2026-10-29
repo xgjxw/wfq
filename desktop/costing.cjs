@@ -19,6 +19,8 @@
  */
 'use strict';
 
+const money = (v) => (typeof v === 'number' && Number.isFinite(v) ? `¥${v.toFixed(2)}` : '—');
+
 const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null);
 
 /**
@@ -57,7 +59,7 @@ function notApplicable(reason) {
  * @param {string} platform 上架平台
  * @param {{values:object, source:object, manualPrice?:boolean}} assumptions effective() 的产物
  */
-function compute(source, listPrice, platform, assumptions) {
+function compute(source, listPrice, platform, assumptions, marketLow = null) {
   const a = (assumptions && assumptions.values) || {};
   const from = (assumptions && assumptions.source) || {};
   const notes = [];
@@ -167,11 +169,25 @@ function compute(source, listPrice, platform, assumptions) {
   // 并在 unconfirmed 里提醒——以前的 6 元防呆值会让代发用户看到凭空的运费。
   const shippingAssumedZero = shipFig.known && shipFig.value === 0 && shipSource === 'default';
 
+  // 全网最低零售价（竞品）：低于你的保本价 → 直接说没有空间，别让用户自己比
+  const marketPrice =
+    marketLow && typeof marketLow.price === 'number' && Number.isFinite(marketLow.price) ? marketLow.price : null;
+  const marketFig = marketPrice != null ? figure(marketPrice, 'page', '全网最低零售价（竞品）') : figure(null, 'unknown');
+  const noRoom = marketPrice != null && breakeven != null && marketPrice <= breakeven;
+  if (noRoom) {
+    notes.push(
+      `没有空间：全网最低 ${money(marketPrice)}${marketLow.platform ? `（${marketLow.platform}）` : ''}，低于你的保本价 ${money(breakeven)}`
+    );
+  }
+
   let verdict;
   let verdictText;
   if (unknownFields.length || required.some((f) => !f.known)) {
     verdict = 'unknown';
     verdictText = '还不能定价：' + [...new Set(unknownFields)].slice(0, 3).join('、') + '还没确认';
+  } else if (noRoom) {
+    verdict = 'bad';
+    verdictText = `没有空间：全网最低 ${money(marketPrice)}${marketLow && marketLow.platform ? `（${marketLow.platform}）` : ''}，低于你的保本价 ${money(breakeven)}`;
   } else if (contribution >= targetFig.value) {
     verdict = 'ok';
     verdictText = `贡献达标（¥${contribution.toFixed(2)} ≥ 目标 ¥${targetFig.value}）${shippingAssumedZero ? '，按运费 0 计算' : ''}`;
@@ -204,6 +220,7 @@ function compute(source, listPrice, platform, assumptions) {
       landedCost: landedFig,
       totalCost: totalFig,
       feeRate: feeFig,
+      marketLow: marketFig,
       feeAmount: feeAmountFig,
       listPrice: sellFig,
       contribution: contributionFig,

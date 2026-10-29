@@ -266,7 +266,12 @@ ipcMain.handle('compare-export', async (_e, opts) => {
   const report = await core.compareConfirmed({});
   return exporters.exportCompare(report, opts || {});
 });
-ipcMain.handle('source-mark', async (_e, payload) => sourceStore.mark(payload?.item || {}, payload?.note || ''));
+ipcMain.handle('source-mark', async (_e, payload) =>
+  sourceStore.mark(payload?.item || {}, payload?.note || '', {
+    mode: payload?.mode,
+    channel: payload?.channel,
+  })
+);
 ipcMain.handle('source-unmark', async (_e, p) => {
   const r = sourceStore.unmark(p.platform, p.itemId);
   const m = matchStore.removeBySource(p.platform, p.itemId);
@@ -504,11 +509,18 @@ ipcMain.handle('promo:score', async (_e, input) => ({ ok: true, result: promo.sc
 // ── 测算 2.0（V2 迭代 4）：假设值与单方案测算 ──
 ipcMain.handle('cost:assumptions', async () => assumptions.read());
 ipcMain.handle('cost:set-assumptions', async (_e, patch) => assumptions.write(patch || {}));
-ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform, mode }) => {
+ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform, mode, marketLow }) => {
   try {
     const eff = assumptions.effective(platform);
     if (mode === 'stock' || mode === 'dropship') eff.values.mode = mode; // 界面上的模式切换优先
-    return { ok: true, result: costing.compute(source || {}, listPrice == null ? null : Number(listPrice), platform, eff) };
+    const low =
+      marketLow && marketLow.price != null && Number.isFinite(Number(marketLow.price))
+        ? { price: Number(marketLow.price), platform: marketLow.platform || null }
+        : null;
+    return {
+      ok: true,
+      result: costing.compute(source || {}, listPrice == null ? null : Number(listPrice), platform, eff, low),
+    };
   } catch (err) {
     return { ok: false, error: err.message };
   }

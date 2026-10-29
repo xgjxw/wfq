@@ -3,11 +3,16 @@
 /**
  * 货源标记库
  *
- * 红线（docs/36 §2、docs/37 G0-3）：**货源只能来自 1688**。
- * 淘宝、京东、拼多多这些是零售渠道，它们的价格是「售价参考」，不是进货成本。
- * 以前允许把任意平台标成货源，等于允许把零售价当进价算利润 —— 会算出假利润。
+ * 红线（docs/37 G0-3）：**货源要区分渠道和经营方式**。
+ *   - 一件代发：货源只能是供货渠道（1688 / 天猫供销 / 抖音供销 / 直供）
+ *   - 自备货：可以拿零售平台当进货来源，但必须自己填件数，并且知道风险
+ *     （零售价里含对方利润、可能限购、部分类目要品牌授权、可能开不了发票）
  *
- * 存 data/sources.json：{ "platform:itemId": { platform, itemId, title, note, markedAt } }
+ * 以前不分渠道，等于允许把零售价当进价算出一件代发的利润 —— 会算出假利润。
+ *
+ * 存 data/sources.json：
+ *   { "platform:itemId": { platform, itemId, title, url, image,
+ *                          channel, mode, note, markedAt } }
  */
 
 const fs = require('fs');
@@ -17,8 +22,38 @@ const PATHS = require('./paths.cjs');
 
 const STORE_PATH = path.join(PATHS.DATA, 'sources.json');
 
-/** 唯一允许作为货源的平台（红线，见 docs/36 §2） */
-const SOURCE_PLATFORMS = ['1688'];
+/** 进货渠道 */
+const CHANNELS = ['1688', 'tmall-gongxiao', 'douyin-gongxiao', 'direct', 'retail'];
+/** 供货渠道：能支撑一件代发的（retail 不在里面） */
+const SUPPLY_CHANNELS = ['1688', 'tmall-gongxiao', 'douyin-gongxiao', 'direct'];
+/** 经营方式 */
+const MODES = ['dropship', 'stock'];
+
+const CHANNEL_LABEL = {
+  '1688': '1688',
+  'tmall-gongxiao': '天猫供销',
+  'douyin-gongxiao': '抖音供销',
+  direct: '直供（厂家/档口）',
+  retail: '零售平台（仅自备货）',
+};
+
+function isSupplyChannel(channel) {
+  return SUPPLY_CHANNELS.includes(channel);
+}
+
+/** 平台 → 默认渠道（1688 是供货；其它平台默认按零售看） */
+function defaultChannelOf(platform) {
+  return platform === '1688' ? '1688' : 'retail';
+}
+
+/** 这条货源能不能用于某个经营方式 */
+function eligibleFor(entry, mode) {
+  const m = entry && entry.mode ? entry.mode : 'dropship';
+  const ch = entry && entry.channel ? entry.channel : defaultChannelOf(entry && entry.platform);
+  if (mode === 'dropship') return isSupplyChannel(ch);
+  if (mode === 'stock') return true;
+  return m === mode;
+}
 
 function key(platform, itemId) {
   return `${platform}:${itemId}`;
@@ -33,23 +68,39 @@ function load() {
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
 
-  // 老数据里可能有非 1688 的货源（当时允许任意平台）。读的时候跳过，
-  // 不静默当成进货价用；清掉一次就不再重复告警。
-  const kept = {};
-  const dropped = [];
-  for (const [k, v] of Object.entries(data)) {
-    if (v && SOURCE_PLATFORMS.includes(v.platform)) kept[k] = v;
-    else dropped.push(k);
+  // 老数据没有 channel/mode。按平台补默认值并**保留**（不删）：
+  //   1688 → 1688 + 一件代发；其它平台 → 零售 + 自备货
+  // 补完落盘一次，之后就不再重复告警。
+  let changed = false;
+  const normalized = {};
+  const legacyRetail = [];
+  for (const [k, raw] of Object.entries(data)) {
+    let v = raw;
+    if (!v || !v.platform) continue;
+    if (!v.channel) {
+      changed = true;
+      v = { ...v, channel: defaultChannelOf(v.platform), mode: v.platform === '1688' ? 'dropship' : 'stock' };
+      if (v.channel === 'retail') legacyRetail.push(k);
+    }
+    if (!v.mode) {
+      changed = true;
+      v = { ...v, mode: v.channel === 'retail' ? 'stock' : 'dropship' };
+    }
+    normalized[k] = v;
   }
-  if (dropped.length) {
+  if (changed) {
     try {
-      console.warn(`[sources] 跳过 ${dropped.length} 条非 1688 货源（货源只能来自 1688）：${dropped.slice(0, 5).join(', ')}`);
-      save(kept);
+      if (legacyRetail.length) {
+        console.warn(
+          `[sources] ${legacyRetail.length} 条零售货源已归为「零售 + 自备货」（一件代发时不会当进货价）：${legacyRetail.slice(0, 5).join(', ')}`
+        );
+      }
+      save(normalized);
     } catch {
-      /* 写不进去也照常返回过滤后的结果 */
+      /* 写不进去也照常返回归一后的结果 */
     }
   }
-  return kept;
+  return normalized;
 }
 
 function save(store) {
@@ -58,14 +109,40 @@ function save(store) {
 }
 
 /** 标记为货源（幂等） */
-function mark(item, note = '') {
+function mark(item, note = '', opts = {}) {
   if (!item || !item.platform || !item.itemId) return { ok: false, reason: '缺少 platform/itemId' };
-  if (!SOURCE_PLATFORMS.includes(item.platform)) {
+
+  const channel = String(opts.channel || item.channel || defaultChannelOf(item.platform));
+  const requestedMode = opts.mode || item.mode || null;
+  // 零售商品必须**明确**声明按自备货处理：
+  // CLI / 脚本不写 mode 就直接拒绝（G0 验收），界面上会带上 mode: stock 并显示风险提示
+  if (channel === 'retail' && !requestedMode) {
     return {
       ok: false,
-      reason: `货源只能来自 1688；${item.platform} 是零售渠道，只能当售价参考`,
-      code: 'platform-not-source',
+      reason: '零售平台的商品只能按「自备货」标记；请明确 mode: stock 再标一次',
+      code: 'need-explicit-mode',
+      hint: '一件代发的进货价要来自供货渠道（1688 / 天猫供销 / 抖音供销 / 直供）',
     };
+  }
+  const mode = requestedMode || (channel === 'retail' ? 'stock' : 'dropship');
+
+  if (!CHANNELS.includes(channel)) {
+    return { ok: false, reason: `未知渠道：${channel}`, code: 'bad-channel' };
+  }
+  if (!MODES.includes(mode)) {
+    return { ok: false, reason: `未知经营方式：${mode}`, code: 'bad-mode' };
+  }
+  // 红线：零售价不能当一件代发的进货价
+  if (channel === 'retail' && mode === 'dropship') {
+    return {
+      ok: false,
+      reason: '零售平台的商品只能用于「自备货」；一件代发的进货价要填供货渠道（1688 / 天猫供销 / 抖音供销 / 直供）',
+      code: 'retail-cannot-dropship',
+      hint: '确实想按自备货算，就带上 mode: stock 再标一次',
+    };
+  }
+  if (mode === 'dropship' && !isSupplyChannel(channel)) {
+    return { ok: false, reason: `一件代发的货源必须来自供货渠道（${SUPPLY_CHANNELS.join(' / ')}）`, code: 'not-supply-channel' };
   }
   const store = load();
   const k = key(item.platform, item.itemId);
@@ -94,6 +171,8 @@ function mark(item, note = '') {
     title: item.title || store[k]?.title || '',
     url: item.url || store[k]?.url || '',
     image: item.image || store[k]?.image || '',
+    channel,
+    mode,
     note: String(note || '').trim(),
     markedAt: new Date().toISOString(),
   };
@@ -119,9 +198,51 @@ function has(platform, itemId) {
   return key(platform, itemId) in load();
 }
 
-function stats() {
+/** 按经营方式筛：一件代发时零售货源不参与，调用方要拿 reasons 提示用户 */
+function listForMode(mode) {
   const rows = list();
-  return { total: rows.length, path: STORE_PATH };
+  const usable = [];
+  const excluded = [];
+  for (const row of rows) {
+    if (eligibleFor(row, mode)) usable.push(row);
+    else
+      excluded.push({
+        key: key(row.platform, row.itemId),
+        title: row.title,
+        platform: row.platform,
+        channel: row.channel,
+        reason:
+          mode === 'dropship'
+            ? '零售平台的商品不能当一件代发的进货价（切到自备货可以用）'
+            : '这条货源不属于当前经营方式',
+      });
+  }
+  return { usable, excluded };
 }
 
-module.exports = { STORE_PATH, SOURCE_PLATFORMS, key, load, save, mark, unmark, list, has, stats };
+function stats() {
+  const rows = list();
+  const byChannel = {};
+  for (const r of rows) byChannel[r.channel || 'unknown'] = (byChannel[r.channel || 'unknown'] || 0) + 1;
+  return { total: rows.length, byChannel, path: STORE_PATH };
+}
+
+module.exports = {
+  STORE_PATH,
+  CHANNELS,
+  SUPPLY_CHANNELS,
+  MODES,
+  CHANNEL_LABEL,
+  isSupplyChannel,
+  defaultChannelOf,
+  eligibleFor,
+  key,
+  load,
+  save,
+  mark,
+  unmark,
+  list,
+  listForMode,
+  has,
+  stats,
+};

@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   windowDiag: () => ipcRenderer.invoke('window-diag'),
   relaunchApp: (page) => ipcRenderer.invoke('app-relaunch', page),
   collect: (opts) => ipcRenderer.invoke('collect', opts),  compareConfirmed: (opts) => ipcRenderer.invoke('compare-confirmed', opts),
-  markSource: (item, note) => ipcRenderer.invoke('source-mark', { item, note }),
+  markSource: (item, note, opts = {}) => ipcRenderer.invoke('source-mark', { item, note, mode: opts.mode, channel: opts.channel }),
   unmarkSource: (platform, itemId) => ipcRenderer.invoke('source-unmark', { platform, itemId }),
   listSources: () => ipcRenderer.invoke('source-list'),
   saveMatches: (pairs) => ipcRenderer.invoke('match-save', pairs),
@@ -98,7 +98,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cost: {
     assumptions: () => ipcRenderer.invoke('cost:assumptions'),
     setAssumptions: (patch) => ipcRenderer.invoke('cost:set-assumptions', patch),
-    compute: (source, listPrice, platform, mode) => ipcRenderer.invoke('cost:compute', { source, listPrice, platform, mode }),
+    compute: (source, listPrice, platform, mode, marketLow) =>
+      ipcRenderer.invoke('cost:compute', { source, listPrice, platform, mode, marketLow }),
   },
 
   // ── 同款分组（V2 迭代 3）──────────────────

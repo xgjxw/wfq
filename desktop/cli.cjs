@@ -209,6 +209,7 @@ function usage() {
     '      第 1 步：只拉候选，不做任何同款判断（结果落盘，供第 3 步复用）',
     '  npx electron cli.cjs sources',
     '  npx electron cli.cjs mark   --platform 1688 --item-id 1069730314007',
+    '  npx electron cli.cjs mark   --platform taobao --item-id 123 --mode stock   # 零售当进货（仅自备货）',
     '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
     '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
     '  npx electron cli.cjs matches',
@@ -601,16 +602,29 @@ app.whenReady().then(async () => {
         const hit = cache && (cache.candidates.sources || []).find(
           (c) => c.platform === String(platform) && String(c.itemId) === String(itemId)
         );
+        const modeFlag = flag('mode');
+        const channelFlag = flag('channel');
         const r = sourceStore.mark(
           { platform: String(platform), itemId: String(itemId), title: hit ? hit.title : '', url: hit ? hit.url : '', image: hit ? hit.image : '' },
-          String(flag('note') || '')
+          String(flag('note') || ''),
+          {
+            mode: modeFlag && modeFlag !== true ? String(modeFlag) : undefined,
+            channel: channelFlag && channelFlag !== true ? String(channelFlag) : undefined,
+          }
         );
         if (!r.ok) {
           console.error(`没有标成货源：${r.reason}`);
+          if (r.code === 'need-explicit-mode') {
+            console.error('  例：npx electron cli.cjs mark --platform taobao --item-id 123 --mode stock');
+          }
           process.exitCode = 2;
           return;
         }
-        console.log(`已标为货源：${r.key}${hit ? '  ' + String(hit.title).slice(0, 40) : ''}`);
+        const saved = r.store && r.store[r.key];
+        console.log(
+          `已标为货源：${r.key}${hit ? '  ' + String(hit.title).slice(0, 40) : ''}` +
+            (saved ? `  [${sourceStore.CHANNEL_LABEL[saved.channel] || saved.channel} · ${saved.mode === 'dropship' ? '一件代发' : '自备货'}]` : '')
+        );
       } else {
         const r = sourceStore.unmark(String(platform), String(itemId));
         const m = matchStore.removeBySource(String(platform), String(itemId));
