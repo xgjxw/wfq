@@ -266,6 +266,99 @@ async function fetchDetail(platformId, itemId) {
   return detailPlatform(platformId, itemId);
 }
 
+// ───────────────────── 一件代发口径缓存（docs/37 G1-2）─────────────────────
+//
+// 代发价、包邮、运费模板、重量尺寸都来自同一个详情页，
+// 所以**一次详情请求拿全**，缓存 7 天：
+//   - 点「去测算」「核对代发成本」才会触发
+//   - 关注清单的定时刷新**不批量抓**（一次详情请求要占配额，而且 1688 90 秒 3 次就拦）
+
+const DROPSHIP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function dropshipCacheFile() {
+  return path.join(PATHS.DATA, 'dropship-cache.json');
+}
+
+function readDropshipCache() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(dropshipCacheFile(), 'utf8'));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDropshipCache(map) {
+  try {
+    fs.mkdirSync(PATHS.DATA, { recursive: true });
+    fs.writeFileSync(dropshipCacheFile(), JSON.stringify(map, null, 2), 'utf8');
+  } catch {
+    /* 缓存写不进去不影响本次结果 */
+  }
+}
+
+/** 读缓存（不联网）。返回 {ok, record, ageDays, stale} */
+function getDropship(offerId) {
+  const key = String(offerId || '');
+  if (!key) return { ok: false, message: '缺少 offerId' };
+  const hit = readDropshipCache()[key];
+  if (!hit) return { ok: false, message: '还没抓过这个商品的代发口径' };
+  const age = Date.now() - new Date(hit.fetchedAt).getTime();
+  return { ok: true, record: hit, ageDays: Number((age / 86400000).toFixed(1)), stale: age > DROPSHIP_TTL_MS };
+}
+
+/**
+ * 抓一件代发口径（有 7 天缓存）。
+ *
+ * @param {string} offerId
+ * @param {{force?: boolean}} opts force=true 时忽略缓存（「核对代发成本」用）
+ */
+async function fetchDropship(offerId, opts = {}) {
+  const key = String(offerId || '');
+  if (!key) return { ok: false, message: '缺少 offerId' };
+
+  const cache = readDropshipCache();
+  const hit = cache[key];
+  if (!opts.force && hit && Date.now() - new Date(hit.fetchedAt).getTime() < DROPSHIP_TTL_MS) {
+    return { ok: true, cached: true, record: hit };
+  }
+
+  const detail = await fetchDetail('1688', key);
+  if (!detail || detail.ok === false) {
+    return {
+      ok: false,
+      guard: detail && detail.guard,
+      message: (detail && detail.message) || '代发口径抓取失败',
+      retryAfterSeconds: detail && detail.retryAfterSeconds,
+    };
+  }
+
+  const record = {
+    offerId: key,
+    fetchedAt: new Date().toISOString(),
+    source: 'json',
+    // 给人核对用的链接（这个视图页面文字里有「代发参谋 / 运费 : 选择收货地」）
+    offerUrl: `https://detail.1688.com/offer/${key}.html?sk=consign`,
+    title: detail.title || '',
+    shop: detail.shop || '',
+    priceLow: detail.priceLow == null ? null : detail.priceLow,
+    priceHigh: detail.priceHigh == null ? null : detail.priceHigh,
+    moq: detail.moq == null ? null : detail.moq,
+    skus: Array.isArray(detail.skus) ? detail.skus.slice(0, 60) : [],
+    dropship: detail.dropship || null,
+  };
+  cache[key] = record;
+  writeDropshipCache(cache);
+  logger.info('core', 'dropship-fetch', `抓取代发口径：1688 ${key}`, {
+    detail: {
+      supportsDropship: record.dropship ? record.dropship.supportsDropship : null,
+      freePostage: record.dropship ? record.dropship.freePostage : null,
+      skuCount: record.skus.length,
+    },
+  });
+  return { ok: true, cached: false, record };
+}
+
 /** 某平台的拉取状态（是否卡在验证、冷却剩余） */
 function fetchState(platformId) {
   const st = searchStateOf(platformId);
@@ -983,9 +1076,12 @@ function buildConfirmedGroups({ sources = [], candidateSet, linksFor }) {
       });
     }
 
+    // 有代发缓存就挂上去：成本优先用代发口径（包邮 → 运费/打包 0）
+    const dropshipHit = readDropshipCache()[String(src.itemId)];
     groups.push({
       groupId: `g${i + 1}`,
       sourceKey: srcKey,
+      dropship: dropshipHit && dropshipHit.dropship ? dropshipHit.dropship : null,
       sources: usable.map((sp) => ({
         platform: src.platform,
         itemId: src.itemId,
@@ -1554,6 +1650,8 @@ module.exports = {
   fetchMany,
   fetchLowest,
   fetchDetail,
+  fetchDropship,
+  getDropship,
   compareProducts,
   collectCandidates,
   quotaSnapshot: quota.snapshot,

@@ -211,6 +211,7 @@ function usage() {
     '  npx electron cli.cjs mark   --platform 1688 --item-id 1069730314007',
     '  npx electron cli.cjs mark   --platform taobao --item-id 123 --mode stock   # 零售当进货（仅自备货）',
     '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
+    '  npx electron cli.cjs dropship --item-id 1069730314007 [--refresh]   # 代发口径（代发价/包邮/重量尺寸）',
     '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
     '  npx electron cli.cjs matches',
     '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
@@ -591,6 +592,32 @@ app.whenReady().then(async () => {
       }
       return;
 
+    } else if (cmd === 'dropship') {
+      const itemId = flag('item-id');
+      if (!itemId || itemId === true) throw new Error('缺少 --item-id');
+      const refresh = flag('refresh') === true || flag('refresh') === '1';
+      const r = refresh ? await core.fetchDropship(String(itemId), { force: true }) : core.getDropship(String(itemId));
+      if (!r.ok) {
+        console.log(`没拿到代发口径：${r.message || '未知原因'}`);
+        process.exitCode = 1;
+        return;
+      }
+      const rec = r.record;
+      const d = rec.dropship || {};
+      console.log(`1688 ${rec.offerId}  ${rec.title ? rec.title.slice(0, 40) : ''}`);
+      console.log(`  抓取时间：${rec.fetchedAt}${r.cached ? '（缓存）' : typeof r.ageDays === 'number' ? `（${r.ageDays} 天前）` : ''}`);
+      console.log(`  代发结算价：${rec.priceLow != null ? '¥' + rec.priceLow : '未知'}${rec.priceHigh != null && rec.priceHigh !== rec.priceLow ? '~¥' + rec.priceHigh : ''}  起批 ${rec.moq == null ? '未知' : rec.moq}`);
+      console.log(`  支持代发：${d.supportsDropship ? '是' : '否/未标'}   包邮：${d.freePostage ? '是' : '否/未标'}`);
+      console.log(`  运费模板：${d.hasFreightTemplate ? '有（' + (d.freightMode || '?') + '），需按收货地计算' : '无'}`);
+      console.log(`  发货地：${d.shipFrom || '未知'}   重量：${d.unitWeightKg != null ? d.unitWeightKg + 'kg' : '未知'}`);
+      console.log(`  尺寸：${d.dims ? d.dims.length + '×' + d.dims.width + '×' + d.dims.height + 'cm' : '未填'}`);
+      console.log(`  退货标签：${(d.protections || []).join(' / ') || '无'}`);
+      if (d.dims) {
+        const vol = require('./freight.cjs').volumetricWeight(d.dims);
+        console.log(`  体积重：${vol}kg（÷8000），计费重取实重与体积重的较大值`);
+      }
+      console.log(`  核对链接：${rec.offerUrl}`);
+      return;
     } else if (cmd === 'mark' || cmd === 'unmark') {
       const platform = flag('platform');
       const itemId = flag('item-id');

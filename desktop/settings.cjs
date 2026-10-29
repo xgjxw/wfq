@@ -14,6 +14,14 @@ const SCHEMA_VERSION = 1;
 
 const DEFAULTS = {
   schemaVersion: SCHEMA_VERSION,
+  /**
+   * 默认收货地（省份）：只用来估算运费。
+   * 1688 的运费必须选收货地才算得出，所以这里存一个默认值，
+   * 测算页会显示「运费按 XX 估算」，用户能改。
+   */
+  cost: {
+    defaultProvince: '广东',
+  },
   dailyRefresh: {
     enabled: false, // 默认关：计划 §0「默认人工触发」
     windowStart: '08:00',

@@ -131,6 +131,8 @@ export interface WatchRefreshResult {
 
 export interface AppSettings {
   schemaVersion: number;
+  /** 测算用的默认收货地（只影响运费估算） */
+  cost?: { defaultProvince: string };
   dailyRefresh: {
     enabled: boolean;
     windowStart: string;
@@ -632,6 +634,27 @@ declare global {
   interface Window {
     electronAPI?: {
       isElectron: boolean;
+      /** 一件代发口径：读 7 天缓存（不联网、不花配额） */
+      dropshipGet?: (offerId: string) => Promise<{
+        ok: boolean;
+        message?: string;
+        ageDays?: number;
+        stale?: boolean;
+        record?: {
+          offerId: string;
+          fetchedAt: string;
+          title?: string;
+          offerUrl?: string;
+          priceLow?: number | null;
+          priceHigh?: number | null;
+          moq?: number | null;
+          skus?: Array<{ spec: string; price: number; promoPrice?: number | null; stock?: number | null }>;
+          dropship?: Record<string, unknown> | null;
+        };
+      }>;
+      /** 代发口径：强制刷新（花一次 1688 详情配额） */
+      dropshipRefresh?: (offerId: string) => Promise<{ ok: boolean; message?: string; guard?: string; record?: unknown }>;
+      openUrl?: (platform: string, url: string) => Promise<unknown>;
       getAllPlatforms: () => Promise<ElectronPlatformStatus[]>;
       getPlatformStatus: (platformId: string) => Promise<ElectronPlatformStatus>;
       platformList?: () => Promise<
@@ -781,7 +804,7 @@ declare global {
         assumptions: () => Promise<Record<string, unknown>>;
         setAssumptions: (patch: { global?: Record<string, number>; byPlatform?: Record<string, Record<string, number>> }) => Promise<Record<string, unknown>>;
         compute: (
-          source: { price: number | null; shipping?: number | null },
+          source: { price: number | null; shipping?: number | null; dropshipOfferId?: string },
           listPrice: number | null,
           platform: string,
           mode?: 'dropship' | 'stock',
@@ -804,6 +827,7 @@ declare global {
       settings?: {
         get: () => Promise<AppSettings>;
         update: (patch: {
+          cost?: { defaultProvince?: string };
           dailyRefresh?: Partial<AppSettings['dailyRefresh']>;
           watchSchedule?: { enabled?: boolean; times?: string[]; lastRuns?: Record<string, string> };
           watch?: { lastRefreshAt?: string | null };

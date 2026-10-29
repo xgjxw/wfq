@@ -19,6 +19,8 @@
  */
 'use strict';
 
+const { computeFreight } = require('./freight.cjs');
+
 const money = (v) => (typeof v === 'number' && Number.isFinite(v) ? `¥${v.toFixed(2)}` : '—');
 
 const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null);
@@ -64,21 +66,62 @@ function compute(source, listPrice, platform, assumptions, marketLow = null) {
   const from = (assumptions && assumptions.source) || {};
   const notes = [];
 
+  // 一件代发口径（docs/37 G1-5）：进货 = 1688 代发价；物流/打包优先用页面事实，拿不到就「未知」
+  const rec = source && source.dropship ? source.dropship : null;
+  const ds = (rec && rec.dropship) || null;
+  const province = a.defaultProvince || '广东';
+  const freight = ds ? computeFreight(ds, { province }) : null;
+
   const goodsPrice = source && typeof source.price === 'number' ? source.price : null;
-  const priceFig = goodsPrice != null ? figure(goodsPrice, 'page', '页面抓取价') : figure(null, 'unknown');
+  const priceFig = goodsPrice != null
+    ? figure(goodsPrice, 'page', ds ? '1688 代发价' : '页面抓取价')
+    : figure(null, 'unknown');
   if (goodsPrice == null) notes.push('进货价未知（页面没抓到数字价）');
+  if (rec && ds && ds.supportsDropship === false) {
+    notes.push('这个 1688 商品没标「支持代发」，代发价可能不适用 —— 先确认供应商能不能单件发');
+  }
 
   const dropship = a.mode === 'dropship';
-  const shipValue = source && source.shipping != null ? Number(source.shipping) : a.mode === 'dropship' ? a.dropshipShipping : a.stockShipping;
-  const shipSource = source && source.shipping != null ? 'page' : from[ a.mode === 'dropship' ? 'dropshipShipping' : 'stockShipping'] || 'default';
-  const shipFig = shipValue != null ? figure(shipValue, shipSource, source && source.shipping != null ? '页面运费' : dropship ? '一件代发每单运费' : '自备货发货运费') : figure(null, 'unknown');
-  if (shipValue == null) notes.push('运费未知');
+  let shipValue;
+  let shipSource;
+  let shipFormula;
+  if (source && source.shipping != null) {
+    shipValue = Number(source.shipping);
+    shipSource = 'page';
+    shipFormula = '页面运费';
+  } else if (dropship && freight && freight.status === 'free') {
+    // 明确包邮：0 是真值，不是「未知当 0」
+    shipValue = 0;
+    shipSource = 'page';
+    shipFormula = '1688 包邮（运费已含在代发价里）';
+  } else if (dropship && freight && freight.status !== 'free' && from.dropshipShipping !== 'user') {
+    // 1688 运费要按模板 + 收货地算，页面给不出 → 未知，不能静默用默认 0
+    shipValue = null;
+    shipSource = 'unknown';
+    shipFormula = '1688 运费模板需按收货地计算';
+  } else {
+    shipValue = dropship ? a.dropshipShipping : a.stockShipping;
+    shipSource = from[dropship ? 'dropshipShipping' : 'stockShipping'] || 'default';
+    shipFormula = dropship ? `一件代发每单运费（按 ${province} 估算）` : '自备货发货运费';
+  }
+  const shipFig = shipValue != null ? figure(shipValue, shipSource, shipFormula) : figure(null, 'unknown');
+  if (shipValue == null) {
+    notes.push(
+      freight && freight.estimate
+        ? `运费未知：${freight.basis}`
+        : '运费未知（1688 详情没给可用运费，要在下单页按收货地确认）'
+    );
+  }
 
   // 一件代发：包装由供应商做、退货由供应商处理 —— 这两块**不归你承担**，
   // 不能算进成本，否则代发的账永远算不平（用户明确反馈过）。
   const dropshipMode = a.mode !== 'stock';
   const packFig = dropshipMode
-    ? notApplicable('代发不承担：供应商包装')
+    ? ds && ds.freePostage === true
+      ? figure(0, 'page', '已含在包邮代发价里')
+      : a.packaging != null
+        ? figure(a.packaging, from.packaging || 'default', '打包费（你填：1688 结算页才有）')
+        : figure(null, 'unknown')
     : a.packaging != null
       ? figure(a.packaging, from.packaging || 'default', '包装成本')
       : figure(null, 'unknown');
@@ -101,6 +144,9 @@ function compute(source, listPrice, platform, assumptions, marketLow = null) {
     returnCost = 0;
   } else if (goodsPrice != null && shipValue != null && returnRateFig.known && returnShipFig.known) {
     returnCost = (goodsPrice + shipValue + returnShipFig.value) * returnRateFig.value;
+  }
+  if (ds && ds.hasReturnFreightCover) {
+    notes.push('这个商品有「退货包运费」标签：退货首重可能补贴，补贴多少看你的买家等级，这里没自动扣减');
   }
   const returnFig = dropshipMode
     ? notApplicable('代发不承担：退货计提为 0')

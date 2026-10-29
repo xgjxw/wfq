@@ -419,6 +419,9 @@ ipcMain.handle('app-relaunch', async (_e, page) => {
 
 // ── 商品详情（确切价） ──
 ipcMain.handle('fetch-detail', async (_e, { platformId, itemId }) => core.fetchDetail(platformId, itemId));
+// 一件代发口径（docs/37 G1-8）：读缓存 / 强制刷新（计入 1688 详情配额）
+ipcMain.handle('dropship:get', async (_e, offerId) => core.getDropship(offerId));
+ipcMain.handle('dropship:refresh', async (_e, offerId) => core.fetchDropship(offerId, { force: true }));
 
 // ── 任务队列 ──
 ipcMain.handle('queue-state', async () => core.queueState());
@@ -513,13 +516,20 @@ ipcMain.handle('cost:compute', async (_e, { source, listPrice, platform, mode, m
   try {
     const eff = assumptions.effective(platform);
     if (mode === 'stock' || mode === 'dropship') eff.values.mode = mode; // 界面上的模式切换优先
+    // 前端传 dropshipOfferId 时，从缓存里取代发口径（不联网，避免每次改数字都花配额）
+    let src = source || {};
+    const offerId = src.dropshipOfferId || src.offerId;
+    if (offerId) {
+      const hit = core.getDropship(offerId);
+      if (hit.ok) src = { ...src, dropship: hit.record };
+    }
     const low =
       marketLow && marketLow.price != null && Number.isFinite(Number(marketLow.price))
         ? { price: Number(marketLow.price), platform: marketLow.platform || null }
         : null;
     return {
       ok: true,
-      result: costing.compute(source || {}, listPrice == null ? null : Number(listPrice), platform, eff, low),
+      result: costing.compute(src, listPrice == null ? null : Number(listPrice), platform, eff, low),
     };
   } catch (err) {
     return { ok: false, error: err.message };

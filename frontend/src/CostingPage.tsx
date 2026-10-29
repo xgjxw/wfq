@@ -50,6 +50,8 @@ interface Carry {
   noSupplyChannel?: boolean;
   mode?: 'dropship' | 'stock';
   itemIds?: string[];
+  /** 1688 货源 offerId：用来抓代发口径（代发价/包邮/重量尺寸） */
+  dropshipOfferId?: string;
 }
 
 const SOURCE_LABEL: Record<Source, string> = {
@@ -106,6 +108,10 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
   // 全网最低零售价（竞品），用来判断「还有没有空间」
   const [marketLow, setMarketLow] = useState<string>('');
   const [marketLowPlatform, setMarketLowPlatform] = useState<string>('');
+  // 代发口径（docs/37 G1-7）：缓存 7 天，点「核对代发成本」才强制刷新
+  const [dropship, setDropship] = useState<any>(null);
+  const [dropshipBusy, setDropshipBusy] = useState(false);
+  const [province, setProvince] = useState<string>('广东');
   const [result, setResult] = useState<CostResult | null>(null);
   const [assumptions, setAssumptions] = useState<any>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -143,8 +149,30 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
       } catch {
         /* 忽略 */
       }
+      try {
+        const st = await window.electronAPI?.settings?.get?.();
+        const p = st && st.cost && st.cost.defaultProvince;
+        if (p) setProvince(String(p));
+      } catch {
+        /* 忽略 */
+      }
     })();
   }, []);
+
+  // 有 1688 offerId 就读一次缓存（不联网、不花配额）
+  useEffect(() => {
+    const offerId = carry?.dropshipOfferId;
+    const api = window.electronAPI?.dropshipGet;
+    if (!offerId || !api) return;
+    void (async () => {
+      try {
+        const r = await api(offerId);
+        if (r && r.ok) setDropship(r.record);
+      } catch {
+        /* 缓存读不到就算了 */
+      }
+    })();
+  }, [carry?.dropshipOfferId]);
 
   const compute = useCallback(async () => {
     const api = window.electronAPI?.cost;
@@ -152,7 +180,11 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
     setBusy(true);
     try {
       const res = await api.compute(
-        { price: goodsPrice === '' ? null : Number(goodsPrice), shipping: shipPrice === '' ? undefined : Number(shipPrice) },
+        {
+          price: goodsPrice === '' ? null : Number(goodsPrice),
+          shipping: shipPrice === '' ? undefined : Number(shipPrice),
+          dropshipOfferId: carry?.dropshipOfferId,
+        },
         listPrice === '' ? null : Number(listPrice),
         platform,
         mode,
@@ -163,7 +195,7 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
     } finally {
       setBusy(false);
     }
-  }, [goodsPrice, shipPrice, listPrice, platform, mode, marketLow, marketLowPlatform, notify]);
+  }, [goodsPrice, shipPrice, listPrice, platform, mode, marketLow, marketLowPlatform, carry?.dropshipOfferId, notify]);
 
   useEffect(() => {
     void compute();
@@ -457,7 +489,118 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
             </div>
           )}
 
+          {/* 代发口径：包邮、重量尺寸、采集时间；拿不准的就说拿不准 */}
+          {channel === '1688' && (
+            <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 10, background: '#fafaff', border: '1px solid #ececf3', fontSize: 11.5, color: '#6b6c80', lineHeight: 1.9 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 4 }}>
+                <strong style={{ fontSize: 12, color: '#1b1b26' }}>1688 代发口径</strong>
+                <button
+                  className="btn xs ghost"
+                  disabled={dropshipBusy || !carry?.dropshipOfferId}
+                  title={carry?.dropshipOfferId ? '重新抓一次（花一次 1688 详情配额）' : '这组没有 1688 货源，没得核对'}
+                  onClick={async () => {
+                    const offerId = carry?.dropshipOfferId;
+                    const refresh = window.electronAPI?.dropshipRefresh;
+                    if (!offerId || !refresh) return;
+                    setDropshipBusy(true);
+                    try {
+                      const r = await refresh(offerId);
+                      if (r && r.ok) {
+                        setDropship((r as unknown as { record: unknown }).record);
+                        notify('已重新核对代发成本');
+                        await compute();
+                      } else {
+                        notify(`核对失败：${(r && r.message) || '原因不明'}`);
+                      }
+                    } catch (e) {
+                      notify(errorLine(e));
+                    } finally {
+                      setDropshipBusy(false);
+                    }
+                  }}
+                >
+                  {dropshipBusy ? '核对中…' : '核对代发成本'}
+                </button>
+                {dropship?.offerUrl && (
+                  <button
+                    className="btn xs ghost"
+                    onClick={() => void window.electronAPI?.openUrl?.('1688', String(dropship.offerUrl))}
+                    title="打开 1688 的代发视图（要先选收货地才看得到运费）"
+                  >
+                    打开 1688 代发页
+                  </button>
+                )}
+                <span style={{ marginLeft: 'auto', color: '#a0a1ad' }}>
+                  {dropship ? `采集于 ${String(dropship.fetchedAt || '').slice(0, 10)}` : carry?.dropshipOfferId ? '还没抓过这件的代发口径' : '没有 1688 货源'}
+                </span>
+              </div>
+
+              {dropship?.dropship ? (
+                (() => {
+                  const d = dropship.dropship as Record<string, any>;
+                  const dims = d.dims;
+                  const vol = dims && dims.length && dims.width && dims.height
+                    ? Number(((dims.length * dims.width * dims.height) / 8000).toFixed(2))
+                    : null;
+                  const chargeable = d.unitWeightKg != null || vol != null ? Math.max(Number(d.unitWeightKg) || 0, vol || 0) : null;
+                  return (
+                    <div>
+                      <div>
+                        代发价 {dropship.priceLow != null ? `¥${dropship.priceLow}` : '未知'}
+                        {dropship.priceHigh != null && dropship.priceHigh !== dropship.priceLow ? `~¥${dropship.priceHigh}` : ''}
+                        {' · '}起批 {dropship.moq ?? '未知'}
+                        {' · '}支持代发 {d.supportsDropship ? '是' : '否/未标'}
+                        {' · '}包邮 {d.freePostage ? '是' : '否'}
+                      </div>
+                      <div>
+                        发货地 {d.shipFrom || '未知'} · 重量 {d.unitWeightKg != null ? `${d.unitWeightKg}kg` : '未知'}
+                        {' · '}尺寸 {dims ? `${dims.length}×${dims.width}×${dims.height}cm` : '未填'}
+                        {vol != null && (
+                          <span style={{ color: vol > (Number(d.unitWeightKg) || 0) * 3 ? '#b3261e' : '#8a8b9c' }}>
+                            {' '}· 体积重 {vol}kg（计费按 {chargeable}kg）
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        运费：{d.freePostage
+                          ? '包邮（已含在代发价里）'
+                          : '1688 运费模板要按收货地算，页面给不出确定金额 —— 下面是估算，改用前自己核一眼'}
+                      </div>
+                      {(d.protections || []).length > 0 && <div>标签：{(d.protections as string[]).join(' · ')}</div>}
+                    </div>
+                  );
+                })()
+              ) : (
+                <div>点「核对代发成本」会打开一次 1688 详情页，读代发价、包邮、重量尺寸（一次请求，缓存 7 天）。</div>
+              )}
+            </div>
+          )}
+
           <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f6f6fa', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <span style={{ fontSize: 12.5, color: '#6b6c80' }}>运费按</span>
+            <select
+              value={province}
+              onChange={async (e) => {
+                const next = e.target.value;
+                setProvince(next);
+                try {
+                  await window.electronAPI?.settings?.update?.({ cost: { defaultProvince: next } });
+                } catch {
+                  /* 存不上也不影响本次估算 */
+                }
+                await compute();
+              }}
+              title="只影响运费估算：1688 的运费必须选收货地才算得出"
+              style={{ padding: '4px 8px', borderRadius: 8, border: '1px solid #e6e7ee', fontSize: 12.5 }}
+            >
+              {['广东', '浙江', '江苏', '上海', '北京', '山东', '河南', '四川', '湖北', '福建', '辽宁', '新疆', '西藏', '内蒙古'].map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+            <span style={{ fontSize: 12.5, color: '#6b6c80' }}>估算</span>
+
+            <span style={{ width: 1, height: 18, background: '#ececf3', margin: '0 4px' }} />
+
             <span style={{ fontSize: 12.5, color: '#6b6c80' }}>全网最低零售价（竞品）</span>
             <input
               value={marketLow}

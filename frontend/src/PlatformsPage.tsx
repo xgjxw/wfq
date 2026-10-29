@@ -1226,6 +1226,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                                   mode: useDropship ? 'dropship' : 'stock',
                                   // 没有供货渠道：测算页要提示「可以切自备货或手填直供价」
                                   noSupplyChannel: !useDropship,
+                                  // 1688 商品的 offerId：测算页用它读代发口径（代发价/包邮/重量尺寸）
+                                  dropshipOfferId: useDropship ? source.itemId : undefined,
                                   listPrice: picked.median,
                                   // 全网最低零售价（竞品），测算页据此判断还有没有空间
                                   marketLow: (() => {

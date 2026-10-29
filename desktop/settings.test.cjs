@@ -76,3 +76,13 @@ console.log('设置与每日刷新判定用例通过（7 项）');
   if (!nextAt || new Date(nextAt).getHours() !== 21) throw new Error('10:00 时下次应是 21:00');
   console.log('ok - 定时刷新判定（到点/已跑/关闭/忙/无关注/下次时间）');
 }
+
+// ── 测算默认收货地（docs/37 G1-4）──
+{
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-settings-cost-'));
+  assert.strictEqual(settings.read(dir2).cost.defaultProvince, '广东', '默认广东');
+  settings.write({ cost: { defaultProvince: '新疆' } }, dir2);
+  assert.strictEqual(settings.read(dir2).cost.defaultProvince, '新疆', '改了要记住');
+  fs.rmSync(dir2, { recursive: true, force: true });
+  console.log('ok - 测算默认收货地可读可改（默认广东）');
+}

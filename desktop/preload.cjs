@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('search-lowest', { platforms, keyword, limit }),
 
   fetchDetail: (platformId, itemId) => ipcRenderer.invoke('fetch-detail', { platformId, itemId }),
+  // 一件代发口径：读缓存（不联网）/ 强制刷新（花一次 1688 详情配额）
+  dropshipGet: (offerId) => ipcRenderer.invoke('dropship:get', offerId),
+  dropshipRefresh: (offerId) => ipcRenderer.invoke('dropship:refresh', offerId),
   compare: (opts) => ipcRenderer.invoke('compare', opts),
   compareProgress: () => ipcRenderer.invoke('compare-progress'),
   appInfo: () => ipcRenderer.invoke('app-info'),

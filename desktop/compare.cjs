@@ -464,8 +464,33 @@ function round2(value) {
  */
 function computeCost(source, assumptions) {
   const purchase = Number(source.price) || 0;
-  const shipping = source.shipping != null ? Number(source.shipping) : assumptions.shippingPerUnit;
-  const packaging = assumptions.packaging;
+  const mode = assumptions.mode || 'stock';
+  const dropshipMode = mode === 'dropship';
+  // 有代发口径就用代发口径（docs/37 G1-6）：包邮 → 运费/打包 0；否则沿用假设值
+  const ds = source && source.dropship ? source.dropship : null;
+  const basis = {};
+
+  let shipping;
+  if (source.shipping != null) {
+    shipping = Number(source.shipping);
+    basis.shipping = 'page';
+  } else if (dropshipMode && ds && ds.freePostage === true) {
+    shipping = 0;
+    basis.shipping = '已含在包邮代发价里';
+  } else {
+    shipping = assumptions.shippingPerUnit;
+    basis.shipping = 'assumption';
+  }
+
+  let packaging;
+  if (dropshipMode && ds && ds.freePostage === true) {
+    packaging = 0;
+    basis.packaging = '含在包邮代发价里';
+  } else {
+    packaging = assumptions.packaging;
+    basis.packaging = 'assumption';
+  }
+
   const subtotal = purchase + shipping + packaging;
   const afterSales = round2(subtotal * assumptions.afterSalesRate);
   return {
@@ -474,10 +499,12 @@ function computeCost(source, assumptions) {
     packaging: round2(packaging),
     afterSales,
     total: round2(subtotal + afterSales),
-    shippingKnown: source.shipping != null,
+    shippingKnown: source.shipping != null || (dropshipMode && ds && ds.freePostage === true),
     afterSalesRate: assumptions.afterSalesRate,
     // 一件代发时运费/包装本来就不该算钱，界面据此隐藏这两项明细
-    mode: assumptions.mode || 'stock',
+    mode,
+    basis,
+    dropship: ds ? { supportsDropship: ds.supportsDropship, freePostage: ds.freePostage, shipFrom: ds.shipFrom } : null,
   };
 }
 
@@ -762,7 +789,9 @@ function compareConfirmed({ keyword, groups = [], assumptions = {}, observedAt =
       .sort((a, b) => a.price - b.price);
     if (!sources.length) continue;
 
-    const cost = computeCost(sources[0], merged);
+    // 货源条目上挂着代发口径（core 从缓存里挂的），成本优先用它
+    const cheapest = raw.dropship ? { ...sources[0], dropship: raw.dropship } : sources[0];
+    const cost = computeCost(cheapest, merged);
     const targets = (raw.targets || [])
       .map((t) => computeTarget(t, cost, merged))
       .filter(Boolean);

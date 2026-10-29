@@ -110,7 +110,8 @@ ok('全网最低零售价低于保本价 → 结论直接说没有空间', () =>
   const r = costing.compute({ price: 20, shipping: 0 }, 60, 'taobao', e, { price: 22, platform: 'jd' });
   assert.strictEqual(r.verdict, 'bad');
   assert.ok(/没有空间/.test(r.verdictText), '结论要写没有空间');
-  assert.ok(/22\.00/.test(r.verdictText) && /23\.28/.test(r.verdictText), '要把两个数字都写出来');
+  const be = r.figures.breakeven.value.toFixed(2);
+  assert.ok(r.verdictText.includes('22.00') && r.verdictText.includes(be), `要把两个数字都写出来：${r.verdictText}`);
 });
 
 ok('全网最低零售价高于保本价 → 不误判成没有空间', () => {
@@ -130,19 +131,38 @@ ok('贡献达标 → ok；低于目标但为正 → tight；为负 → bad', () 
   assert.ok(/低于保本价/.test(bad.verdictText));
 });
 
-ok('一件代发：包装 / 退货 / 退货运费 不归你承担（标 na，不计成本）', () => {
+ok('一件代发：退货不归你承担；打包只在包邮时才「已含在代发价里」', () => {
   const e = assumptions.effective('taobao', tmp);
-  const r = costing.compute({ price: 100, shipping: 0 }, 150, 'taobao', e);
-  assert.strictEqual(r.mode, 'dropship');
-  for (const k of ['packaging', 'returnCost', 'returnRate', 'returnShipping']) {
-    assert.strictEqual(r.figures[k].value, 0, k + ' 在代发模式应为 0');
-    assert.strictEqual(r.figures[k].source, 'na', k + ' 应标不适用');
+  // ① 包邮代发价：打包 0 且依据写「已含在代发价里」
+  const freeShip = costing.compute(
+    { price: 100, dropship: { dropship: { supportsDropship: true, freePostage: true, hasFreightTemplate: false } } },
+    150,
+    'taobao',
+    e
+  );
+  assert.strictEqual(freeShip.mode, 'dropship');
+  assert.strictEqual(freeShip.figures.packaging.value, 0);
+  assert.ok(/已含在.*代发价里/.test(freeShip.figures.packaging.formula), '包邮时要写明已含在代发价里');
+  assert.strictEqual(freeShip.figures.shipping.value, 0);
+  assert.strictEqual(freeShip.figures.landedCost.value, 100);
+  for (const k of ['returnCost', 'returnRate', 'returnShipping']) {
+    assert.strictEqual(freeShip.figures[k].source, 'na', k + ' 代发不承担');
   }
-  // 到手成本 = 进货价 + 运费（没有包装和退货）
-  assert.strictEqual(r.figures.landedCost.value, 100);
-  // 也不该出现在"待确认默认值"里
-  assert.ok(!r.unconfirmed.includes('packaging'));
-  assert.ok(!r.unconfirmed.includes('returnRate'));
+
+  // ② 不包邮：打包按假设值算，运费未知（不静默 0），结论不能定价
+  // 用干净的目录：上面几个用例已经「确认过」运费 0，这里要测没确认时的行为
+  const cleanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-freight-'));
+  const eClean = assumptions.effective('taobao', cleanDir);
+  const noFree = costing.compute(
+    { price: 100, dropship: { dropship: { supportsDropship: true, freePostage: false, hasFreightTemplate: true, freightMode: 'TEMPLATED', unitWeightKg: 0.5 } } },
+    150,
+    'taobao',
+    eClean
+  );
+  fs.rmSync(cleanDir, { recursive: true, force: true });
+  assert.strictEqual(noFree.figures.packaging.value, 1, '不包邮时打包按你填的算');
+  assert.strictEqual(noFree.figures.shipping.known, false, '运费未知不能当 0');
+  assert.strictEqual(noFree.verdict, 'unknown');
 });
 
 ok('自备货模式：包装 / 退货 / 退货运费照算', () => {
