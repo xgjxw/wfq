@@ -222,12 +222,30 @@ export interface BatchResult {
 //
 // 结构与 desktop/compare.cjs 的输出一一对应，界面不重算任何价格。
 
-/** 业务模式：一件代发（零货源）/ 自己囤货发货 */
+/** 业务模式：一件代发 / 自己囤货发货 */
 export type BusinessMode = 'dropship' | 'stock';
+
+/** 费率明细项：每一笔都要能说清来源（docs/37 G0-4） */
+export interface FeeRatePart {
+  name: string;
+  rate: number | null;
+  source?: string;
+  verifiedAt?: string;
+  note?: string;
+}
+
+/** v2：费率是对象，不再是裸数字；verified=false 表示没有一手来源 */
+export interface FeeRate {
+  rate: number | null;
+  verified: boolean;
+  parts: FeeRatePart[];
+  migratedFrom?: number;
+  migratedNote?: string;
+}
 
 export interface CompareAssumptions {
   mode?: BusinessMode;
-  feeRates: Record<string, number>;
+  feeRates: Record<string, FeeRate>;
   packaging: number;
   afterSalesRate: number;
   shippingPerUnit: number;

@@ -8,7 +8,7 @@ import { MatchBoard } from './MatchBoard';
 import { errorLine, humanizeError } from './errorText';
 import { MatchManager } from './MatchManager';
 import type { MatchPair } from './MatchBoard';
-import { FETCHABLE_PLATFORMS, platforms as platformMeta } from './domain';
+import { FETCHABLE_PLATFORMS, platforms as platformMeta, type FeeRatePart } from './domain';
 import type {
   BusinessMode, CollectResult, CompareAssumptions, CompareCandidate,
   CompareReport, ConfirmedGroup, ConfirmedReport, ConfirmedTarget, QuotaRow, SearchHistoryEntry,
@@ -26,14 +26,29 @@ import type {
  */
 
 const MODES: Array<{ id: BusinessMode; label: string; hint: string }> = [
-  { id: 'dropship', label: '一件代发（零货源）', hint: '供应商直接发货：运费、包装、售后都不计入成本' },
+  { id: 'dropship', label: '一件代发', hint: '供应商直接发货：运费、包装、售后都不计入成本' },
   { id: 'stock', label: '自己囤货发货', hint: '自己压货自己发：运费、包装、损耗都算成本' },
 ];
+
+/** 费率输入的悬浮说明：有明细就列明细，没明细就提醒按实际填 */
+function feeTitle(label: string, parts: FeeRatePart[]) {
+  if (!parts.length) return `${label}费率没有一手来源，请按你实际被扣的比例填`;
+  const lines = parts.map((x) => {
+    const pct = x.rate == null ? '（你填）' : `${(x.rate * 100).toFixed(2)}%`;
+    return `· ${x.name} ${pct}${x.note ? ` —— ${x.note}` : ''}`;
+  });
+  return [`${label}费率明细：`, ...lines].join(String.fromCharCode(10));
+}
 
 const DEFAULTS: CompareAssumptions = {
   mode: 'dropship',
   // 只有真实零售渠道才谈佣金；聚合站与批发站不在这里
-  feeRates: { taobao: 0.06, jd: 0.08, pdd: 0.01, douyin: 0.05 },
+  feeRates: {
+    taobao: { rate: 0.012, verified: true, parts: [] },
+    jd: { rate: 0.08, verified: false, parts: [] },
+    pdd: { rate: 0.01, verified: false, parts: [] },
+    douyin: { rate: 0.05, verified: false, parts: [] },
+  },
   packaging: 0,
   afterSalesRate: 0,
   shippingPerUnit: 0,
@@ -311,17 +326,34 @@ function AssumptionPanel({ value, onChange, onClose }: { value: CompareAssumptio
       <div style={{ marginTop: 14 }}>
         <div style={{ fontSize: 11.5, color: '#6b6c80', marginBottom: 6 }}>平台佣金率（%）· 按成交额抽成</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {Object.entries(value.feeRates).map(([id, rate]) => (
-            <label key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 9px', borderRadius: 8, border: '1px solid #e6e7ee', background: '#fff', fontSize: 12 }}>
-              <span style={{ color: platformMeta[id]?.color || '#7a7a8c' }}>{platformMeta[id]?.label || id}</span>
-              <input
-                type="number" step={0.5} value={String(Math.round(rate * 1000) / 10)}
-                onChange={(e) => onChange({ ...value, feeRates: { ...value.feeRates, [id]: Number(e.target.value) / 100 } })}
-                style={{ width: 52, padding: '3px 6px', borderRadius: 6, border: '1px solid #e6e7ee', fontSize: 12.5, textAlign: 'right' }}
-              />
-              <span style={{ color: '#9a9bab' }}>%</span>
-            </label>
-          ))}
+          {Object.entries(value.feeRates).map(([id, fee]) => {
+            const rate = typeof fee === 'number' ? fee : fee?.rate;
+            const verified = typeof fee === 'number' ? true : Boolean(fee?.verified);
+            const parts = (typeof fee === 'object' && fee && Array.isArray(fee.parts) ? fee.parts : []) as FeeRatePart[];
+            const label = platformMeta[id]?.label || id;
+            return (
+              <label
+                key={id}
+                title={feeTitle(label, parts)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 9px', borderRadius: 8, border: `1px solid ${verified ? '#e6e7ee' : '#f0d79b'}`, background: verified ? '#fff' : '#fffdf5', fontSize: 12 }}
+              >
+                <span style={{ color: platformMeta[id]?.color || '#7a7a8c' }}>{label}</span>
+                <input
+                  type="number" step={0.1} value={rate == null ? '' : String(Math.round(rate * 1000) / 10)}
+                  placeholder="你填"
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      feeRates: { ...value.feeRates, [id]: { rate: e.target.value === '' ? null : Number(e.target.value) / 100, verified: true, parts } },
+                    })
+                  }
+                  style={{ width: 52, padding: '3px 6px', borderRadius: 6, border: '1px solid #e6e7ee', fontSize: 12.5, textAlign: 'right' }}
+                />
+                <span style={{ color: '#9a9bab' }}>%</span>
+                {!verified && <span title="没有核实来源" style={{ color: '#a9751a', fontSize: 11 }}>未核实</span>}
+              </label>
+            );
+          })}
         </div>
       </div>
     </div>

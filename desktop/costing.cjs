@@ -1,5 +1,5 @@
 /**
- * 零货源测算 2.0（docs/32 §4 迭代 4）
+ * 一件代发测算 2.0（docs/32 §4 迭代 4）
  *
  * 两条硬约束（来自那一节的验收标准）：
  *   1. **未知项不出结论**：代发运费没填、成本拿不到 → 结论写「还不能定价」，绝不按 0 算。
@@ -27,9 +27,17 @@ const round2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.to
  * @param {'page'|'user'|'default'|'calc'|'unknown'} source
  * @param {string} [formula]
  */
-function figure(value, source, formula) {
+/**
+ * @param {number|null} value
+ * @param {'page'|'user'|'default'|'calc'|'unknown'|'na'} source
+ * @param {string} [formula]
+ * @param {{digits?: number}} [opts] `digits` 用来保住小数值的精度：
+ *   费率 0.012 如果按两位小数存会变成 0.01，界面显示对了、算出来的数却对不上。
+ */
+function figure(value, source, formula, opts = {}) {
+  const digits = typeof opts.digits === 'number' ? opts.digits : 2;
   return {
-    value: value == null ? null : round2(value),
+    value: value == null || !Number.isFinite(value) ? null : Number(value.toFixed(digits)),
     source, // page | user | default | calc | unknown | na（不适用）
     formula: formula || null,
     known: value != null && Number.isFinite(value),
@@ -108,8 +116,18 @@ function compute(source, listPrice, platform, assumptions) {
   const totalFig = totalCost != null ? figure(totalCost, 'calc', '到手成本 + 单件获客') : figure(null, 'unknown');
 
   const feeRate = typeof a.feeRate === 'number' ? a.feeRate : null;
-  const feeFig = feeRate != null ? figure(feeRate, from.feeRate || 'default', '平台佣金率（含支付通道费）') : figure(null, 'unknown');
+  // source 仍用 figure 的既有枚举（page/user/default/calc/unknown），
+  // 另加 verified 标记：false 表示这个费率没有一手来源，界面上要出黄条提醒
+  const feeVerified = from.feeRate === 'verified' || from.feeRate === 'user';
+  const feeFig = feeRate != null
+    ? figure(feeRate, feeVerified ? 'user' : 'default', '平台佣金率（含支付通道费）', { digits: 4 })
+    : figure(null, 'unknown');
+  if (feeRate != null) {
+    feeFig.verified = feeVerified;
+    feeFig.parts = Array.isArray(a.feeRateParts) ? a.feeRateParts : [];
+  }
   if (feeRate == null) notes.push('这个平台没有佣金口径，只能手动填售价');
+  else if (!feeVerified) notes.push(`费率 ${(feeRate * 100).toFixed(1)}% 未核实来源，结论可能偏差 —— 填你实际被扣的比例更准`);
 
   const price = typeof listPrice === 'number' && Number.isFinite(listPrice) ? listPrice : null;
   const sellFig = price != null ? figure(price, 'page', assumptions && assumptions.manualPrice ? '手动填写的售价' : '同款零售价（中位数）') : figure(null, 'unknown');

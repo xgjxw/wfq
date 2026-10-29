@@ -16,18 +16,17 @@
 'use strict';
 
 const priceParse = require('./price_parse.cjs');
+const { rateOf } = require('./assumptions.cjs');
 
 // ───────────────────────── 默认假设（界面上可改） ─────────────────────────
 
 const DEFAULT_ASSUMPTIONS = {
   // 平台佣金率（含支付通道费口径），**假设值，非平台实际费率**
+  // v2 起是 { rate, verified, parts } 结构，读的时候用 rateOf() 取数字（docs/37 G0-4）
   feeRates: {
-    taobao: 0.06,
-    jd: 0.08,
-    pdd: 0.01,
-    douyin: 0.05,
-    gwdang: 0.06,      // 购物党是聚合源，实际归属看卡片上的 mall
-    manmanbuy: 0.06,
+    ...require('./assumptions.cjs').DEFAULT_ASSUMPTIONS.feeRates,
+    gwdang: { rate: 0.012, verified: false, parts: [] },      // 购物党是聚合源，实际归属看卡片上的 mall
+    manmanbuy: { rate: 0.012, verified: false, parts: [] },
   },
   packaging: 1.0,        // 每件包装成本
   afterSalesRate: 0.07,  // 售后计提（按到手成本计）
@@ -75,7 +74,7 @@ const MODE_PRESETS = {
 };
 
 const MODE_LABELS = {
-  dropship: '一件代发（零货源）',
+  dropship: '一件代发',
   stock: '自己囤货发货',
 };
 
@@ -488,7 +487,7 @@ function computeCost(source, assumptions) {
  * @param {number} listPrice 该平台同款零售价的代表值（中位数）
  */
 function computePlan(platform, listPrice, cost, assumptions) {
-  const feeRate = assumptions.feeRates[platform];
+  const feeRate = rateOf(assumptions.feeRates, platform);
   if (feeRate == null) return null;
 
   const fee = round2(listPrice * feeRate);
@@ -564,7 +563,7 @@ function priceBand(prices) {
  * 某个零售平台的上架方案（三档情景）。
  */
 function computePlan(platform, bandOrPrice, cost, assumptions) {
-  const feeRate = assumptions.feeRates[platform];
+  const feeRate = rateOf(assumptions.feeRates, platform);
   if (feeRate == null) return null;
 
   // 兼容传单个价格：退化成「三档相同」，调用方做单点测算时不用自己造 band
@@ -687,7 +686,7 @@ function computeTarget(target, cost, assumptions) {
   if (!price) return null;
 
   if (isRetailPlatform(target.platform)) {
-    const feeRate = assumptions.feeRates[target.platform];
+    const feeRate = rateOf(assumptions.feeRates, target.platform);
     const plan = computePlan(target.platform, price, cost, assumptions);
     if (!plan) return null;
     return {

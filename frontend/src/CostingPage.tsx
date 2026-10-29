@@ -4,7 +4,7 @@ import { errorLine } from './errorText';
 import { Badge, Btn, MenuButton, Notice, PageHeading } from './components';
 
 /**
- * 零货源测算 2.0（docs/32 §4 迭代 4）
+ * 一件代发测算 2.0（docs/32 §4 迭代 4）
  *
  * 三条界面约束（计划原话）：
  *   1. 一屏出结论，页面标题就是那个问题（「这件能不能做、卖多少钱保本」）
@@ -147,16 +147,21 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
       const api = window.electronAPI?.cost;
       if (!api) return;
       try {
-        const next = await api.setAssumptions({ global: { [field]: value } });
+        // 费率不是全局假设，是按平台的 feeRates；用户填了就算「已确认」
+        const patch =
+          field === '__feeRate'
+            ? { feeRates: { [platform]: { rate: value / 100, verified: true, parts: [] } } }
+            : { global: { [field]: value } };
+        const next = await api.setAssumptions(patch);
         setAssumptions(next);
         setEditing(null);
         await compute();
-        notify(`已记住：${FIELD_LABEL[field] || field} = ${value}`);
+        notify(field === '__feeRate' ? `已记住：${platform} 费率 = ${value}%` : `已记住：${FIELD_LABEL[field] || field} = ${value}`);
       } catch (e) {
         notify(errorLine(e));
       }
     },
-    [compute, notify]
+    [compute, notify, platform]
   );
 
   const f = result?.figures || {};
@@ -261,6 +266,16 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <Badge tone={verdictTone as string}>{result ? (result.verdict === 'ok' ? '达标' : result.verdict === 'tight' ? '勉强' : result.verdict === 'bad' ? '不达标' : '还不能定价') : '测算中…'}</Badge>
           <strong style={{ fontSize: 15 }}>{result?.verdictText || '正在读取假设值…'}</strong>
+          {result?.figures?.feeRate && (result.figures.feeRate as any).verified === false && (
+            <span
+              title={(result.figures.feeRate as any).parts?.length
+                ? `默认费率组成：${(result.figures.feeRate as any).parts.map((x: any) => `${x.name} ${x.rate == null ? '你填' : `${(x.rate * 100).toFixed(2)}%`}`).join(' + ')}`
+                : '这个平台的费率没有一手来源'}
+              style={{ marginLeft: 'auto', fontSize: 11.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 999, padding: '1px 9px' }}
+            >
+              费率未核实 · 填你实际被扣的比例
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 14 }}>
@@ -355,7 +370,7 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
             const isDefault = fig.source === 'default';
             const editable = ['shipping', 'packaging', 'adCost', 'returnCost', 'feeRate'].includes(key);
             const assumptionField =
-              key === 'shipping' ? (result?.mode === 'dropship' ? 'dropshipShipping' : 'stockShipping') : key === 'packaging' ? 'packaging' : key === 'adCost' ? 'adCostPerUnit' : key === 'returnCost' ? 'returnRate' : null;
+              key === 'shipping' ? (result?.mode === 'dropship' ? 'dropshipShipping' : 'stockShipping') : key === 'packaging' ? 'packaging' : key === 'adCost' ? 'adCostPerUnit' : key === 'returnCost' ? 'returnRate' : key === 'feeRate' ? '__feeRate' : null;
 
             return (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #f6f6fa' }}>
@@ -384,7 +399,8 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
                       if (fig.source === 'na') return;
                       if (!editable || !assumptionField) return;
                       setEditing(key);
-                      setEditValue(String(fig.value ?? ''));
+                      // 费率存的是小数，编辑时用百分数，避免用户看到 0.012
+                      setEditValue(key === 'feeRate' ? String(Number(((fig.value ?? 0) * 100).toFixed(2))) : String(fig.value ?? ''));
                     }}
                     title={editable ? '点击修改并记住' : SOURCE_LABEL[fig.source]}
                     style={{
@@ -408,14 +424,20 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
                     padding: '0 6px',
                   }}
                 >
-                  {fig.source === 'na' ? '代发不承担' : SOURCE_LABEL[fig.source]}
-                  {fig.source === 'default' ? '·未确认' : ''}
+                  {fig.source === 'na'
+                    ? '代发不承担'
+                    : key === 'feeRate' && (fig as any).verified === false
+                      ? '照默认估算·未核实'
+                      : SOURCE_LABEL[fig.source]}
+                  {fig.source === 'default' && !(key === 'feeRate' && (fig as any).verified === false) ? '·未确认' : ''}
                 </span>
 
                 <span style={{ fontSize: 10.5, color: '#c0c1cc', flex: 1, minWidth: 0 }}>
                   {key === 'shipping' && fig.value === 0 && fig.source === 'default'
                     ? '一件代发默认 0（供应商直发）；要自己贴运费就点数字改'
-                    : fig.formula || ''}
+                    : key === 'feeRate'
+                      ? [...((fig as any).parts || []).map((x: any) => `${x.name} ${x.rate == null ? '你填' : `${(x.rate * 100).toFixed(2)}%`}`), fig.formula || ''].filter(Boolean).join(' + ')
+                      : fig.formula || ''}
                 </span>
               </div>
             );
@@ -454,6 +476,10 @@ export function CostingPage({ notify }: { notify: (msg: string) => void }) {
         口径说明：保本价 = 总成本 /（1 - 佣金率）；目标价 =（总成本 + 目标贡献）/（1 - 佣金率）；
         最大可承受获客 = 售价 - 佣金 - 到手成本。
         <ArrowRight size={11} style={{ verticalAlign: 'middle' }} /> 这里的「佣金率」是含支付通道费的估算，不是平台公布值。
+      </div>
+
+      <div style={{ fontSize: 11.5, color: '#8a8b9c', marginTop: 10, padding: '8px 10px', borderRadius: 10, background: '#f6f6fa', border: '1px solid #ececf3' }}>
+        本工具只帮你找货源、算成本；上架、下单请在平台官方渠道完成。
       </div>
     </div>
   );

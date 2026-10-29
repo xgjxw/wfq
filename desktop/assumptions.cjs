@@ -13,7 +13,8 @@ const fs = require('fs');
 const path = require('path');
 const PATHS = require('./paths.cjs');
 
-const SCHEMA_VERSION = 1;
+// v2：feeRates 从裸数字改成 { rate, verified, parts[] }（docs/37 G0-4）
+const SCHEMA_VERSION = 2;
 
 /**
  * 默认值：都能改。**标注 confirmed:false** 表示这是系统给的，不是用户确认过的，
@@ -41,14 +42,106 @@ const DEFAULT_ASSUMPTIONS = {
   adCostPerUnit: 3,
   // 目标单件贡献（低于它就算"勉强"）
   targetContribution: 5,
-  // 平台佣金率（含支付通道费口径）：**只保留能上架的渠道**
+  /**
+   * 平台佣金率（含支付通道费口径）：**只保留能上架的渠道**
+   *
+   * 每条是 { rate, verified, parts[] }：
+   *   rate     最终参与计算的总费率（null = 没有口径，不算）
+   *   verified 有没有一手来源核实过；false 时测算结论旁边要出黄条提醒
+   *   parts    费率明细（每项带来源链接和核实日期），点开能看「这 1.2% 是怎么来的」
+   *
+   * 为什么不是裸数字：以前淘宝写死 6%，算出来的贡献凭空少 4.8 个点，
+   * 而且界面上没有任何依据可查 —— 用户无从判断这个数对不对。
+   */
   feeRates: {
-    taobao: 0.06,
-    jd: 0.08,
-    pdd: 0.01,
-    douyin: 0.05,
+    taobao: {
+      rate: 0.012,
+      verified: true,
+      parts: [
+        {
+          name: '基础软件服务费',
+          rate: 0.006,
+          source: 'https://www.sohu.com/a/838902406_121814835',
+          verifiedAt: '2026-10-29',
+          note: '年确收成交额 ≤12 万全额返还；单笔子订单封顶 60 元（政策至 2026-11-30）',
+        },
+        {
+          name: '支付手续费',
+          rate: 0.006,
+          source: 'https://help.alipay.com',
+          verifiedAt: '2026-10-29',
+          note: '支付宝标准费率约 0.6%；花呗/信用卡分期更高，按自己的实际算',
+        },
+      ],
+    },
+    tmall: {
+      rate: null,
+      verified: false,
+      parts: [
+        { name: '基础软件服务费', rate: 0.006, source: 'https://www.sohu.com/a/838902406_121814835', verifiedAt: '2026-10-29', note: '同淘宝' },
+        { name: '支付手续费', rate: 0.006, source: 'https://help.alipay.com', verifiedAt: '2026-10-29', note: '同淘宝' },
+        { name: '类目软件服务费', rate: null, source: '', verifiedAt: '', note: '按类目不同（一般 2%~5%），你填实际数字' },
+      ],
+    },
+    jd: { rate: 0.08, verified: false, parts: [] },
+    pdd: { rate: 0.01, verified: false, parts: [] },
+    douyin: { rate: 0.05, verified: false, parts: [] },
   },
 };
+
+/** 老文件里的淘宝默认值（v1 时代写死 6%，没有任何来源） */
+const LEGACY_TAOBAO_RATE = 0.06;
+
+/**
+ * 把 feeRates 统一成 v2 形状。
+ *
+ * 老文件存的是裸数字（taobao: 0.06）。淘宝那个 0.06 是旧默认值，不是用户填的，
+ * 所以要换成新的 1.2%；其它平台如果是裸数字，当成「用户自己填的」（verified）。
+ */
+function normalizeFeeRates(raw) {
+  const out = {};
+  const src = raw && typeof raw === 'object' ? raw : {};
+  let changed = false;
+
+  for (const [id, def] of Object.entries(DEFAULT_ASSUMPTIONS.feeRates)) {
+    const v = src[id];
+    if (typeof v === 'number') {
+      changed = true;
+      if (id === 'taobao' && Math.abs(v - LEGACY_TAOBAO_RATE) < 1e-9) {
+        out[id] = { ...def, migratedFrom: v, migratedNote: '旧默认 6% 无来源，已换成 1.2%（0.6% 基础软件服务费 + 0.6% 支付手续费）' };
+      } else {
+        out[id] = { rate: v, verified: true, parts: [] };
+      }
+    } else if (v && typeof v === 'object') {
+      out[id] = { ...def, ...v };
+    } else {
+      out[id] = { ...def };
+    }
+  }
+
+  // 用户自己加的平台（理论上没有，但别丢）
+  for (const [id, v] of Object.entries(src)) {
+    if (id in out) continue;
+    changed = true;
+    out[id] = typeof v === 'number' ? { rate: v, verified: true, parts: [] } : v;
+  }
+  return { feeRates: out, changed };
+}
+
+/** 写进来的一条费率：数字当成「用户填的（已确认）」，对象原样保留 */
+function normalizeFeeRateInput(v) {
+  if (typeof v === 'number') return { rate: v, verified: true, parts: [] };
+  if (v && typeof v === 'object') return { ...v, verified: v.verified !== false };
+  return v;
+}
+
+/** 取费率数字，兼容裸数字与对象两种形状 */
+function rateOf(feeRates, platform) {
+  const v = feeRates ? feeRates[platform] : null;
+  if (typeof v === 'number') return v;
+  if (v && typeof v === 'object' && typeof v.rate === 'number') return v.rate;
+  return null;
+}
 
 /** 能上架的渠道（拼多多/抖音默认"手动填价"，不算佣金自动推） */
 const SELLABLE_PLATFORMS = ['taobao', 'jd', 'pdd', 'douyin'];
@@ -74,19 +167,31 @@ function defaultsFor() {
 
 function read(dataDir) {
   const base = defaultsFor();
+  let raw = null;
   try {
-    const raw = JSON.parse(fs.readFileSync(file(dataDir), 'utf8'));
-    return {
-      ...base,
-      ...raw,
-      global: { ...base.global, ...(raw.global || {}) },
-      byPlatform: raw.byPlatform || {},
-      feeRates: { ...base.feeRates, ...(raw.feeRates || {}) },
-      confirmed: Array.isArray(raw.confirmed) ? raw.confirmed : [],
-    };
-  } catch (e) {
+    raw = JSON.parse(fs.readFileSync(file(dataDir), 'utf8'));
+  } catch {
     return base;
   }
+  const normalized = normalizeFeeRates(raw.feeRates);
+  const store = {
+    ...base,
+    ...raw,
+    schemaVersion: SCHEMA_VERSION,
+    global: { ...base.global, ...(raw.global || {}) },
+    byPlatform: raw.byPlatform || {},
+    feeRates: normalized.feeRates,
+    confirmed: Array.isArray(raw.confirmed) ? raw.confirmed : [],
+  };
+  // 老文件里的裸数字只迁移一次，避免每次读都重算、也避免用户看不出改过
+  if (normalized.changed || raw.schemaVersion !== SCHEMA_VERSION) {
+    try {
+      fs.writeFileSync(file(dataDir), JSON.stringify(store, null, 2), 'utf8');
+    } catch {
+      /* 写不进去也照常返回迁移后的内存值 */
+    }
+  }
+  return store;
 }
 
 function write(patch, dataDir) {
@@ -95,7 +200,12 @@ function write(patch, dataDir) {
     ...current,
     global: { ...current.global, ...(patch.global || {}) },
     byPlatform: { ...current.byPlatform, ...(patch.byPlatform || {}) },
-    feeRates: { ...current.feeRates, ...(patch.feeRates || {}) },
+    feeRates: {
+      ...current.feeRates,
+      ...Object.fromEntries(
+        Object.entries(patch.feeRates || {}).map(([id, v]) => [id, normalizeFeeRateInput(v)])
+      ),
+    },
     confirmed: Array.isArray(patch.confirmed) ? patch.confirmed : current.confirmed,
     updatedAt: new Date().toISOString(),
   };
@@ -133,14 +243,20 @@ function effective(platform, dataDir) {
   }
 
   out.mode = platform && store.byPlatform && store.byPlatform[platform] && store.byPlatform[platform].mode ? store.byPlatform[platform].mode : 'dropship';
-  out.feeRate = store.feeRates[platform] != null ? store.feeRates[platform] : null;
-  source.feeRate = store.feeRates[platform] != null ? 'default' : 'unknown';
+  const fee = store.feeRates[platform];
+  out.feeRate = rateOf(store.feeRates, platform);
+  out.feeRateVerified = Boolean(fee && typeof fee === 'object' && fee.verified);
+  out.feeRateParts = (fee && typeof fee === 'object' && Array.isArray(fee.parts)) ? fee.parts : [];
+  source.feeRate = out.feeRate == null ? 'unknown' : out.feeRateVerified ? 'verified' : 'unverified';
   return { values: out, source, sellable: SELLABLE_PLATFORMS.includes(platform), manualPrice: MANUAL_PRICE_PLATFORMS.includes(platform) };
 }
 
 module.exports = {
   SCHEMA_VERSION,
   DEFAULT_ASSUMPTIONS,
+  normalizeFeeRates,
+  normalizeFeeRateInput,
+  rateOf,
   SELLABLE_PLATFORMS,
   MANUAL_PRICE_PLATFORMS,
   FIELDS,

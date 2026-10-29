@@ -3,9 +3,9 @@
 /**
  * 货源标记库
  *
- * 「货源」不是平台角色，而是**人工指定**的：同一条商品可以是某个 1688 offer，
- * 也可以是别的平台的便宜货。1688 内部同样可能撞同款 —— 所以不能用
- * 「platform === '1688'」来判定谁是货源。
+ * 红线（docs/36 §2、docs/37 G0-3）：**货源只能来自 1688**。
+ * 淘宝、京东、拼多多这些是零售渠道，它们的价格是「售价参考」，不是进货成本。
+ * 以前允许把任意平台标成货源，等于允许把零售价当进价算利润 —— 会算出假利润。
  *
  * 存 data/sources.json：{ "platform:itemId": { platform, itemId, title, note, markedAt } }
  */
@@ -17,17 +17,39 @@ const PATHS = require('./paths.cjs');
 
 const STORE_PATH = path.join(PATHS.DATA, 'sources.json');
 
+/** 唯一允许作为货源的平台（红线，见 docs/36 §2） */
+const SOURCE_PLATFORMS = ['1688'];
+
 function key(platform, itemId) {
   return `${platform}:${itemId}`;
 }
 
 function load() {
+  let data = {};
   try {
-    const data = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    data = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
   } catch {
     return {};
   }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+
+  // 老数据里可能有非 1688 的货源（当时允许任意平台）。读的时候跳过，
+  // 不静默当成进货价用；清掉一次就不再重复告警。
+  const kept = {};
+  const dropped = [];
+  for (const [k, v] of Object.entries(data)) {
+    if (v && SOURCE_PLATFORMS.includes(v.platform)) kept[k] = v;
+    else dropped.push(k);
+  }
+  if (dropped.length) {
+    try {
+      console.warn(`[sources] 跳过 ${dropped.length} 条非 1688 货源（货源只能来自 1688）：${dropped.slice(0, 5).join(', ')}`);
+      save(kept);
+    } catch {
+      /* 写不进去也照常返回过滤后的结果 */
+    }
+  }
+  return kept;
 }
 
 function save(store) {
@@ -38,6 +60,13 @@ function save(store) {
 /** 标记为货源（幂等） */
 function mark(item, note = '') {
   if (!item || !item.platform || !item.itemId) return { ok: false, reason: '缺少 platform/itemId' };
+  if (!SOURCE_PLATFORMS.includes(item.platform)) {
+    return {
+      ok: false,
+      reason: `货源只能来自 1688；${item.platform} 是零售渠道，只能当售价参考`,
+      code: 'platform-not-source',
+    };
+  }
   const store = load();
   const k = key(item.platform, item.itemId);
 
@@ -95,4 +124,4 @@ function stats() {
   return { total: rows.length, path: STORE_PATH };
 }
 
-module.exports = { STORE_PATH, key, load, save, mark, unmark, list, has, stats };
+module.exports = { STORE_PATH, SOURCE_PLATFORMS, key, load, save, mark, unmark, list, has, stats };

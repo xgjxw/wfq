@@ -10,7 +10,7 @@ import { platforms as platformMeta, platformKind } from './domain';
 /**
  * 人工同款核对台
  *
- * 规则由人来定：货源由人标（任意平台，1688 内部撞同款同样适用），
+ * 规则由人来定：货源由人标，但**只能标 1688**（红线：零售价不是进价），
  * 对比项由人勾。没核对过的两条商品默认不是同款。
  *
  * 为「看得快、点得快」而设计：
@@ -455,7 +455,7 @@ export function MatchBoard({
         <Link2 size={16} color="#7d6bf5" />
         <strong style={{ fontSize: 14 }}>第 2 步 · 人工核对</strong>
         <span style={{ fontSize: 11.5, color: '#9a9bab' }}>
-          右键任意商品「标为货源」→ 右边勾选同款对比项
+          右键 1688 商品「标为货源」→ 右边勾选同款对比项（淘宝/京东只能当售价）
         </span>
         <span style={{ fontSize: 11, color: '#b8b9c6' }}>
           J/K 切换 · Enter 同款 · Esc 否决 · 空格 大图
@@ -724,13 +724,22 @@ export function MatchBoard({
                       </div>
 
                       <button
-                        title={isSource ? '取消货源标记' : '标为货源（也可右键）'}
+                        title={
+                          isSource
+                            ? '取消货源标记'
+                            : r.platform === '1688'
+                              ? '标为货源（也可右键）'
+                              : '只有 1688 能当货源；这个价格只能当售价参考'
+                        }
+                        disabled={!isSource && r.platform !== '1688'}
                         onClick={() => (isSource ? onUnmarkSource(r) : onMarkSource(r))}
                         style={{
                           ...btn,
                           border: `1px solid ${isSource ? '#f0d79b' : '#e6e7ee'}`,
                           background: isSource ? '#fff3d1' : '#fff',
                           color: isSource ? '#a9751a' : '#b8b9c6',
+                          opacity: !isSource && r.platform !== '1688' ? 0.45 : 1,
+                          cursor: !isSource && r.platform !== '1688' ? 'not-allowed' : 'pointer',
                         }}
                       >
                         <Star size={15} fill={isSource ? '#f0b429' : 'none'} />

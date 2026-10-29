@@ -605,6 +605,11 @@ app.whenReady().then(async () => {
           { platform: String(platform), itemId: String(itemId), title: hit ? hit.title : '', url: hit ? hit.url : '', image: hit ? hit.image : '' },
           String(flag('note') || '')
         );
+        if (!r.ok) {
+          console.error(`没有标成货源：${r.reason}`);
+          process.exitCode = 2;
+          return;
+        }
         console.log(`已标为货源：${r.key}${hit ? '  ' + String(hit.title).slice(0, 40) : ''}`);
       } else {
         const r = sourceStore.unmark(String(platform), String(itemId));

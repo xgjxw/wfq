@@ -34,6 +34,66 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: 'default', label: '原始顺序' },
 ];
 
+// ── 货源 / 售价参考的挑选规则（docs/37 G0-1、G0-2）─────────────────────────
+//
+// 红线：**货源只能来自 1688**。淘宝、京东是零售渠道，它们的价格是售价参考，
+// 不是进货成本。以前拿「组内最低价」当货源，等于允许拿零售价当进价 —— 会算出假利润。
+
+/** 可以拿来当售价参考的渠道（能上架、费率有口径） */
+const RETAIL_FOR_MEDIAN = ['taobao', 'jd'];
+/** 聚合比价站：只能看市场行情，不参与价差计算 */
+const AGGREGATOR_PLATFORMS = ['gwdang', 'manmanbuy'];
+
+function medianOf(nums: number[]): number | null {
+  const arr = nums.filter((n) => typeof n === 'number' && Number.isFinite(n)).sort((a, b) => a - b);
+  if (!arr.length) return null;
+  const mid = Math.floor(arr.length / 2);
+  return arr.length % 2 ? arr[mid] : Number(((arr[mid - 1] + arr[mid]) / 2).toFixed(2));
+}
+
+/**
+ * 从一组商品里挑「货源」与「售价参考」。
+ *
+ * - 货源：1688 条目里可比价最低的那条（没有 1688 就是 null，不许拿零售当货源）
+ * - 售价参考：淘宝/京东可比价的**中位数**，平台取中位数那一条（不再是「最贵那条 + 写死淘宝」）
+ * - 比价站：单独作为「市场参考」，不参与价差
+ */
+function pickSourceAndRetail(items: ShapedItem[]) {
+  const priced = items.filter((x) => typeof x.comparablePrice === 'number' && Number.isFinite(x.comparablePrice));
+  const sources = priced
+    .filter((x) => x.platform === '1688')
+    .sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number));
+  const source = sources[0] || null;
+
+  const rest = priced.filter((x) => x !== source);
+  const sellable = rest.filter((x) => RETAIL_FOR_MEDIAN.includes(x.platform));
+  const aggregates = rest.filter((x) => AGGREGATOR_PLATFORMS.includes(x.platform));
+  const others = rest.filter((x) => !RETAIL_FOR_MEDIAN.includes(x.platform) && !AGGREGATOR_PLATFORMS.includes(x.platform));
+
+  const prices = sellable.map((x) => x.comparablePrice as number).sort((a, b) => a - b);
+  const median = medianOf(prices);
+  // 平台取「中位数那一条」，保证带过去的售价和平台是同一个商品
+  const medianItem =
+    median == null
+      ? null
+      : sellable.reduce<ShapedItem | null>((best, it) => {
+          const d = Math.abs((it.comparablePrice as number) - median);
+          const bd = best == null ? Infinity : Math.abs((best.comparablePrice as number) - median);
+          return d < bd ? it : best;
+        }, null);
+
+  return {
+    source,
+    sellable,
+    aggregates,
+    others,
+    median,
+    medianItem,
+    min: prices.length ? prices[0] : null,
+    max: prices.length ? prices[prices.length - 1] : null,
+  };
+}
+
 function fmtTime(iso?: string) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -1138,34 +1198,42 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                         onToggle={() => toggleGroup(g.key)}
                         onCompare={goCompare}
                         onInspect={() => setInspect({ title: g.title, items })}
-                        onCost={() => {
-                          // 货源 = 组内可比价最低那条；售价参考 = 其余平台可比价中位数
-                          const sorted = [...items].filter((x) => typeof x.comparablePrice === 'number').sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number));
-                          const source = sorted[0] || items[0];
-                          const rest = sorted.slice(1);
-                          const retailMedian = rest.length
-                            ? rest.map((x) => x.comparablePrice as number).sort((a, b) => a - b)[Math.floor(rest.length / 2)]
-                            : null;
-                          try {
-                            localStorage.setItem(
-                              'wfq.cost.carry',
-                              JSON.stringify({
-                                title: g.title,
-                                platform: 'taobao',
-                                source: {
-                                  price: typeof source?.comparablePrice === 'number' ? source.comparablePrice : null,
-                                  shipping: source && source.shipping ? (source.shipping.included ? 0 : source.shipping.value) : undefined,
-                                },
-                                listPrice: retailMedian,
-                                itemIds: items.map((x) => `${x.platform}:${x.itemId}`),
-                                at: Date.now(),
-                              })
-                            );
-                          } catch {
-                            /* 忽略 */
-                          }
-                          window.location.hash = 'costing';
-                        }}
+                        onCost={(() => {
+                          const picked = pickSourceAndRetail(items);
+                          // 红线：没有 1688 货源就不给测算 —— 这组只能当售价参考
+                          if (!picked.source) return undefined;
+                          return () => {
+                            try {
+                              localStorage.setItem(
+                                'wfq.cost.carry',
+                                JSON.stringify({
+                                  title: g.title,
+                                  // 平台跟着售价参考那条走，不再写死淘宝
+                                  platform: picked.medianItem?.platform || 'taobao',
+                                  source: {
+                                    price: picked.source?.comparablePrice ?? null,
+                                    platform: picked.source?.platform || '1688',
+                                    shipping:
+                                      picked.source && picked.source.shipping
+                                        ? picked.source.shipping.included
+                                          ? 0
+                                          : picked.source.shipping.value
+                                        : undefined,
+                                  },
+                                  listPrice: picked.median,
+                                  itemIds: items.map((x) => `${x.platform}:${x.itemId}`),
+                                  at: Date.now(),
+                                })
+                              );
+                            } catch {
+                              /* 忽略 */
+                            }
+                            window.location.hash = 'costing';
+                          };
+                        })()}
+                        costDisabledReason={
+                          pickSourceAndRetail(items).source ? undefined : '这组没有 1688 货源，只能当售价参考'
+                        }
                       >
                         {items.map((item, i) => (
                           <ItemRow
@@ -1299,32 +1367,40 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             : view === 'source'
               ? (() => {
                   // 货源 → 零售：只关心「一个平台便宜、另一个平台能卖」的组
-                  const SOURCE_PLATFORMS = ['1688'];
                   const groups = sameItemGroups || [];
                   const picked = groups
                     .map((g) => {
-                      const items = g.items.filter((it) => typeof it.comparablePrice === 'number');
-                      if (items.length < 2) return null;
-                      const sorted = [...items].sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number));
-                      const cheapest = sorted[0];
-                      const rest = sorted.slice(1);
-                      const hasSource = SOURCE_PLATFORMS.includes(cheapest.platform) || rest.some((r) => SOURCE_PLATFORMS.includes(r.platform));
-                      if (!hasSource) return null;
-                      const source = SOURCE_PLATFORMS.includes(cheapest.platform)
-                        ? cheapest
-                        : rest.find((r) => SOURCE_PLATFORMS.includes(r.platform)) || cheapest;
-                      const retail = sorted.filter((it) => it !== source);
-                      if (!retail.length) return null;
-                      const bestRetail = retail[retail.length - 1]; // 最贵的那个 = 卖价上限
-                      const spread = Number(((bestRetail.comparablePrice as number) / (source.comparablePrice as number)).toFixed(2));
-                      return { key: g.key, source, retail, bestRetail, spread, confidence: g.confidence, title: g.title };
+                      const r = pickSourceAndRetail(g.items);
+                      // 红线：没有 1688 货源就不算「货源→零售」；售价参考必须有淘宝/京东的中位数
+                      if (!r.source || r.median == null || !r.medianItem) return null;
+                      const sourcePrice = r.source.comparablePrice as number;
+                      // 价差给区间：最低零售价 → 中位数（不再只拿「最贵那条」当卖价）
+                      const lowSpread = r.min != null ? Number((r.min / sourcePrice).toFixed(2)) : null;
+                      const midSpread = Number((r.median / sourcePrice).toFixed(2));
+                      return {
+                        key: g.key,
+                        source: r.source,
+                        sellable: r.sellable,
+                        aggregates: r.aggregates,
+                        others: r.others,
+                        median: r.median,
+                        medianItem: r.medianItem,
+                        lowSpread,
+                        midSpread,
+                        confidence: g.confidence,
+                        title: g.title,
+                      };
                     })
                     .filter(Boolean) as Array<{
                       key: string;
                       source: ShapedItem;
-                      retail: ShapedItem[];
-                      bestRetail: ShapedItem;
-                      spread: number;
+                      sellable: ShapedItem[];
+                      aggregates: ShapedItem[];
+                      others: ShapedItem[];
+                      median: number;
+                      medianItem: ShapedItem;
+                      lowSpread: number | null;
+                      midSpread: number;
                       confidence: number;
                       title: string;
                     }>;
@@ -1344,15 +1420,18 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                   }
 
                   return picked
-                    .sort((a, b) => b.spread - a.spread)
+                    .sort((a, b) => b.midSpread - a.midSpread)
                     .map((row) => (
                       <div key={row.key} className="card" style={{ padding: 12, marginBottom: 10 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-                          <strong style={{ fontSize: 13.5, maxWidth: 460, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <strong style={{ fontSize: 13.5, maxWidth: 430, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {row.title}
                           </strong>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 999, padding: '0 7px' }}>
-                            价差 {row.spread}×
+                          <span
+                            title={`售价按${row.medianItem.platform === 'jd' ? '京东' : '淘宝'}中位数 ¥${row.median.toFixed(2)} 计算；区间下限是这批里最低的零售价`}
+                            style={{ fontSize: 11, fontWeight: 700, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 999, padding: '0 7px' }}
+                          >
+                            价差 {row.lowSpread != null && row.lowSpread !== row.midSpread ? `${row.lowSpread}–${row.midSpread}×` : `${row.midSpread}×`}
                           </span>
                           <span style={{ fontSize: 11, color: '#8a8b9c' }}>可信 {Math.round((row.confidence || 0) * 100)}%</span>
                           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -1364,9 +1443,15 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                                     'wfq.cost.carry',
                                     JSON.stringify({
                                       title: row.title,
-                                      platform: 'taobao',
-                                      source: { price: row.source.comparablePrice, shipping: row.source.shipping ? (row.source.shipping.included ? 0 : row.source.shipping.value) : undefined },
-                                      listPrice: row.bestRetail.comparablePrice,
+                                      // 平台跟着中位数那条走，不再写死淘宝
+                                      platform: row.medianItem.platform,
+                                      source: {
+                                        price: row.source.comparablePrice,
+                                        platform: row.source.platform,
+                                        shipping: row.source.shipping ? (row.source.shipping.included ? 0 : row.source.shipping.value) : undefined,
+                                      },
+                                      // 售价用中位数，不用最贵那条
+                                      listPrice: row.median,
                                       at: Date.now(),
                                     })
                                   );
@@ -1386,7 +1471,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
                         <div style={{ display: 'flex', gap: 10, alignItems: 'stretch', flexWrap: 'wrap' }}>
                           <div style={{ flex: '0 0 260px', background: '#f2fbf6', border: '1px solid #cdeadd', borderRadius: 10, padding: 9 }}>
-                            <div style={{ fontSize: 11, color: '#127a45', fontWeight: 600, marginBottom: 4 }}>货源 · 便宜的一头</div>
+                            <div style={{ fontSize: 11, color: '#127a45', fontWeight: 600, marginBottom: 4 }}>货源 · 1688 代发价</div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                               <Platform name={row.source.platform} compact />
                               <strong className="num" style={{ fontSize: 16 }}>¥{row.source.comparablePrice?.toFixed(2)}</strong>
@@ -1395,19 +1480,36 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           </div>
 
                           <div style={{ flex: 1, minWidth: 260 }}>
-                            <div style={{ fontSize: 11, color: '#a13a1c', fontWeight: 600, marginBottom: 4 }}>零售 · 能卖的一头</div>
-                            {row.retail.map((r) => {
+                            <div style={{ fontSize: 11, color: '#a13a1c', fontWeight: 600, marginBottom: 4 }}>
+                              售价参考 · 淘宝/京东中位数 ¥{row.median.toFixed(2)}
+                            </div>
+                            {row.sellable.map((r) => {
                               const p = r.comparablePrice as number;
                               const sp = Number((p / ((row.source.comparablePrice as number) || 1)).toFixed(2));
+                              const isMedian = r === row.medianItem;
                               return (
-                                <div key={`${r.platform}:${r.itemId}`} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0', fontSize: 12.5 }}>
+                                <div key={`${r.platform}:${r.itemId}`} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0', fontSize: 12.5, fontWeight: isMedian ? 600 : 400 }}>
                                   <Platform name={r.platform} compact />
                                   <strong className="num">¥{p.toFixed(2)}</strong>
                                   <span style={{ color: sp >= 2 ? '#127a45' : '#8a8b9c' }}>×{sp}</span>
-                                  <span style={{ color: '#a0a1ad', fontSize: 11.5, maxWidth: 340, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
+                                  {isMedian && <span style={{ fontSize: 10.5, color: '#4b3fd0', background: '#f0eeff', borderRadius: 999, padding: '0 6px' }}>算这个</span>}
+                                  <span style={{ color: '#a0a1ad', fontSize: 11.5, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
                                 </div>
                               );
                             })}
+
+                            {(row.others.length > 0 || row.aggregates.length > 0) && (
+                              <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px dashed #f0f0f6', fontSize: 11.5, color: '#8a8b9c' }}>
+                                {row.others.length > 0 && (
+                                  <div>其它渠道（手动填价，不参与中位数）：{row.others.map((o) => `${o.platform === 'pdd' ? '拼多多' : o.platform === 'douyin' ? '抖音' : o.platform} ¥${(o.comparablePrice as number).toFixed(2)}`).join(' · ')}</div>
+                                )}
+                                {row.aggregates.length > 0 && (
+                                  <div title="购物党/慢慢买是聚合比价站，价格来自别处，不能当售价参考">
+                                    市场参考（比价站，不算价差）：{row.aggregates.map((o) => `${o.platform === 'gwdang' ? '购物党' : o.platform === 'manmanbuy' ? '慢慢买' : o.platform} ¥${(o.comparablePrice as number).toFixed(2)}`).join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

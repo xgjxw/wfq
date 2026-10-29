@@ -40,6 +40,41 @@ ok('拼多多/抖音标记为手动填价', () => {
   assert.strictEqual(assumptions.effective('taobao', tmp).manualPrice, false);
 });
 
+// ── 费率口径（docs/37 G0-4/5/6）──
+ok('淘宝费率是 1.2% 且带明细和来源', () => {
+  const e = assumptions.effective('taobao', tmp);
+  assert.strictEqual(Number((e.values.feeRate * 100).toFixed(2)), 1.2);
+  assert.strictEqual(e.values.feeRateVerified, true);
+  assert.ok(e.values.feeRateParts.length >= 2, '要能看到 0.6% + 0.6% 的明细');
+  assert.ok(e.values.feeRateParts.every((p) => p.name), '每项都要有名字');
+});
+
+ok('没有一手来源的平台标未核实，结论里要提醒', () => {
+  const e = assumptions.effective('jd', tmp);
+  assert.strictEqual(e.values.feeRateVerified, false);
+  const r = costing.compute({ price: 20, shipping: 6 }, 50, 'jd', e);
+  assert.strictEqual(r.figures.feeRate.verified, false);
+  assert.ok(r.notes.some((n) => n.includes('未核实')), '未核实必须写进备注');
+});
+
+ok('老文件里的 6%（旧默认值）迁移成 1.2%', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-fee-'));
+  fs.writeFileSync(path.join(dir, 'assumptions.json'), JSON.stringify({ global: { dropshipShipping: 0 }, feeRates: { taobao: 0.06 } }), 'utf8');
+  const store = assumptions.read(dir);
+  assert.strictEqual(Number((store.feeRates.taobao.rate * 100).toFixed(2)), 1.2);
+  assert.strictEqual(store.feeRates.taobao.migratedFrom, 0.06);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+ok('用户自己填的费率不会被迁移覆盖', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-fee2-'));
+  fs.writeFileSync(path.join(dir, 'assumptions.json'), JSON.stringify({ global: {}, feeRates: { taobao: 0.055 } }), 'utf8');
+  const store = assumptions.read(dir);
+  assert.strictEqual(store.feeRates.taobao.rate, 0.055, '用户填的 5.5% 要保住');
+  assert.strictEqual(store.feeRates.taobao.verified, true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // ── costing：正常情况 ──
 const eff = assumptions.effective('taobao', tmp);
 

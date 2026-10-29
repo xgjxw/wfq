@@ -17,7 +17,7 @@ import { SettingsPage } from './SettingsPage';
 /**
  * 导航（V2 迭代 2）：查价 / 关注 / 设置。
  * 「智能比价」不再占导航位 —— 从查价结果点「去比价」进入，旧地址 #compare 仍然直达。
- * 没做完的页面（今日 / 零货源测算 / 大促）先不显示。
+ * 没做完的页面（今日 / 一件代发测算 / 大促）先不显示。
  */
 const navigation = [
   { id: 'today' as const, name: '今日', english: 'Today', icon: Home },

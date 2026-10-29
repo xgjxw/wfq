@@ -83,3 +83,19 @@ describe('数字排版', () => {
     }
   });
 });
+
+describe('合规用词', () => {
+  // 「无货源 / 零货源」在平台规则里是违规名词（抖店《商家违规行为管理总则》），
+  // 产品里统一叫「一件代发」。这条闸门防止改代码时把词又带回来。
+  it('源码里不出现「零货源」「无货源」', () => {
+    const bad = ['零货源', '无货源'];
+    const offenders: string[] = [];
+    for (const f of [...files, ...readdirSync(SRC).filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts'))]) {
+      const src = read(f);
+      for (const w of bad) {
+        if (src.includes(w)) offenders.push(`${f}: ${w}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
