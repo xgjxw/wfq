@@ -1,0 +1,770 @@
+{
+  "offerId": "788355195087",
+  "samples": {
+    "freightInfo": {
+      "unitWeight": 0,
+      "freightDiagnosisResultModel": {
+        "showFreightBenefitTag": false,
+        "offerId": 788355195087
+      },
+      "freeEndAmount": -1,
+      "deliveryLimit": 2,
+      "officialLogistics": false,
+      "marketingFreePostage": false,
+      "locationDivisionCode": "430104",
+      "deliveryFulfillmentSolution": {
+        "offerId": 788355195087
+      },
+      "subTemplateId": 20402928,
+      "logisticsText": "承诺48小时发货",
+      "deliveryFee": {
+        "name": "TEMPLATED"
+      },
+      "freeDeliverFee": false,
+      "location": "湖南省长沙市",
+      "locationCode": "35070035",
+      "totalCost": 3.5,
+      "skuWeight": {
+        "5382768277618": 0.275,
+        "5382768277619": 0.468,
+        "5382768277616": 0.935,
+        "5382768277617": 0.209,
+        "5382768277614": 0.428,
+        "5382768277615": 0.519
+      }
+    },
+    "consign": {
+      "fields": {
+        "uiType": "od_consign",
+        "label": "分销组件"
+      },
+      "id": "consign",
+      "meta": {},
+      "position": "body",
+      "tag": "consign",
+      "type": "od_consign"
+    },
+    "unitWeight": 0,
+    "packScale": [
+      {
+        "volume": 730.8,
+        "sku1": "【大号磁力】中国拼图｜420*290mm",
+        "length": 42,
+        "width": 29,
+        "weight": 428,
+        "skuId": 5382768277614,
+        "height": 0.6
+      },
+      {
+        "volume": 730.8,
+        "sku1": "【大号磁力】世界拼图｜420*290mm",
+        "length": 42,
+        "width": 29,
+        "weight": 519,
+        "skuId": 5382768277615,
+        "height": 0.6
+      },
+      {
+        "volume": 1461.6,
+        "sku1": "【大号磁力套装】中国拼图+世界拼图",
+        "length": 42,
+        "width": 29,
+        "weight": 935,
+        "skuId": 5382768277616,
+        "height": 1.2
+      },
+      {
+        "volume": 356.7,
+        "sku1": "【中号磁力】中国拼图｜290*205mm",
+        "length": 29,
+        "width": 20.5,
+        "weight": 209,
+        "skuId": 5382768277617,
+        "height": 0.6
+      },
+      {
+        "volume": 356.7,
+        "sku1": "【中号磁力】世界拼图｜290*205mm",
+        "length": 29,
+        "width": 20.5,
+        "weight": 275,
+        "skuId": 5382768277618,
+        "height": 0.6
+      },
+      {
+        "volume": 713.4,
+        "sku1": "【中号磁力套装】中国拼图+世界拼图",
+        "length": 29,
+        "width": 20.5,
+        "weight": 468,
+        "skuId": 5382768277619,
+        "height": 1.2
+      }
+    ],
+    "priceModel": {
+      "originalPriceDisplay": "6.90-25.80",
+      "originalPrices": [
+        {
+          "displayStyle": "line_price",
+          "price": "6.90",
+          "beginAmount": 1
+        },
+        {
+          "displayStyle": "line_price",
+          "price": "25.80",
+          "beginAmount": 1
+        }
+      ],
+      "priceDisplayType": "skuPrice",
+      "currentPrices": [
+        {
+          "price": "6.90",
+          "beginAmount": 1
+        },
+        {
+          "price": "25.80",
+          "beginAmount": 1
+        }
+      ],
+      "onePiecePriceExp": false,
+      "priceLabel": ""
+    },
+    "finalPrice": 1
+  },
+  "priceish": [
+    [
+      "data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      false
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.marketingFreePostage",
+      false
+    ],
+    [
+      "data.mainPrice.fields.wholesalePriceQualified",
+      true
+    ],
+    [
+      "data.mainPrice.fields.isBmPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isVipPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.discountPrice",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.price",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.discountPrice",
+      "7.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.price",
+      "7.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.discountPrice",
+      "15.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.price",
+      "15.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.price",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.discountPrice",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMaxPrice",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerBeginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceDisplay",
+      "6.90-25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMinPrice",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.priceBeforeText",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPrivatePrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originPriceType",
+      "skuPrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPriceDisplay",
+      "6.90-25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.1.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceDisplayType",
+      "skuPrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.1.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.onePiecePriceExp",
+      false
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceLabel",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPlusPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.beginAmount",
+      "1"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.1.beginAmount",
+      "1"
+    ]
+  ],
+  "signals": [
+    [
+      "data.shippingServices.fields.showFreightBenefitTag",
+      ""
+    ],
+    [
+      "data.shippingServices.fields.price",
+      "6.90"
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      false
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.marketingFreePostage",
+      false
+    ],
+    [
+      "data.submitOrder.fields.isPricePrivate",
+      false
+    ],
+    [
+      "data.gallery.fields.consignAiMate",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.abTestInfo.abTestValueInfo.standard_offer_price_power_replace",
+      "2"
+    ],
+    [
+      "data.Root.fields.dataJson.abTestInfo.abTestValueInfo.zeus_gyp_onhand_price",
+      "1"
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.isConsignMarketOffer",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.hasFreightTemplate",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.isTbDistributionOffer",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.isCBDistribution",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.isDistributionPriceUpgrade",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.canIgnoreConsignRelation",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.onePiecePrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.hasConsignReation",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.isPricePrivate",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.orderParamModel.orderParam.skuParam.skuPriceType",
+      "skuPrice"
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.isConsignMarketOffer",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.isDistribution",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.hasBusinessPrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.hasJoinBusinessPrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】世界拼图｜290*205mm.discountPrice",
+      "6.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】世界拼图｜290*205mm.price",
+      "6.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】世界拼图｜290*205mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】世界拼图｜290*205mm.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】中国拼图｜290*205mm.discountPrice",
+      "7.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】中国拼图｜290*205mm.price",
+      "7.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】中国拼图｜290*205mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力】中国拼图｜290*205mm.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】中国拼图｜420*290mm.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】中国拼图｜420*290mm.price",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】中国拼图｜420*290mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】中国拼图｜420*290mm.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力套装】中国拼图+世界拼图.discountPrice",
+      "15.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力套装】中国拼图+世界拼图.price",
+      "15.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力套装】中国拼图+世界拼图.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【中号磁力套装】中国拼图+世界拼图.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】世界拼图｜420*290mm.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】世界拼图｜420*290mm.price",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】世界拼图｜420*290mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力】世界拼图｜420*290mm.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力套装】中国拼图+世界拼图.discountPrice",
+      "25.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力套装】中国拼图+世界拼图.price",
+      "25.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力套装】中国拼图+世界拼图.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMap.【大号磁力套装】中国拼图+世界拼图.retailPrice",
+      ""
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuPriceScale",
+      "6.90-25.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】世界拼图｜290*205mm.discountPrice",
+      "6.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】世界拼图｜290*205mm.price",
+      "6.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】世界拼图｜290*205mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】中国拼图｜420*290mm.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】中国拼图｜420*290mm.price",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】中国拼图｜420*290mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】中国拼图｜290*205mm.discountPrice",
+      "7.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】中国拼图｜290*205mm.price",
+      "7.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力】中国拼图｜290*205mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力套装】中国拼图+世界拼图.discountPrice",
+      "15.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力套装】中国拼图+世界拼图.price",
+      "15.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【中号磁力套装】中国拼图+世界拼图.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】世界拼图｜420*290mm.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】世界拼图｜420*290mm.price",
+      "12.90"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力】世界拼图｜420*290mm.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力套装】中国拼图+世界拼图.discountPrice",
+      "25.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力套装】中国拼图+世界拼图.price",
+      "25.80"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuInfoMapOriginal.【大号磁力套装】中国拼图+世界拼图.priceAmount",
+      1
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuPriceScaleOriginal",
+      "6.90-25.80"
+    ],
+    [
+      "data.mainPrice.fields.wholesalePriceQualified",
+      true
+    ],
+    [
+      "data.mainPrice.fields.isBmPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isVipPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.discountPrice",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.0.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.price",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.1.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.discountPrice",
+      "7.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.price",
+      "7.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.2.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.discountPrice",
+      "15.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.price",
+      "15.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.3.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.discountPrice",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.price",
+      "12.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.4.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.discountPrice",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.skuMapOriginal.5.priceAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMaxPrice",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerBeginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceDisplay",
+      "6.90-25.80"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMinPrice",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.priceBeforeText",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPrivatePrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originPriceType",
+      "skuPrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPriceDisplay",
+      "6.90-25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.1.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceDisplayType",
+      "skuPrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.1.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.onePiecePriceExp",
+      false
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceLabel",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPlusPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.price",
+      "6.90"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.beginAmount",
+      "1"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.1.price",
+      "25.80"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.1.beginAmount",
+      "1"
+    ]
+  ]
+}

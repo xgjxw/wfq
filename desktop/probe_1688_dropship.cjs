@@ -150,7 +150,9 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 1366,
     height: 900,
-    show: false, // 探测不是抗检测场景：这里关窗口是为了不打扰，请求仍然走同一个会话
+    // 窗口必须可见：内置视窗可见是抗检测的物理前提（docs/19），
+    // 隐藏窗口打开详情页极容易被要验证，探测就白跑了
+    show: true,
     webPreferences: { session, contextIsolation: true, sandbox: false },
   });
   stealth.hardenWebContents(win.webContents, '1688');

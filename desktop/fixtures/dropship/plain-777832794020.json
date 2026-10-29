@@ -1,0 +1,1070 @@
+{
+  "offerId": "777832794020",
+  "result": "json-hit",
+  "jsonHits": [
+    {
+      "path": "result.data.productPackInfo.fields.unitWeight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.productPackInfo.fields.unitWeight",
+      "value": 0.5
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo",
+      "kind": "array1",
+      "preview": null
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].volume",
+      "value": 0
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].length",
+      "value": 0
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].width",
+      "value": 0
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].weight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].weight",
+      "value": 500
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.pieceWeightScaleInfo[0].height",
+      "value": 0
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[0].precision",
+      "value": 2
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[0].name",
+      "value": "length"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[0].label",
+      "value": "长(cm)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[1].precision",
+      "value": 2
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[1].name",
+      "value": "width"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[1].label",
+      "value": "宽(cm)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[2].precision",
+      "value": 2
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[2].name",
+      "value": "height"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[2].label",
+      "value": "高(cm)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[3].precision",
+      "value": 3
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[3].name",
+      "value": "volume"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[3].label",
+      "value": "体积(cm³)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[4].precision",
+      "value": 0
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[4].name",
+      "kind": "string",
+      "preview": "weight"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[4].name",
+      "value": "weight"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[4].label",
+      "kind": "string",
+      "preview": "重量(g)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.columnList[4].label",
+      "value": "重量(g)"
+    },
+    {
+      "path": "result.data.productPackInfo.fields.pieceWeightScale.skuDimensionCount",
+      "value": 0
+    },
+    {
+      "path": "result.data.consign",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.consign.fields.uiType",
+      "kind": "string",
+      "preview": "od_consign"
+    },
+    {
+      "path": "result.data.consign.fields.uiType",
+      "value": "od_consign"
+    },
+    {
+      "path": "result.data.consign.fields.label",
+      "kind": "string",
+      "preview": "分销组件"
+    },
+    {
+      "path": "result.data.consign.fields.label",
+      "value": "分销组件"
+    },
+    {
+      "path": "result.data.consign.id",
+      "kind": "string",
+      "preview": "consign"
+    },
+    {
+      "path": "result.data.consign.id",
+      "value": "consign"
+    },
+    {
+      "path": "result.data.consign.position",
+      "value": "body"
+    },
+    {
+      "path": "result.data.consign.tag",
+      "kind": "string",
+      "preview": "consign"
+    },
+    {
+      "path": "result.data.consign.tag",
+      "value": "consign"
+    },
+    {
+      "path": "result.data.consign.type",
+      "kind": "string",
+      "preview": "od_consign"
+    },
+    {
+      "path": "result.data.consign.type",
+      "value": "od_consign"
+    },
+    {
+      "path": "result.data.shippingServices.fields.unitWeight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.unitWeight",
+      "value": 0.5
+    },
+    {
+      "path": "result.data.shippingServices.fields.showFreightBenefitTag",
+      "kind": "string",
+      "preview": "低于均值"
+    },
+    {
+      "path": "result.data.shippingServices.fields.showFreightBenefitTag",
+      "value": "低于均值"
+    },
+    {
+      "path": "result.data.shippingServices.fields.minWeight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.minWeight",
+      "value": 0.5
+    },
+    {
+      "path": "result.data.shippingServices.fields.logistics",
+      "kind": "string",
+      "preview": ""
+    },
+    {
+      "path": "result.data.shippingServices.fields.logistics",
+      "value": ""
+    },
+    {
+      "path": "result.data.shippingServices.fields.officialLogistics",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.officialLogistics",
+      "value": false
+    },
+    {
+      "path": "result.data.shippingServices.fields.targetLocation",
+      "kind": "string",
+      "preview": "选择配送地址为您计算运费及送达时间"
+    },
+    {
+      "path": "result.data.shippingServices.fields.targetLocation",
+      "value": "选择配送地址为您计算运费及送达时间"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.unitWeight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.unitWeight",
+      "value": 0.5
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freightDiagnosisResultModel",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      "value": true
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.offerId",
+      "value": 777832794020
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freeEndAmount",
+      "value": -1
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.deliveryLimit",
+      "value": 2
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.officialLogistics",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.officialLogistics",
+      "value": false
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.marketingFreePostage",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.marketingFreePostage",
+      "value": false
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.locationDivisionCode",
+      "value": "370481"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.deliveryFulfillmentSolution.offerId",
+      "value": 777832794020
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.subTemplateId",
+      "value": 14097662
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.logisticsText",
+      "kind": "string",
+      "preview": "承诺48小时发货"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.logisticsText",
+      "value": "承诺48小时发货"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.deliveryFee.name",
+      "value": "TEMPLATED"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.freeDeliverFee",
+      "value": false
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.location",
+      "value": "山东省枣庄市"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.locationCode",
+      "value": "31314522"
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.totalCost",
+      "value": 0
+    },
+    {
+      "path": "result.data.shippingServices.fields.freightInfo.skuWeight",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.isShowLogistics",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.isShowLogistics",
+      "value": true
+    },
+    {
+      "path": "result.data.shippingServices.fields.hideLogisticsClick",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.hideLogisticsClick",
+      "value": false
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[0].description",
+      "kind": "string",
+      "preview": "“品质不符包赔”服务是指当买家在1688x严选购买带有<span style=\"color:#BC8136;\">“品质不符包赔”</span>标识的商品后，依照规范发起商品问题退货退款的，经平台认定可支持问题商品退货退款并支付部分赔偿，赔偿金额将以赔付红包的形式进行发放"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[0].description",
+      "value": "“品质不符包赔”服务是指当买家在1688x严选购买带有<span style=\"color:#BC8136;\">“品质不符包赔”</span>标识的商品后，依照规范发起商品问题退货退款的，经平台认定可支持问题商品退货退款并支付部分赔偿，赔偿金额将以赔付红包的形式进行发放"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].longDescription",
+      "kind": "string",
+      "preview": "选择上门取件退货可享运费补偿，补偿金额按买家等级不同。服务支持情况以订单显示“退货包运费”标签为准，退货包运费不代表商品支持7 天无理由退货。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].longDescription",
+      "value": "选择上门取件退货可享运费补偿，补偿金额按买家等级不同。服务支持情况以订单显示“退货包运费”标签为准，退货包运费不代表商品支持7 天无理由退货。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].description",
+      "kind": "string",
+      "preview": "选择上门取件，<span style=\"color:#22AC60;\">自动减免首重运费</span>，若选择大件方式退货封顶10元，具体以\"订单标签-退货包运费\"为准，退货包运费不代表商品支持7天无理由退货。<span style=\"color:#22AC60;\">一个订单只获得一次\"退货包运费\"</span>"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].description",
+      "value": "选择上门取件，<span style=\"color:#22AC60;\">自动减免首重运费</span>，若选择大件方式退货封顶10元，具体以\"订单标签-退货包运费\"为准，退货包运费不代表商品支持7天无理由退货。<span style=\"color:#22AC60;\">一个订单只获得一次\"退货包运费\"</span>"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].serviceName",
+      "kind": "string",
+      "preview": "退货包运费"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[1].serviceName",
+      "value": "退货包运费"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].longDescription",
+      "kind": "string",
+      "preview": "卖家承诺买家签收货物后7天内，在“商品完好”的情形下，向买家提供退货服务。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].longDescription",
+      "value": "卖家承诺买家签收货物后7天内，在“商品完好”的情形下，向买家提供退货服务。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].description",
+      "kind": "string",
+      "preview": "满足相应条件下，卖家需支持7天无理由，其中定制订单不支持“7天无理由退货”。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].description",
+      "value": "满足相应条件下，卖家需支持7天无理由，其中定制订单不支持“7天无理由退货”。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].serviceName",
+      "kind": "string",
+      "preview": "7天无理由退货"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[2].serviceName",
+      "value": "7天无理由退货"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[4].longDescription",
+      "kind": "string",
+      "preview": "“满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[4].longDescription",
+      "value": "“满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[4].description",
+      "kind": "string",
+      "preview": "满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.protectionInfos[4].description",
+      "value": "满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.shippingServices.fields.skuWeight",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.shippingServices.fields.skuWeight.$ref",
+      "kind": "string",
+      "preview": "$.result.data.shippingServices.fields.freightInfo.skuWeight"
+    },
+    {
+      "path": "result.data.shippingServices.fields.skuWeight.$ref",
+      "value": "$.result.data.shippingServices.fields.freightInfo.skuWeight"
+    },
+    {
+      "path": "result.data.shippingServices.meta.scriptFileName",
+      "kind": "string",
+      "preview": "pcOfferDetailDscLogisticsViewcomposer"
+    },
+    {
+      "path": "result.data.shippingServices.meta.scriptFileName",
+      "value": "pcOfferDetailDscLogisticsViewcomposer"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[0].description",
+      "kind": "string",
+      "preview": "“品质不符包赔”服务是指当买家在1688x严选购买带有<span style=\"color:#BC8136;\">“品质不符包赔”</span>标识的商品后，依照规范发起商品问题退货退款的，经平台认定可支持问题商品退货退款并支付部分赔偿，赔偿金额将以赔付红包的形式进行发放"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[0].description",
+      "value": "“品质不符包赔”服务是指当买家在1688x严选购买带有<span style=\"color:#BC8136;\">“品质不符包赔”</span>标识的商品后，依照规范发起商品问题退货退款的，经平台认定可支持问题商品退货退款并支付部分赔偿，赔偿金额将以赔付红包的形式进行发放"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[2].serviceName",
+      "kind": "string",
+      "preview": "退货包运费"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[2].serviceName",
+      "value": "退货包运费"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[2].description",
+      "kind": "string",
+      "preview": "选择上门取件，<span style=\"color:#22AC60;\">自动减免首重运费</span>，若选择大件方式退货封顶10元，具体以\"订单标签-退货包运费\"为准，退货包运费不代表商品支持7天无理由退货。<span style=\"color:#22AC60;\">一个订单只获得一次\"退货包运费\"</span>"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[2].description",
+      "value": "选择上门取件，<span style=\"color:#22AC60;\">自动减免首重运费</span>，若选择大件方式退货封顶10元，具体以\"订单标签-退货包运费\"为准，退货包运费不代表商品支持7天无理由退货。<span style=\"color:#22AC60;\">一个订单只获得一次\"退货包运费\"</span>"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[3].serviceName",
+      "kind": "string",
+      "preview": "7天无理由退货"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[3].serviceName",
+      "value": "7天无理由退货"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[3].description",
+      "kind": "string",
+      "preview": "满足相应条件下，卖家需支持7天无理由，其中定制订单不支持“7天无理由退货”。"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[3].description",
+      "value": "满足相应条件下，卖家需支持7天无理由，其中定制订单不支持“7天无理由退货”。"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[4].description",
+      "kind": "string",
+      "preview": "满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.mainServices.fields.guaranteeList[4].description",
+      "value": "满足相应条件时，用户在退货寄出后，享受极速退款到账。"
+    },
+    {
+      "path": "result.data.sizeChart",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.sizeChart.fields.uiType",
+      "kind": "string",
+      "preview": "od_size_chart"
+    },
+    {
+      "path": "result.data.sizeChart.fields.uiType",
+      "value": "od_size_chart"
+    },
+    {
+      "path": "result.data.sizeChart.fields.label",
+      "value": "商品尺码表"
+    },
+    {
+      "path": "result.data.sizeChart.id",
+      "kind": "string",
+      "preview": "sizeChart"
+    },
+    {
+      "path": "result.data.sizeChart.id",
+      "value": "sizeChart"
+    },
+    {
+      "path": "result.data.sizeChart.position",
+      "value": "body"
+    },
+    {
+      "path": "result.data.sizeChart.tag",
+      "kind": "string",
+      "preview": "sizeChart"
+    },
+    {
+      "path": "result.data.sizeChart.tag",
+      "value": "sizeChart"
+    },
+    {
+      "path": "result.data.sizeChart.type",
+      "kind": "string",
+      "preview": "od_size_chart"
+    },
+    {
+      "path": "result.data.sizeChart.type",
+      "value": "od_size_chart"
+    },
+    {
+      "path": "result.data.submitOrder.fields.channelType",
+      "kind": "string",
+      "preview": "dsc"
+    },
+    {
+      "path": "result.data.submitOrder.fields.channelType",
+      "value": "dsc"
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.officialLogistics",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.officialLogistics",
+      "value": false
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.subTemplateId",
+      "value": 14097662
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.unitWeight",
+      "kind": "number",
+      "preview": null
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.unitWeight",
+      "value": 0.5
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.skuWeight",
+      "kind": "object",
+      "preview": null
+    },
+    {
+      "path": "result.data.submitOrder.fields.freightInfo.queryFlag",
+      "value": true
+    },
+    {
+      "path": "result.data.gallery.fields.subject",
+      "kind": "string",
+      "preview": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.gallery.fields.subject",
+      "value": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.gallery.fields.consignAiMate",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.gallery.fields.consignAiMate",
+      "value": false
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.channelType",
+      "kind": "string",
+      "preview": "dsc"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.channelType",
+      "value": "dsc"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.abTestInfo.abTestValueInfo.showOfferSizeTable",
+      "kind": "string",
+      "preview": "1"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.abTestInfo.abTestValueInfo.showOfferSizeTable",
+      "value": "1"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[0].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01PMNwsg1c3CVkG4LzT_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[0].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01PMNwsg1c3CVkG4LzT_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[0].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01PMNwsg1c3CVkG4LzT_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[0].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01PMNwsg1c3CVkG4LzT_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[1].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01ukPmnO1c3CVihrmVT_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[1].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01ukPmnO1c3CVihrmVT_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[1].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01ukPmnO1c3CVihrmVT_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[1].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01ukPmnO1c3CVihrmVT_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[2].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01I0mRlQ1c3CVnaTeeO_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[2].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01I0mRlQ1c3CVnaTeeO_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[2].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01I0mRlQ1c3CVnaTeeO_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[2].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01I0mRlQ1c3CVnaTeeO_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[3].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01HueKoR1c3CVg1nmIx_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[3].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01HueKoR1c3CVg1nmIx_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[3].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01HueKoR1c3CVg1nmIx_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[3].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01HueKoR1c3CVg1nmIx_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[4].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Sgzk3C1c3CM1TrSJC_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[4].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Sgzk3C1c3CM1TrSJC_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[4].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Sgzk3C1c3CM1TrSJC_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[4].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Sgzk3C1c3CM1TrSJC_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[5].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01n0Isu71c3CkFbzeMs_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[5].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01n0Isu71c3CkFbzeMs_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[5].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01n0Isu71c3CkFbzeMs_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[5].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01n0Isu71c3CkFbzeMs_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[6].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01MmQPrb1c3CkFqtR81_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[6].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01MmQPrb1c3CkFqtR81_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[6].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01MmQPrb1c3CkFqtR81_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[6].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01MmQPrb1c3CkFqtR81_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[7].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01aYNiSL1c3CkGdY8B8_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[7].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01aYNiSL1c3CkGdY8B8_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[7].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01aYNiSL1c3CkGdY8B8_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[7].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01aYNiSL1c3CkGdY8B8_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[8].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN010OFfGR1c3CkGdXf4Q_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[8].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN010OFfGR1c3CkGdXf4Q_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[8].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN010OFfGR1c3CkGdXf4Q_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[8].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN010OFfGR1c3CkGdXf4Q_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[9].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Hll3kE1c3CkFhGJsP_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[9].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Hll3kE1c3CkFhGJsP_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[9].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Hll3kE1c3CkFhGJsP_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[9].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Hll3kE1c3CkFhGJsP_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[10].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01E0TQVk1c3CkGBJnbc_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[10].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01E0TQVk1c3CkGBJnbc_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[10].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01E0TQVk1c3CkGBJnbc_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[10].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01E0TQVk1c3CkGBJnbc_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[11].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Cm5Frr1c3CkFqtAWB_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[11].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Cm5Frr1c3CkFqtAWB_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[11].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01Cm5Frr1c3CkFqtAWB_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[11].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01Cm5Frr1c3CkFqtAWB_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[12].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01rtEaai1c3CkEJoGBR_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[12].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01rtEaai1c3CkEJoGBR_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[12].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01rtEaai1c3CkEJoGBR_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[12].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01rtEaai1c3CkEJoGBR_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[13].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01svyJJz1c3CkFqtVIe_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[13].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01svyJJz1c3CkFqtVIe_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[13].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01svyJJz1c3CkFqtVIe_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[13].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01svyJJz1c3CkFqtVIe_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[14].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN013VavvH1c3CkEn8Kms_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[14].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN013VavvH1c3CkEn8Kms_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[14].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN013VavvH1c3CkEn8Kms_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[14].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN013VavvH1c3CkEn8Kms_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[15].size220x220ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01kU9FNY1c3CkGCwpKc_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[15].size220x220ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01kU9FNY1c3CkGCwpKc_!!2206598903544-0-cib.220x220.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[15].size310x310ImageURI",
+      "kind": "string",
+      "preview": "https://cbu01.alicdn.com/img/ibank/O1CN01kU9FNY1c3CkGCwpKc_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.images[15].size310x310ImageURI",
+      "value": "https://cbu01.alicdn.com/img/ibank/O1CN01kU9FNY1c3CkGCwpKc_!!2206598903544-0-cib.310x310.jpg"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerModelSign.isConsignMarketOffer",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerModelSign.isConsignMarketOffer",
+      "value": true
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerModelSign.hasFreightTemplate",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerModelSign.hasFreightTemplate",
+      "value": true
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.canIgnoreConsignRelation",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.canIgnoreConsignRelation",
+      "value": false
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.tempModel.offerTitle",
+      "kind": "string",
+      "preview": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.tempModel.offerTitle",
+      "value": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.exposeInfo.exposeArgs.channelType",
+      "kind": "string",
+      "preview": "dsc"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.exposeInfo.exposeArgs.channelType",
+      "value": "dsc"
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.hasConsignReation",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.hasConsignReation",
+      "value": false
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerSign.isConsignMarketOffer",
+      "kind": "boolean",
+      "preview": null
+    },
+    {
+      "path": "result.data.Root.fields.dataJson.offerSign.isConsignMarketOffer",
+      "value": true
+    },
+    {
+      "path": "result.data.mainPrice.fields.channel",
+      "kind": "string",
+      "preview": "dsc"
+    },
+    {
+      "path": "result.data.mainPrice.fields.channel",
+      "value": "dsc"
+    },
+    {
+      "path": "result.data.productTitle.fields.title",
+      "kind": "string",
+      "preview": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.productTitle.fields.title",
+      "value": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "path": "result.data.productTitle.fields.labels[0]",
+      "kind": "string",
+      "preview": "一件代发"
+    },
+    {
+      "path": "result.data.productTitle.fields.labels[0]",
+      "value": "一件代发"
+    }
+  ],
+  "textHits": [
+    {
+      "i": 68,
+      "line": "强磁吸力拼搭轻松，360°自由旋转激发创意，大尺寸防误吞安全放心"
+    },
+    {
+      "i": 155,
+      "line": "重量(g)"
+    },
+    {
+      "i": 159,
+      "line": "活动前价格：（1）非分销场景下，指平台活动（不含分销场景的活动）预热期（若无预热期，则为爆发期）前的商品销售价格；（2）分销场景下，专指分销活动预热期（若无预热期，则为爆发期）前的商品销售价格。"
+    },
+    {
+      "i": 173,
+      "line": "跨境磁力棒儿童早教益智玩具智力开发百变磁力积木一件代发磁性"
+    },
+    {
+      "i": 196,
+      "line": "运费¥0起"
+    },
+    {
+      "i": 201,
+      "line": "退货包运费"
+    },
+    {
+      "i": 202,
+      "line": "7天无理由退货"
+    },
+    {
+      "i": 243,
+      "line": "密文代发"
+    },
+    {
+      "i": 246,
+      "line": "代发下单"
+    },
+    {
+      "i": 250,
+      "line": "官方仓退货,晚揽必赔"
+    },
+    {
+      "i": 251,
+      "line": "商家代发热度\t1126\t近30天代发数量\t200+\t近7天代发数量\t100以内"
+    },
+    {
+      "i": 253,
+      "line": "铺货分销商数\t10000+\t代发品质达标率\t100.00%\t代发买家留货率\t91.00%"
+    }
+  ]
+}

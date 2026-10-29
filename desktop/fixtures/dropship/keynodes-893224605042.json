@@ -1,0 +1,381 @@
+{
+  "offerId": "893224605042",
+  "samples": {
+    "freightInfo": {
+      "unitWeight": 3.2,
+      "freightDiagnosisResultModel": {
+        "showFreightBenefitTag": false,
+        "offerId": 893224605042
+      },
+      "freeEndAmount": -1,
+      "deliveryLimit": 2,
+      "officialLogistics": false,
+      "marketingFreePostage": false,
+      "locationDivisionCode": "330784",
+      "deliveryFulfillmentSolution": {
+        "offerId": 893224605042
+      },
+      "subTemplateId": 10912868,
+      "logisticsText": "承诺48小时发货",
+      "deliveryFee": {
+        "name": "TEMPLATED"
+      },
+      "freeDeliverFee": false,
+      "location": "浙江省金华市",
+      "locationCode": "13017977",
+      "totalCost": 10,
+      "skuWeight": {}
+    },
+    "consign": {
+      "fields": {
+        "uiType": "od_consign",
+        "label": "分销组件"
+      },
+      "id": "consign",
+      "meta": {},
+      "position": "body",
+      "tag": "consign",
+      "type": "od_consign"
+    },
+    "unitWeight": 3.2,
+    "packScale": [
+      {
+        "volume": 367200,
+        "length": 90,
+        "width": 60,
+        "weight": 3200,
+        "height": 68
+      }
+    ],
+    "priceModel": {
+      "originalPriceDisplay": "56.00",
+      "originalPrices": [
+        {
+          "displayStyle": "line_price",
+          "price": "56.00",
+          "beginAmount": 1
+        }
+      ],
+      "priceDisplayType": "rangePrice",
+      "currentPricesWithOnePiece": [
+        {
+          "price": "56.00",
+          "beginAmount": 1
+        }
+      ],
+      "currentPrices": [
+        {
+          "price": "56.00",
+          "beginAmount": 1
+        }
+      ],
+      "onePiecePriceExp": false,
+      "priceLabel": ""
+    },
+    "finalPrice": 1
+  },
+  "priceish": [
+    [
+      "data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      false
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.marketingFreePostage",
+      false
+    ],
+    [
+      "data.mainPrice.fields.wholesalePriceQualified",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isBmPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isVipPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMaxPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerBeginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceDisplay",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.discountPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMinPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.priceBeforeText",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPrivatePrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originPriceType",
+      "rangePrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPriceDisplay",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceDisplayType",
+      "rangePrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPricesWithOnePiece.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPricesWithOnePiece.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.onePiecePriceExp",
+      false
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceLabel",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPlusPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.beginAmount",
+      1
+    ]
+  ],
+  "signals": [
+    [
+      "data.shippingServices.fields.showFreightBenefitTag",
+      ""
+    ],
+    [
+      "data.shippingServices.fields.price",
+      "56.00"
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.freightDiagnosisResultModel.showFreightBenefitTag",
+      false
+    ],
+    [
+      "data.shippingServices.fields.freightInfo.marketingFreePostage",
+      false
+    ],
+    [
+      "data.submitOrder.fields.isPricePrivate",
+      false
+    ],
+    [
+      "data.gallery.fields.consignAiMate",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.abTestInfo.abTestValueInfo.standard_offer_price_power_replace",
+      "2"
+    ],
+    [
+      "data.Root.fields.dataJson.abTestInfo.abTestValueInfo.zeus_gyp_onhand_price",
+      "1"
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.hasFreightTemplate",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerModelSign.isCBDistribution",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.canIgnoreConsignRelation",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.onePiecePrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.hasConsignReation",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.isPricePrivate",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.orderParamModel.orderParam.skuParam.skuPriceType",
+      "rangePrice"
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.isConsignMarketOffer",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.isDistribution",
+      true
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.hasBusinessPrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.offerSign.hasJoinBusinessPrice",
+      false
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuPriceScale",
+      "56.00"
+    ],
+    [
+      "data.Root.fields.dataJson.skuModel.skuPriceScaleOriginal",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.wholesalePriceQualified",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isBmPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.isVipPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMaxPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerBeginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceDisplay",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerPriceRanges.0.discountPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.tradeWithoutPromotion.offerMinPrice",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.finalPriceModel.priceBeforeText",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPrivatePrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originPriceType",
+      "rangePrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPriceDisplay",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.originalPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceDisplayType",
+      "rangePrice"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPricesWithOnePiece.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPricesWithOnePiece.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.priceModel.currentPrices.0.beginAmount",
+      1
+    ],
+    [
+      "data.mainPrice.fields.priceModel.onePiecePriceExp",
+      false
+    ],
+    [
+      "data.mainPrice.fields.priceModel.priceLabel",
+      ""
+    ],
+    [
+      "data.mainPrice.fields.isPlusPrice",
+      false
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.price",
+      "56.00"
+    ],
+    [
+      "data.mainPrice.fields.originalPricesWithoutPromotion.0.beginAmount",
+      1
+    ]
+  ]
+}
