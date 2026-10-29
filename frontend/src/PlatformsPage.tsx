@@ -244,8 +244,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [zoomImage, setZoomImage] = useState<string | null>(null);
 
   // ── 结果区视图（V2 迭代 2 §5.2）：分组 / 平铺，记住上次选择 ──
-  const [view, setView] = useState<'group' | 'flat'>(() =>
-  initialSession?.view === 'flat' || initialSession?.view === 'group'
+  const [view, setView] = useState<'group' | 'flat' | 'source'>(() =>
+  initialSession?.view === 'flat' || initialSession?.view === 'group' || initialSession?.view === 'source'
     ? initialSession.view
     : localStorage.getItem('wfq.search.view') === 'flat'
       ? 'flat'
@@ -270,7 +270,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     });
   }, [keyword, selected, batch, sortKey, pricedOnly, withImageOnly, lowOnly, topN, view, collapsed]);
 
-  const switchView = useCallback((next: 'group' | 'flat') => {
+  const switchView = useCallback((next: 'group' | 'flat' | 'source') => {
     setView(next);
     localStorage.setItem('wfq.search.view', next);
   }, []);
@@ -1070,7 +1070,9 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 10px', flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontSize: 12.5, color: '#8a8b9c' }}>
               {visibleResults.filter((r) => r.ok).length} 个平台 · {visibleResults.reduce((n, r) => n + r.shown.length, 0)} 条
-              {view === 'group'
+              {view === 'source'
+                ? ' · 货源→零售（1688 便宜 / 别的平台能卖）'
+                : view === 'group'
                 ? sameItemGroups && sameItemGroups.length
                   ? (() => {
                       const multi = sameItemGroups.filter((g) => g.platformCount > 1).length;
@@ -1081,7 +1083,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                 : ' · 平铺'}
             </span>
             <div className="segmented" style={{ margin: 0 }} role="tablist" aria-label="结果视图">
-              {([['group', '分组'], ['flat', '平铺']] as const).map(([k, label]) => (
+              {([['group', '分组'], ['source', '货源→零售'], ['flat', '平铺']] as const).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
@@ -1294,6 +1296,123 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                   );
                 });
               })()
+            : view === 'source'
+              ? (() => {
+                  // 货源 → 零售：只关心「一个平台便宜、另一个平台能卖」的组
+                  const SOURCE_PLATFORMS = ['1688'];
+                  const groups = sameItemGroups || [];
+                  const picked = groups
+                    .map((g) => {
+                      const items = g.items.filter((it) => typeof it.comparablePrice === 'number');
+                      if (items.length < 2) return null;
+                      const sorted = [...items].sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number));
+                      const cheapest = sorted[0];
+                      const rest = sorted.slice(1);
+                      const hasSource = SOURCE_PLATFORMS.includes(cheapest.platform) || rest.some((r) => SOURCE_PLATFORMS.includes(r.platform));
+                      if (!hasSource) return null;
+                      const source = SOURCE_PLATFORMS.includes(cheapest.platform)
+                        ? cheapest
+                        : rest.find((r) => SOURCE_PLATFORMS.includes(r.platform)) || cheapest;
+                      const retail = sorted.filter((it) => it !== source);
+                      if (!retail.length) return null;
+                      const bestRetail = retail[retail.length - 1]; // 最贵的那个 = 卖价上限
+                      const spread = Number(((bestRetail.comparablePrice as number) / (source.comparablePrice as number)).toFixed(2));
+                      return { key: g.key, source, retail, bestRetail, spread, confidence: g.confidence, title: g.title };
+                    })
+                    .filter(Boolean) as Array<{
+                      key: string;
+                      source: ShapedItem;
+                      retail: ShapedItem[];
+                      bestRetail: ShapedItem;
+                      spread: number;
+                      confidence: number;
+                      title: string;
+                    }>;
+
+                  if (!picked.length) {
+                    return (
+                      <div className="card" style={{ padding: '18px 20px', fontSize: 12.5, color: '#6b6c80', lineHeight: 2 }}>
+                        <div style={{ fontWeight: 600, color: '#1b1b26', marginBottom: 4 }}>这一批里没有「1688 便宜、别的平台能卖」的配对</div>
+                        <div>原因通常是：1688 和其它平台卖的不是同一个东西（品类相同但型号不同），或者老快照没有主图指纹只能靠标题。</div>
+                        <div style={{ marginTop: 6 }}>
+                          建议：① 搜更具体的型号词（带品牌/容量/尺寸）② 有主图指纹的新数据更容易配对上 ③ 也可以去
+                          <a href="#compare" style={{ color: '#4b3fd0', margin: '0 4px' }}>比价页</a>
+                          手工标一个货源核对。
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return picked
+                    .sort((a, b) => b.spread - a.spread)
+                    .map((row) => (
+                      <div key={row.key} className="card" style={{ padding: 12, marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                          <strong style={{ fontSize: 13.5, maxWidth: 460, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {row.title}
+                          </strong>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 999, padding: '0 7px' }}>
+                            价差 {row.spread}×
+                          </span>
+                          <span style={{ fontSize: 11, color: '#8a8b9c' }}>可信 {Math.round((row.confidence || 0) * 100)}%</span>
+                          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                            <button
+                              className="btn xs secondary"
+                              onClick={() => {
+                                try {
+                                  localStorage.setItem(
+                                    'wfq.cost.carry',
+                                    JSON.stringify({
+                                      title: row.title,
+                                      platform: 'taobao',
+                                      source: { price: row.source.comparablePrice, shipping: row.source.shipping ? (row.source.shipping.included ? 0 : row.source.shipping.value) : undefined },
+                                      listPrice: row.bestRetail.comparablePrice,
+                                      at: Date.now(),
+                                    })
+                                  );
+                                } catch {
+                                  /* 忽略 */
+                                }
+                                window.location.hash = 'costing';
+                              }}
+                            >
+                              去测算
+                            </button>
+                            <button className="btn xs ghost" onClick={goCompare}>
+                              去比价核对
+                            </button>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'stretch', flexWrap: 'wrap' }}>
+                          <div style={{ flex: '0 0 260px', background: '#f2fbf6', border: '1px solid #cdeadd', borderRadius: 10, padding: 9 }}>
+                            <div style={{ fontSize: 11, color: '#127a45', fontWeight: 600, marginBottom: 4 }}>货源 · 便宜的一头</div>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <Platform name={row.source.platform} compact />
+                              <strong className="num" style={{ fontSize: 16 }}>¥{row.source.comparablePrice?.toFixed(2)}</strong>
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#6b6c80', marginTop: 3, maxHeight: 32, overflow: 'hidden' }}>{row.source.title}</div>
+                          </div>
+
+                          <div style={{ flex: 1, minWidth: 260 }}>
+                            <div style={{ fontSize: 11, color: '#a13a1c', fontWeight: 600, marginBottom: 4 }}>零售 · 能卖的一头</div>
+                            {row.retail.map((r) => {
+                              const p = r.comparablePrice as number;
+                              const sp = Number((p / ((row.source.comparablePrice as number) || 1)).toFixed(2));
+                              return (
+                                <div key={`${r.platform}:${r.itemId}`} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '2px 0', fontSize: 12.5 }}>
+                                  <Platform name={r.platform} compact />
+                                  <strong className="num">¥{p.toFixed(2)}</strong>
+                                  <span style={{ color: sp >= 2 ? '#127a45' : '#8a8b9c' }}>×{sp}</span>
+                                  <span style={{ color: '#a0a1ad', fontSize: 11.5, maxWidth: 340, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    ));
+                })()
             : (() => {
                 const flat = visibleResults.filter((r) => r.ok).flatMap((r) => r.shown);
                 return (

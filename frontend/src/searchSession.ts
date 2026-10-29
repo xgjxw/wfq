@@ -22,7 +22,7 @@ export interface SearchSession {
   withImageOnly: boolean;
   lowOnly: boolean;
   topN: number;
-  view: 'group' | 'flat';
+  view: 'group' | 'flat' | 'source';
   /** 折叠起来的组 key */
   collapsed: string[];
   savedAt: number;
