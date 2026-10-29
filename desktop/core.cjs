@@ -266,6 +266,39 @@ async function fetchDetail(platformId, itemId) {
   return detailPlatform(platformId, itemId);
 }
 
+// ─────────────────── 图搜结果只读抓取（docs/37 G2 ②，诊断用）───────────────────
+//
+// 网页图搜不允许程序带登录态上传图片（docs/37 §4「禁止」）。
+// 所以流程是：**人手动在 1688 窗口里上传主图**，然后调用这里只读当前结果页。
+// 这里不导航、不点击、不上传，只跑一次列表提取脚本。
+
+async function captureImageSearch(platformId = '1688') {
+  const win = getWindow(platformId);
+  if (!win || win.isDestroyed()) {
+    return { ok: false, message: '1688 窗口没打开。先在内置窗口里打开 1688，手动上传图片搜一次。' };
+  }
+  const url = win.webContents.getURL();
+  if (!/imageSearch|image_search|s\.1688\.com/i.test(url)) {
+    return { ok: false, message: `当前页面不是 1688 搜索结果页：${url}`, url };
+  }
+  const extractor = require('./extractors/1688.cjs');
+  try {
+    const raw = await win.webContents.executeJavaScript(extractor.extractScript);
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const items = (parsed && parsed.items) || [];
+    return {
+      ok: true,
+      url,
+      title: win.webContents.getTitle(),
+      capturedAt: new Date().toISOString(),
+      count: items.length,
+      items: items.slice(0, 40),
+    };
+  } catch (err) {
+    return { ok: false, message: `读取图搜结果失败：${err.message}`, url };
+  }
+}
+
 // ───────────────────── 一件代发口径缓存（docs/37 G1-2）─────────────────────
 //
 // 代发价、包邮、运费模板、重量尺寸都来自同一个详情页，
@@ -1652,6 +1685,7 @@ module.exports = {
   fetchDetail,
   fetchDropship,
   getDropship,
+  captureImageSearch,
   compareProducts,
   collectCandidates,
   quotaSnapshot: quota.snapshot,

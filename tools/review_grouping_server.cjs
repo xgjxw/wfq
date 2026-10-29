@@ -23,6 +23,13 @@ const PATHS = require('../desktop/paths.cjs');
 const DIR = path.join(PATHS.ROOT, 'desktop', 'fixtures', 'grouping');
 const JUDGE = path.join(DIR, 'judgments.json');
 
+// --mode sourcing 走独立的标注页（G2 找货实验，docs/37 §4）
+// 单独一个文件是因为它和分组复核的数据结构完全不同，硬塞进同一个页面只会更难维护。
+if (process.argv.includes('--mode') && process.argv[process.argv.indexOf('--mode') + 1] === 'sourcing') {
+  require('./review_sourcing_server.cjs');
+  return;
+}
+
 const portArg = process.argv.indexOf('--port');
 const PORT = portArg > -1 ? Number(process.argv[portArg + 1]) : 7788;
 

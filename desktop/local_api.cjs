@@ -52,6 +52,11 @@ function buildHandlers(core, extraHandlers) {
       core.fetchLowest(platforms || [], keyword, limit || 15, { sort, top }),
     'fetch-state': async ({ platform } = {}) => core.fetchState(platform),
     detail: async ({ platform, itemId } = {}) => core.fetchDetail(platform, itemId),
+    // 图搜结果只读抓取（G2 实验用）：人手动上传图，程序只读当前结果页
+    'capture-image-search': async ({ platform } = {}) => core.captureImageSearch(platform || '1688'),
+    // 代发口径：读缓存 / 强制刷新
+    'dropship-get': async ({ offerId } = {}) => core.getDropship(offerId),
+    'dropship-refresh': async ({ offerId } = {}) => core.fetchDropship(offerId, { force: true }),
     compare: async ({ platforms, keyword, limit, detailTop, assumptions, historyId, mode } = {}) =>
       core.compareProducts({ platforms: platforms || [], keyword, limit, detailTop, assumptions, historyId, mode }),
     'queue-state': async () => core.queueState(),

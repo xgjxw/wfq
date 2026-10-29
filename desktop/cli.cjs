@@ -212,6 +212,7 @@ function usage() {
     '  npx electron cli.cjs mark   --platform taobao --item-id 123 --mode stock   # 零售当进货（仅自备货）',
     '  npx electron cli.cjs unmark --platform 1688 --item-id 1069730314007',
     '  npx electron cli.cjs dropship --item-id 1069730314007 [--refresh]   # 代发口径（代发价/包邮/重量尺寸）',
+    '  npx electron cli.cjs capture-image-search --sample S01   # 只读：抓当前 1688 图搜结果页（要人先手动上传图）',
     '      第 2 步：人工指定货源（可以是任意平台，含另一个 1688 offer）',
     '  npx electron cli.cjs matches',
     '      第 2 步：勾选同款对比项 / 否决；确认过的会记住，下次同 SKU 自动命中',
@@ -592,6 +593,23 @@ app.whenReady().then(async () => {
       }
       return;
 
+    } else if (cmd === 'capture-image-search') {
+      // 只读：人在内置 1688 窗口手动上传主图后，抓当前结果页
+      const sample = flag('sample');
+      const r = await core.captureImageSearch('1688');
+      if (!r.ok) {
+        console.error(r.message || '抓取失败');
+        process.exitCode = 1;
+        return;
+      }
+      const outDir = path.join(PATHS.DATA, 'sourcing');
+      fs.mkdirSync(outDir, { recursive: true });
+      const name = sample && sample !== true ? String(sample) : `adhoc-${Date.now()}`;
+      const file = path.join(outDir, `${name}-image-search.json`);
+      fs.writeFileSync(file, JSON.stringify(r, null, 2), 'utf8');
+      console.log(`已抓 ${r.count} 条（${r.title || ''}）`);
+      console.log(`落在：${file}`);
+      return;
     } else if (cmd === 'dropship') {
       const itemId = flag('item-id');
       if (!itemId || itemId === true) throw new Error('缺少 --item-id');
