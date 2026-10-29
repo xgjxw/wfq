@@ -25,8 +25,6 @@ const navigation = [
   { id: 'watch' as const, name: '关注', english: 'Watch', icon: Star },
   { id: 'costing' as const, name: '测算', english: 'Costing', icon: Calculator },
   { id: 'promo' as const, name: '大促', english: 'Promo', icon: CalendarDays },
-  // 「比价」按计划最终不占导航位（入口在查价结果上）；过渡期先留着，避免入口断掉
-  { id: 'compare' as const, name: '比价', english: 'Compare', icon: ArrowLeftRight },
   { id: 'settings' as const, name: '设置', english: 'Settings', icon: Settings },
 ];
 
@@ -182,8 +180,13 @@ export default function App() {
         </a>
         <div className="workspace-switch">
           <div className="workspace-icon"><MonitorCheck size={17} /></div>
-          <div><strong>多源数据工作台</strong><span>本地数据 · 部分平台需登录</span></div>
-          <Badge tone="purple">{appVersion ? `v${appVersion}` : '—'}</Badge>
+          <div>
+            <strong>多源数据工作台</strong>
+            <span title="本地数据 · 部分平台需登录">本地数据 · 部分需登录</span>
+          </div>
+          <span title={appVersion ? `版本 ${appVersion}` : '版本未知'}>
+            <Badge tone="purple">{appVersion ? `v${appVersion}` : '—'}</Badge>
+          </span>
         </div>
         <div className="nav-label">工作台 <span>WORKSPACE</span></div>
         <nav aria-label="主导航">

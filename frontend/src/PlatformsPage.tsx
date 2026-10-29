@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   ArrowRight, ArrowUpRight, ImageOff,
   MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
@@ -9,7 +9,8 @@ import { GroupCard, summarizeGroup } from './GroupCard';
 import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
 import { errorLine } from './errorText';
-import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem, WatchEstimate } from './domain';
+import { loadSearchSession, saveSearchSession } from './searchSession';
+import type { BatchResult, ElectronPlatformStatus, SearchHistoryEntry, ShapedItem } from './domain';
 import { FETCHABLE_PLATFORMS } from './domain';
 import {
   conclusionText, filterItems, listPriceText, lowLabel, moqText, priceKindLabel,
@@ -221,26 +222,53 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [isDesktop, setIsDesktop] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
 
-  const [selected, setSelected] = useState<string[]>([...FETCHABLE_PLATFORMS]);
-  const [keyword, setKeyword] = useState('');
+  // 会话恢复：从别的页回来时把关键词/平台/结果原样恢复（V3.2-1）
+  const initialSession = loadSearchSession();
+  const [selected, setSelected] = useState<string[]>(initialSession?.selected?.length ? initialSession.selected : [...FETCHABLE_PLATFORMS]);
+  const [keyword, setKeyword] = useState(initialSession?.keyword || '');
   const [running, setRunning] = useState(false);
+  /** 搜索序号：连按两次时只采用最新一次的结果（V3.2-2） */
+  const reqSeq = useRef(0);
   // 队列状态：排队中/执行中，用于告诉用户「不用再点，等它自己开始」
   const [queue, setQueue] = useState<{ active: boolean; keyword?: string; elapsedSeconds?: number } | null>(null);
-  const [batch, setBatch] = useState<BatchResult | null>(null);
+  const [batch, setBatch] = useState<BatchResult | null>(initialSession?.batch || null);
 
   // 默认按价格从低到高：用户第一眼要看的就是便宜的
-  const [sortKey, setSortKey] = useState<SortKey>('price-asc');
-  const [pricedOnly, setPricedOnly] = useState(false);
-  const [withImageOnly, setWithImageOnly] = useState(false);
-  const [lowOnly, setLowOnly] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>(initialSession?.sortKey || 'price-asc');
+  const [pricedOnly, setPricedOnly] = useState(Boolean(initialSession?.pricedOnly));
+  const [withImageOnly, setWithImageOnly] = useState(Boolean(initialSession?.withImageOnly));
+  const [lowOnly, setLowOnly] = useState(Boolean(initialSession?.lowOnly));
   // 每平台显示条数：默认 10（全平台混排会被最低价那家垄断）
-  const [topN, setTopN] = useState(10);
+  const [topN, setTopN] = useState(initialSession?.topN ?? 10);
 
   const [zoomImage, setZoomImage] = useState<string | null>(null);
 
   // ── 结果区视图（V2 迭代 2 §5.2）：分组 / 平铺，记住上次选择 ──
-  const [view, setView] = useState<'group' | 'flat'>(() => (localStorage.getItem('wfq.search.view') === 'flat' ? 'flat' : 'group'));
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<'group' | 'flat'>(() =>
+  initialSession?.view === 'flat' || initialSession?.view === 'group'
+    ? initialSession.view
+    : localStorage.getItem('wfq.search.view') === 'flat'
+      ? 'flat'
+      : 'group'
+);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set(initialSession?.collapsed || []));
+
+  // 会话持久化：任一相关状态变化就写一次（内存 + sessionStorage）
+  useEffect(() => {
+    saveSearchSession({
+      keyword,
+      selected,
+      batch,
+      sortKey,
+      pricedOnly,
+      withImageOnly,
+      lowOnly,
+      topN,
+      view,
+      collapsed: [...collapsed],
+      savedAt: Date.now(),
+    });
+  }, [keyword, selected, batch, sortKey, pricedOnly, withImageOnly, lowOnly, topN, view, collapsed]);
 
   const switchView = useCallback((next: 'group' | 'flat') => {
     setView(next);
@@ -258,9 +286,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
   // ── 关注清单（V2 迭代 1）：结果行直接加关注，顶部一条汇总 ──
   const [watchKeys, setWatchKeys] = useState<Set<string>>(new Set());
-  const [watchCount, setWatchCount] = useState(0);
-  const [watchEstimate, setWatchEstimate] = useState<WatchEstimate | null>(null);
-  const [refreshingWatch, setRefreshingWatch] = useState(false);
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(() => localStorage.getItem('wfq.watch.lastRefresh'));
 
   const reloadWatch = useCallback(async () => {
@@ -269,8 +294,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     try {
       const list = await api.list();
       setWatchKeys(new Set(list.items.map((it) => `${it.platform}:${it.itemId}`)));
-      setWatchCount(list.count);
-      setWatchEstimate(await api.estimate());
     } catch {
       /* 关注功能不可用时不打断主流程 */
     }
@@ -336,27 +359,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     window.location.hash = 'compare';
   }, [keyword, selected, batch]);
 
-  const handleRefreshWatch = useCallback(async () => {
-    const api = window.electronAPI?.watch;
-    if (!api) return;
-    setRefreshingWatch(true);
-    try {
-      const res = await api.refresh();
-      const at = new Date().toLocaleString();
-      setLastRefreshAt(at);
-      localStorage.setItem('wfq.watch.lastRefresh', at);
-      const stopped = Object.values(res.stoppedPlatforms || {})[0];
-      notify(
-        `刷新完成：${res.requests} 次请求 · 命中 ${res.updated} · 未出现 ${res.missing}` +
-          (stopped ? ` · ${stopped.text}` : '')
-      );
-      await reloadWatch();
-    } catch (e) {
-      notify(errorLine(e));
-    } finally {
-      setRefreshingWatch(false);
-    }
-  }, [notify, reloadWatch]);
+
 
   // 放大图支持 Esc 关闭
   useEffect(() => {
@@ -575,10 +578,16 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     const api = mode === 'lowest' ? window.electronAPI?.searchLowest : window.electronAPI?.searchPlatforms;
     if (!api) { notify('仅桌面客户端支持拉取'); return; }
 
+    // 每次搜索编号；晚回来的旧结果直接丢弃（V3.2-2）
+    reqSeq.current += 1;
+    const myReq = reqSeq.current;
+
     setRunning(true);
     setBatch(null);
+    setSameItemGroups(null); // 立刻清空上一轮的分组，避免闪一下旧结果（V3.2-3）
     try {
       const res = await api(selected, kw, mode === 'lowest' ? 30 : 15);
+      if (myReq !== reqSeq.current) return; // 有更新的搜索了，这次结果作废
       setBatch(res);
       const okCount = res.results.filter((r) => r.ok).length;
       const total = res.summary?.totalCount ?? 0;
@@ -589,10 +598,9 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       );
       void loadHistory();
     } catch (err: any) {
-      // 统一翻译：不把 "Error invoking remote method…" 抛给用户
-      notify(errorLine(err));
+      if (myReq === reqSeq.current) notify(errorLine(err));
     } finally {
-      setRunning(false);
+      if (myReq === reqSeq.current) setRunning(false);
     }
   };
 
@@ -734,50 +742,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           </div>
         }
       />
-
-      {/* ── 关注条（V2 迭代 1 最小界面）：平时很轻，只在有关注时露出来 ── */}
-      {isDesktop && window.electronAPI?.watch && (
-        <div
-          className="card"
-          style={{
-            padding: '10px 14px', margin: '14px 0 0',
-            display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#1b1b26' }}>
-            <Star size={14} color="#eab308" fill={watchCount ? '#eab308' : 'none'} />
-            关注 <strong style={{ fontWeight: 700 }}>{watchCount}</strong> 个
-            <span style={{ color: '#8a8b9c', fontSize: 12 }}>
-              {lastRefreshAt ? `· 上次刷新 ${lastRefreshAt}` : '· 还没刷新过'}
-            </span>
-          </span>
-
-          {watchCount > 0 && watchEstimate && (
-            <span style={{ fontSize: 12, color: '#8a8b9c' }}>
-              {watchEstimate.missingKeyword > 0 && `有 ${watchEstimate.missingKeyword} 个缺关键词会被跳过 · `}
-              约 {Math.max(1, Math.round(watchEstimate.estMs / 60000))} 分钟 ·{' '}
-              {watchEstimate.platforms
-                .map((p) =>
-                  p.remaining == null
-                    ? `${p.platform} 需 ${p.requests} 次`
-                    : `${p.platform} 需 ${p.requests} 次（本小时剩 ${p.remaining}）`
-                )
-                .join(' · ')}
-            </span>
-          )}
-
-          <button
-            className="button primary small"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => void handleRefreshWatch()}
-            disabled={refreshingWatch || watchCount === 0}
-            title={watchCount === 0 ? '先在上面的结果里点「关注」' : '按 平台×关键词 归并刷新，不会按商品逐个搜'}
-          >
-            <RefreshCw size={13} className={refreshingWatch ? 'spin' : ''} />
-            {refreshingWatch ? '刷新中…' : '一键刷新'}
-          </button>
-        </div>
-      )}
 
       {/* ── 指纹自检结果 ── */}
       {fingerprint && (
@@ -1038,6 +1002,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             <label style={{ fontSize: 12.5, color: '#e0305c', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> 只看历史新低
             </label>
+            {view === 'flat' && (
             <label style={{ fontSize: 12.5, color: '#6b6c80', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               每平台前
               <select
@@ -1050,7 +1015,41 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                 ))}
               </select>
             </label>
+            )}
+            {view === 'group' && (
+              <span style={{ fontSize: 11.5, color: '#a0a1ad' }}>同款视图展示全部结果（不按平台截断）</span>
+            )}
           </div>
+
+          {/* 部分平台失败：结果顶部固定一条，避免「同款视图里看不到失败」（V3.2-4） */}
+          {(() => {
+            const failed = (batch?.results || []).filter((r) => !r.ok);
+            if (!failed.length) return null;
+            return (
+              <div
+                className="card"
+                style={{
+                  padding: '9px 12px', marginBottom: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
+                  background: '#fff8e6', border: '1px solid #f2e0b0', color: '#8a5a00', fontSize: 12.5,
+                }}
+              >
+                <ShieldAlert size={14} />
+                <span style={{ flex: 1, minWidth: 200 }}>
+                  {failed.length} 个平台没拉到：{failed.map((r) => `${r.name || r.platform}（${r.guard || '失败'}）`).join('、')}
+                </span>
+                {failed.slice(0, 2).map((r) => (
+                  <button
+                    key={r.platform}
+                    className="btn xs secondary"
+                    style={{ background: '#fff' }}
+                    onClick={() => void handleGoVerify(r.platform, r.verifyUrl)}
+                  >
+                    处理 {r.name || r.platform}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* 结果区工具条：视图切换（记住选择） */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 10px', flexWrap: 'wrap', gap: 8 }}>

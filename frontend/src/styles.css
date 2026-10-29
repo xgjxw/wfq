@@ -65,9 +65,16 @@ a { color: inherit; text-decoration: none; }
   width: 30px; height: 30px; flex: none; display: grid; place-items: center;
   border-radius: 9px; background: #fff; color: var(--violet-600);
 }
-.workspace-switch > div:nth-child(2) { min-width: 0; flex: 1; }
-.workspace-switch strong { display: block; font-size: 12.5px; }
-.workspace-switch span { display: block; font-size: 11px; color: var(--ink-400); }
+.workspace-switch > div:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; }
+.workspace-switch strong {
+  display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 副标题一律单行省略：文案变长时不能把徽标挤出去（V3.1 侧栏排版问题） */
+.workspace-switch span {
+  display: block; font-size: 11px; color: var(--ink-400);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.workspace-switch .badge { flex: none; white-space: nowrap; font-size: 10px; padding: 1px 6px; }
 
 .nav-label {
   display: flex; align-items: baseline; gap: 7px; margin: 20px 8px 8px;
