@@ -633,6 +633,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     confidence: number;
     needsReview: number;
     title: string;
+    platformCount: number;
+    spread: number | null;
+    extrasCount: number;
+    solo: boolean;
   }> | null>(null);
   // 看图核对（待确认组）
   const [inspect, setInspect] = useState<{ title: string; items: ShapedItem[] } | null>(null);
@@ -678,6 +682,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             confidence: typeof g.confidence === 'number' ? g.confidence : 0.5,
             needsReview: 0,
             title: g.head?.title || items[0]?.title || '同款组',
+            platformCount: typeof g.platformCount === 'number' ? g.platformCount : new Set(items.map((x) => x.platform)).size,
+            spread: typeof g.spread === 'number' ? g.spread : null,
+            extrasCount: Array.isArray(g.extras) ? g.extras.length : 0,
+            solo: Boolean(g.solo),
           };
         });
         setSameItemGroups(groups);
@@ -1051,13 +1059,24 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             );
           })()}
 
+          {view === 'group' && sameItemGroups && sameItemGroups.length > 0 && sameItemGroups.every((g) => g.platformCount <= 1) && (
+            <div className="card" style={{ padding: '9px 12px', marginBottom: 10, fontSize: 12.5, color: '#6b6c80', background: '#faf9ff', border: '1px solid #e8e4ff' }}>
+              这次搜索里<strong>没有跨平台同款</strong>：各平台卖的是不同品类（比如 1688 是床上桌、淘宝是边几）。
+              换个更具体的型号词（带品牌/容量/尺寸）更容易比出价差。
+            </div>
+          )}
+
           {/* 结果区工具条：视图切换（记住选择） */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0 10px', flexWrap: 'wrap', gap: 8 }}>
             <span style={{ fontSize: 12.5, color: '#8a8b9c' }}>
               {visibleResults.filter((r) => r.ok).length} 个平台 · {visibleResults.reduce((n, r) => n + r.shown.length, 0)} 条
               {view === 'group'
                 ? sameItemGroups && sameItemGroups.length
-                  ? ' · 按同款分组'
+                  ? (() => {
+                      const multi = sameItemGroups.filter((g) => g.platformCount > 1).length;
+                      const solo = sameItemGroups.length - multi;
+                      return ` · 跨平台 ${multi} 组 · 单平台 ${solo} 组`;
+                    })()
                   : ' · 按平台分组（桌面端未返回分组建议，已降级）'
                 : ' · 平铺'}
             </span>
@@ -1108,6 +1127,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           confidence: g.confidence,
                           needsReview: items.filter((it) => !it.imageHash).length,
                           position: positions[g.key] || null,
+                          platformCount: g.platformCount,
+                          spread: g.spread,
+                          extrasCount: g.extrasCount,
+                          solo: g.solo,
                         }}
                         collapsed={collapsed.has(g.key)}
                         onToggle={() => toggleGroup(g.key)}

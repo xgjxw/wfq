@@ -33,6 +33,14 @@ export interface GroupCardModel {
   kind?: 'platform' | 'same-item';
   /** 近 30 天位置（需要 ≥7 个日采样点，不够就是 unknown） */
   position?: { label: string; tone: 'low' | 'mid' | 'high' | 'unknown' } | null;
+  /** 组内有几个平台（跨平台价差是核心价值） */
+  platformCount?: number;
+  /** 价差倍数 = 组内最高可比价 / 最低可比价 */
+  spread?: number | null;
+  /** 同平台被折叠起来的其它报价条数 */
+  extrasCount?: number;
+  /** 只有一个平台：不是"对比组"，要标出来 */
+  solo?: boolean;
 }
 
 export function GroupCard({
@@ -141,6 +149,23 @@ export function GroupCard({
             </span>
           )}
 
+          {/* 跨平台价差：这是这个产品能赚钱的根本，放在组头第一眼 */}
+          {model.kind === 'same-item' && (model.platformCount || 0) > 1 && model.spread != null && (
+            <span
+              title={`组内最高可比价 / 最低可比价 = ${model.spread}×`}
+              style={{ fontSize: 11, fontWeight: 700, color: '#a13a1c', background: '#fdeee8', border: '1px solid #f6cbb8', borderRadius: 999, padding: '0 7px' }}
+            >
+              跨 {model.platformCount} 平台 · 价差 {model.spread}×
+            </span>
+          )}
+          {model.kind === 'same-item' && model.solo && (
+            <span
+              title="这个平台上只有这一家卖；没有其它平台可对比（不构成价差）"
+              style={{ fontSize: 10.5, color: '#a0a1ad', background: '#f4f4f8', border: '1px solid #ececf3', borderRadius: 999, padding: '0 7px' }}
+            >
+              单平台
+            </span>
+          )}
           {model.minComparable != null && (
             <span style={{ fontSize: 12, color: '#6b6c80' }}>
               可比最低 <strong style={{ color: '#1b1b26' }}>¥{model.minComparable.toFixed(2)}</strong>
@@ -169,7 +194,16 @@ export function GroupCard({
         </div>
       </div>
 
-      {!collapsed && (model.ok ? children : errorSlot)}
+      {!collapsed && (
+        <div>
+          {model.ok ? children : errorSlot}
+          {(model.extrasCount || 0) > 0 && (
+            <div style={{ padding: '7px 14px', fontSize: 11.5, color: '#a0a1ad', borderTop: '1px dashed #f0f0f6' }}>
+              同平台另有 {model.extrasCount} 条报价（未计入组内对比，避免同一家店自己比自己）
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,8 @@ const imageHash = require('./image_hash.cjs');
 const DEFAULTS = {
   threshold: 0.55,
   maxGroupSize: 4,
+  /** 组内每个平台最多保留几条代表（跨平台价差是核心，所以默认 1） */
+  maxPerPlatform: 1,
   weightImage: 0.6,
   weightTitle: 0.4,
   noImagePenalty: 0.9, // 没有主图 hash 时，置信度打折
@@ -250,65 +252,108 @@ function pairDecision(a, b, opts = {}) {
 function suggestGroups(items, opts = {}) {
   const cfg = { ...DEFAULTS, ...opts };
   const list = (items || []).filter((it) => it && it.title);
-  const used = new Set();
+  const keyOf = (it) => `${it.platform}:${it.itemId}`;
+
+  /**
+   * 第一层：同平台内部先「去重」
+   *
+   * 为什么必须这一步：同一个平台（尤其淘宝同店）会返回同标题、差 1 块钱的多条。
+   * 它们天然属于同一个报价簇，**不需要**占用组内名额。以前直接跨全量贪心聚类，
+   * 淘宝自己的几条近重复就把 4 个名额吃满，真正的跨平台价差反而进不来。
+   */
+  const byPlatform = new Map();
+  for (const it of list) {
+    if (!byPlatform.has(it.platform)) byPlatform.set(it.platform, []);
+    byPlatform.get(it.platform).push(it);
+  }
+
+  const reps = []; // 每个平台内部的报价簇代表
+  for (const [, bucket] of byPlatform) {
+    const usedLocal = new Set();
+    for (let i = 0; i < bucket.length; i += 1) {
+      const head = bucket[i];
+      if (usedLocal.has(keyOf(head))) continue;
+      const cluster = [head];
+      usedLocal.add(keyOf(head));
+      for (let j = i + 1; j < bucket.length; j += 1) {
+        const cand = bucket[j];
+        if (usedLocal.has(keyOf(cand))) continue;
+        const d = pairDecision(head, cand, cfg);
+        if (!d.same) continue;
+        cluster.push(cand);
+        usedLocal.add(keyOf(cand));
+      }
+      // 代表取这一簇里最便宜的（价格低的那个才是要比的）
+      cluster.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+      reps.push({ rep: cluster[0], extras: cluster.slice(1), platform: head.platform });
+    }
+  }
+
+  /**
+   * 第二层：只在**不同平台**之间做同款配对
+   *
+   * 核心价值是跨平台价差，所以组内每个平台默认只留 1 条代表（maxPerPlatform）。
+   */
+  const maxPerPlatform = cfg.maxPerPlatform || 1;
+  const usedRep = new Set();
   const groups = [];
 
-  // 先按「主图 hash 相同」快速聚，再逐组补标题相似的
-  const byHash = new Map();
-  for (const it of list) {
-    if (!it.imageHash) continue;
-    if (!byHash.has(it.imageHash)) byHash.set(it.imageHash, []);
-    byHash.get(it.imageHash).push(it);
-  }
-  for (const [, bucket] of byHash) {
-    if (bucket.length < 2) continue;
-    const head = bucket[0];
-    const members = [head];
-    for (const it of bucket.slice(1)) {
-      if (members.length >= cfg.maxGroupSize) break;
-      const d = pairDecision(head, it, cfg);
-      if (d.same) members.push(it);
-    }
-    if (members.length >= 2) {
-      members.forEach((m) => used.add(`${m.platform}:${m.itemId}`));
-      groups.push({
-        head,
-        members,
-        confidence: members.length > 1 ? pairDecision(head, members[1], cfg).confidence : 0,
-        basis: 'image-hash',
-      });
-    }
-  }
+  const repItems = reps.map((r) => r.rep);
+  for (let i = 0; i < reps.length; i += 1) {
+    const base = reps[i];
+    const baseKey = keyOf(base.rep);
+    if (usedRep.has(baseKey)) continue;
 
-  // 剩下的按标题相似度贪心，组满 4 个就收手
-  const rest = list.filter((it) => !used.has(`${it.platform}:${it.itemId}`));
-  for (let i = 0; i < rest.length; i += 1) {
-    const head = rest[i];
-    const key = `${head.platform}:${head.itemId}`;
-    if (used.has(key)) continue;
-    const members = [head];
-    used.add(key);
-    for (let j = i + 1; j < rest.length && members.length < cfg.maxGroupSize; j += 1) {
-      const cand = rest[j];
-      const ck = `${cand.platform}:${cand.itemId}`;
-      if (used.has(ck)) continue;
-      const d = pairDecision(head, cand, cfg);
+    const members = [base.rep];
+    const extras = [...base.extras];
+    const platforms = new Set([base.platform]);
+    usedRep.add(baseKey);
+
+    for (let j = 0; j < reps.length && members.length < cfg.maxGroupSize; j += 1) {
+      if (i === j) continue;
+      const cand = reps[j];
+      const ck = keyOf(cand.rep);
+      if (usedRep.has(ck)) continue;
+      if (cand.platform === base.platform && maxPerPlatform <= 1) continue; // 同平台不再进
+      const d = pairDecision(base.rep, cand.rep, cfg);
       if (!d.same) continue;
-      members.push(cand);
-      used.add(ck);
+      if (!platforms.has(cand.platform) && platforms.size >= cfg.maxGroupSize) continue;
+      members.push(cand.rep);
+      extras.push(...cand.extras);
+      platforms.add(cand.platform);
+      usedRep.add(ck);
     }
-    if (members.length >= 2) {
-      groups.push({
-        head,
-        members,
-        confidence: pairDecision(head, members[1], cfg).confidence,
-        basis: 'title',
-      });
+
+    // 置信度：取组内最弱的那一对，别用最好看的那个
+    let confidence = 0;
+    if (members.length > 1) {
+      confidence = Math.min(...members.slice(1).map((m) => pairDecision(base.rep, m, cfg).confidence));
     }
+
+    const priced = members.map((m) => m.price).filter((v) => typeof v === 'number');
+    const spread = priced.length >= 2 ? Number((Math.max(...priced) / Math.min(...priced)).toFixed(2)) : null;
+
+    groups.push({
+      head: base.rep,
+      members,
+      extras,
+      platformCount: platforms.size,
+      platforms: [...platforms],
+      spread,
+      /** 只有 1 个平台：不是"没配上"，而是这个平台上暂时只有这一家 */
+      solo: platforms.size < 2,
+      confidence,
+      basis: members.length > 1 ? 'cross-platform' : 'solo',
+    });
   }
 
-  // 置信度高的排前面
-  groups.sort((a, b) => b.confidence - a.confidence || b.members.length - a.members.length);
+  // 跨平台的排前面（这才是有价值的部分），其次看置信度
+  groups.sort(
+    (a, b) =>
+      Number(b.platformCount > 1) - Number(a.platformCount > 1) ||
+      (b.spread || 0) - (a.spread || 0) ||
+      b.confidence - a.confidence
+  );
   return groups;
 }
 

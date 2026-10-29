@@ -178,3 +178,36 @@ console.log(`\n同款分组用例通过（${pass} 项）`);
   assert.deepStrictEqual(g.specConflicts(a, c), [], '同规格不该报冲突');
   console.log('ok - 件数按单位比较（30包 vs 10包）');
 }
+
+// ── 跨平台优先（V3.2：核心价值是跨平台价差）──
+{
+  const items = [
+    { platform: 'taobao', itemId: 't1', title: '餐桌折叠桌小户型经济型饭桌小桌子简易学习桌宿舍厨房出租房便携', price: 14.9 },
+    { platform: 'taobao', itemId: 't2', title: '餐桌折叠桌小户型经济型饭桌小桌子简易学习桌宿舍厨房出租房便携', price: 15.9 },
+    { platform: 'taobao', itemId: 't3', title: '餐桌折叠桌小户型经济型饭桌小桌子简易学习桌宿舍厨房出租房便携', price: 16.9 },
+    { platform: 'jd', itemId: 'j1', title: '餐桌折叠桌小户型经济型饭桌小桌子简易学习桌宿舍厨房出租房便携', price: 39.9 },
+  ];
+  const groups = g.suggestGroups(items);
+  const multi = groups.filter((x) => x.platformCount > 1);
+  assert.ok(multi.length >= 1, '应该形成跨平台组');
+  const grp = multi[0];
+  assert.strictEqual(grp.platformCount, 2, '淘宝 + 京东 两个平台');
+  assert.strictEqual(grp.members.filter((m) => m.platform === 'taobao').length, 1, '同平台只留 1 条代表');
+  assert.strictEqual(grp.extras.length, 2, '淘宝另外 2 条进 extras（折叠，不占名额）');
+  assert.ok(grp.spread > 2, '价差倍数应该被算出来');
+  // 代表取最便宜那条
+  assert.strictEqual(grp.members.find((m) => m.platform === 'taobao').price, 14.9);
+  console.log('ok - 跨平台优先：同平台重复压成 extras，组头有 platformCount / spread');
+}
+
+{
+  // 单平台各自为战时标 solo，不要伪装成"对比组"
+  const items = [
+    { platform: '1688', itemId: 'a1', title: '床上小桌子 折叠 书桌 学习 便携', price: 22.8 },
+    { platform: 'taobao', itemId: 't1', title: '沙发边几 茶几 床头柜 收纳 北欧', price: 21.6 },
+  ];
+  const groups = g.suggestGroups(items);
+  assert.ok(groups.every((x) => x.solo === true), '不同品类不应被并成跨平台组');
+  assert.ok(groups.every((x) => x.platformCount === 1));
+  console.log('ok - 不同品类不乱并（solo 标记）');
+}
