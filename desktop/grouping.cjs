@@ -326,8 +326,12 @@ function suggestGroups(items, opts = {}) {
 
     // 置信度：取组内最弱的那一对，别用最好看的那个
     let confidence = 0;
+    /** 待确认：组内有对「缺主图证据」或「有冲突但仍被并进来」的（V3.2 #9） */
+    let needsReview = 0;
     if (members.length > 1) {
-      confidence = Math.min(...members.slice(1).map((m) => pairDecision(base.rep, m, cfg).confidence));
+      const pairs = members.slice(1).map((m) => pairDecision(base.rep, m, cfg));
+      confidence = Math.min(...pairs.map((d) => d.confidence));
+      needsReview = pairs.filter((d) => d.needsImageCheck || d.conflicts.length > 0).length;
     }
 
     const priced = members.map((m) => m.price).filter((v) => typeof v === 'number');
@@ -343,6 +347,7 @@ function suggestGroups(items, opts = {}) {
       /** 只有 1 个平台：不是"没配上"，而是这个平台上暂时只有这一家 */
       solo: platforms.size < 2,
       confidence,
+      needsReview,
       basis: members.length > 1 ? 'cross-platform' : 'solo',
     });
   }

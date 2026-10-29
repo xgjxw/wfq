@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   ArrowRight, ArrowUpRight, ImageOff,
-  MonitorCheck, Play, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, ArrowDownRight, Copy,
+Play, RefreshCw, ShieldAlert, SlidersHorizontal, ArrowDownRight, Copy,
   History, Trash2, RotateCw, Star, StarOff, ExternalLink,
 } from 'lucide-react';
 import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
@@ -138,6 +138,8 @@ function ItemRow({
   const meta = [moqText(item), shippingText(item), salesText(item)].filter(Boolean);
   const unit = unitPrice(item);
   const abnormal = abnormalPrice(item, groupMedian ?? null);
+  // 价格弹卡（#10）：点价格看原文 + 采集信息，每个数字都能追溯
+  const [priceOpen, setPriceOpen] = useState(false);
 
   return (
     <div
@@ -205,10 +207,55 @@ function ItemRow({
         )}
       </div>
 
-      <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 92 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, color: item.sortPrice === null ? '#a0a1ad' : '#e0305c', lineHeight: 1.2 }}>
+      <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 92, position: 'relative' }}>
+        <button
+          onClick={() => setPriceOpen((v) => !v)}
+          title="点开看原文价格和采集时间（每个数字都能追溯）"
+          style={{
+            background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+            fontSize: 16, fontWeight: 700, lineHeight: 1.2,
+            color: item.sortPrice === null ? '#a0a1ad' : '#e0305c',
+            textDecoration: 'underline dotted rgba(224,48,92,.5)',
+          }}
+        >
           {priceText(item)}
-        </div>
+        </button>
+        {priceOpen && (
+          <div
+            style={{
+              position: 'absolute', right: 0, top: '100%', zIndex: 30, marginTop: 4, width: 268, textAlign: 'left',
+              background: '#fff', border: '1px solid #e6e7ee', borderRadius: 10, boxShadow: '0 8px 24px rgba(20,20,40,.12)', padding: '10px 12px',
+            }}
+          >
+            <div style={{ fontSize: 12, color: '#6b6c80', marginBottom: 4 }}>页面原文</div>
+            <div className="num" style={{ fontSize: 13, color: '#1b1b26', wordBreak: 'break-all' }}>{item.priceRaw || '（没抓到原文）'}</div>
+            <div style={{ fontSize: 11.5, color: '#8a8b9c', marginTop: 6, lineHeight: 1.8 }}>
+              <div>口径：{priceKindLabel(item)}{item.priceBasis ? `（${item.priceBasis}）` : ''}</div>
+              {item.shipping && <div>运费：{item.shipping.included ? '含运费' : `¥${item.shipping.value}`}</div>}
+              {item.moq && <div>起批：{moqText(item)}</div>}
+              {item.signals?.length > 0 && <div>条件：{item.signals.join(' · ')}</div>}
+              {typeof (item as { observedAt?: string }).observedAt === 'string' && (
+                <div>采集于：{String((item as { observedAt?: string }).observedAt).slice(0, 16).replace('T', ' ')}</div>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              {item.url && (
+                <a href={item.url} target="_blank" rel="noreferrer" style={{ fontSize: 11.5, color: '#4b3fd0' }}>
+                  打开原页面
+                </a>
+              )}
+              <button
+                onClick={() => {
+                  void navigator.clipboard?.writeText(String(item.priceRaw || ''));
+                  setPriceOpen(false);
+                }}
+                style={{ marginLeft: 'auto', background: 'none', border: 'none', padding: 0, fontSize: 11.5, color: '#8a8b9c', cursor: 'pointer' }}
+              >
+                复制原文
+              </button>
+            </div>
+          </div>
+        )}
         {listPriceText(item) && (
           <div style={{ fontSize: 11.5, color: '#b8b9c6', textDecoration: 'line-through' }}>{listPriceText(item)}</div>
         )}
@@ -463,7 +510,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyKeyword, setHistoryKeyword] = useState('');
-  const [auditing, setAuditing] = useState(false);
   const [solving, setSolving] = useState(false);
   const [fingerprint, setFingerprint] = useState<{
     platformId: string; probe: Record<string, unknown>; issues: string[];
@@ -475,7 +521,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     setIsDesktop(true);
     setLoadingStatus(true);
     try {
-      // hasExtractor 来自核心层，决定能不能参与拉取；Cookie/登录态来自会话。
+      // hasExtractor 来自核心层，决定能不能参与搜索；Cookie/登录态来自会话。
       const [rows, meta] = await Promise.all([
         window.electronAPI.getAllPlatforms(),
         window.electronAPI.platformList ? window.electronAPI.platformList() : Promise.resolve([]),
@@ -542,30 +588,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     notify(res.message);
   };
 
-  const handleFingerprint = async (platformId: string) => {
-    if (!window.electronAPI?.platformFingerprint) {
-      notify('仅桌面客户端支持环境自检');
-      return;
-    }
-    setAuditing(true);
-    try {
-      const res = await window.electronAPI.platformFingerprint(platformId);
-      if (!res.ok) { notify(res.message || '自检失败'); return; }
-      setFingerprint({
-        platformId,
-        probe: (res.probe || {}) as Record<string, unknown>,
-        issues: res.issues || [],
-        chromium: res.chromium,
-        source: res.source,
-        durationMs: res.durationMs,
-      });
-      notify(res.issues?.length ? `自检发现 ${res.issues.length} 处差异` : '自检通过：无 Electron 痕迹');
-    } catch (err: any) {
-      notify(errorLine(err));
-    } finally {
-      setAuditing(false);
-    }
-  };
 
   const handleGoVerify = async (platform: string, verifyUrl?: string | null) => {
     if (!verifyUrl || !window.electronAPI?.navigatePlatform) {
@@ -636,7 +658,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     if (!selected.length) { notify('请至少勾选一个平台'); return; }
 
     const api = mode === 'lowest' ? window.electronAPI?.searchLowest : window.electronAPI?.searchPlatforms;
-    if (!api) { notify('仅桌面客户端支持拉取'); return; }
+    if (!api) { notify('只有桌面客户端能搜索'); return; }
 
     // 每次搜索编号；晚回来的旧结果直接丢弃（V3.2-2）
     reqSeq.current += 1;
@@ -654,7 +676,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       notify(
         mode === 'lowest'
           ? `历史新低：${okCount}/${res.results.length} 平台成功，筛出 ${total} 条`
-          : `拉取完成：${okCount}/${res.results.length} 平台成功，共 ${total} 条`
+          : `搜索完成：${okCount}/${res.results.length} 平台成功，共 ${total} 条`
       );
       void loadHistory();
     } catch (err: any) {
@@ -691,7 +713,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     key: string;
     items: ShapedItem[];
     confidence: number;
+    /** 算法给的待确认对数（缺主图证据 / 有冲突） */
     needsReview: number;
+    /** 组内缺主图指纹的条数（另一个信息，别混进「待确认」） */
+    missingImage: number;
     title: string;
     platformCount: number;
     spread: number | null;
@@ -700,6 +725,42 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   }> | null>(null);
   // 看图核对（待确认组）
   const [inspect, setInspect] = useState<{ title: string; items: ShapedItem[] } | null>(null);
+
+  /**
+   * 看图核对时直接判定（V3.2 #8）：写 matches.json，关闭弹窗后组头立刻更新
+   * 货源优先取 1688 那条（红线：货源只能来自 1688），没有就取第一条
+   */
+  const handleJudge = useCallback(
+    async (item: ShapedItem, same: boolean) => {
+      const group = inspect?.items || [];
+      const source = group.find((x) => x.platform === '1688') || group[0];
+      if (!source || source === item) return;
+      const api = window.electronAPI?.saveMatches;
+      if (!api) {
+        notify('只有桌面客户端能记录核对结果');
+        return;
+      }
+      try {
+        await api([
+          {
+            sourcePlatform: source.platform,
+            sourceItemId: source.itemId,
+            targetPlatform: item.platform,
+            targetItemId: item.itemId,
+            status: same ? 'confirmed' : 'rejected',
+            reason: same ? '看图核对：是同款' : '看图核对：不是同款',
+            title: source.title,
+            targetTitle: item.title,
+          },
+        ] as never);
+        notify(same ? '已记为同款（写进核对库）' : '已记为不是同款（下次不再并进这组）');
+      } catch (e) {
+        notify(errorLine(e));
+      }
+    },
+    [inspect, notify]
+  );
+
   // 近 30 天位置：groupKey → 文案
   const [positions, setPositions] = useState<Record<string, { label: string; tone: 'low' | 'mid' | 'high' | 'unknown' }>>({});
 
@@ -741,6 +802,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             items,
             confidence: typeof g.confidence === 'number' ? g.confidence : 0.5,
             needsReview: 0,
+            missingImage: 0,
             title: g.head?.title || items[0]?.title || '同款组',
             platformCount: typeof g.platformCount === 'number' ? g.platformCount : new Set(items.map((x) => x.platform)).size,
             spread: typeof g.spread === 'number' ? g.spread : null,
@@ -798,43 +860,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         title="查价"
         description="勾平台、输关键词、回车即搜。价格拆成三种口径：可比价参与最低价，到手价单独显示，区间价不参与。"
         action={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
-            <button
-              className="button secondary small"
-              title={keyword.trim() ? `带着「${keyword.trim()}」去比价` : '去比价页（可先输关键词）'}
-              onClick={goCompare}
-            >
-              <ArrowRight size={14} /> 去比价
-            </button>
-          </div>
+          // V3.2 #7：一屏一个主按钮 —— 主按钮是搜索，这里只留状态
+          <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
         }
       />
 
-      {/* ── 指纹自检结果 ── */}
-      {fingerprint && (
-        <div className="card" style={{ padding: 14, marginBottom: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={15} />
-              <strong style={{ fontSize: 13.5 }}>特征自检 · {fingerprint.platformId || '通用沙箱'}</strong>
-              <span style={{ fontSize: 11.5, color: '#9a9bab' }}>
-                Chromium {fingerprint.chromium}{fingerprint.durationMs ? ` · ${fingerprint.durationMs}ms` : ''}
-              </span>
-            </div>
-            <button className="button ghost small" onClick={() => setFingerprint(null)}>关闭</button>
-          </div>
-          {fingerprint.issues.length === 0 ? (
-            <p style={{ fontSize: 12.5, color: '#1f7a4d', margin: 0 }}>✓ 未发现 Electron 痕迹</p>
-          ) : (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#a15200' }}>
-              {fingerprint.issues.map((i) => <li key={i}>{i}</li>)}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* ── 拉取控制（主操作区，给足空间） ── */}
+      {/* ── 搜索控制（主操作区，给足空间） ── */}
       <div
         className="card"
         style={{
@@ -845,7 +876,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <Play size={16} color="#7d6bf5" />
-          <strong style={{ fontSize: 15.5 }}>发起一次拉取</strong>
+          <strong style={{ fontSize: 15.5 }}>发起一次搜索</strong>
           <span style={{ fontSize: 12, color: '#9a9bab' }}>选平台 → 输关键词 → 回车或点按钮</span>
         </div>
 
@@ -873,8 +904,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             {running
               ? queue?.active && (queue.elapsedSeconds ?? 0) < 1
                 ? '任务排队中…'
-                : `拉取中…（${queue?.elapsedSeconds ?? 0}s）`
-              : '开始拉取'}
+                : `搜索中…（${queue?.elapsedSeconds ?? 0}s）`
+              : '开始搜索'}
           </button>
           <button
             className="button secondary"
@@ -960,7 +991,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
             {history.length === 0 ? (
               <p style={{ fontSize: 13, color: '#a0a1ad', margin: '8px 0' }}>
-                跑一次拉取就会自动记录，之后可以在这里回看或重搜。
+                跑一次搜索就会自动记录，之后可以在这里回看或重搜。
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
@@ -1187,7 +1218,9 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           ok: true,
                           kind: 'same-item',
                           confidence: g.confidence,
-                          needsReview: items.filter((it) => !it.imageHash).length,
+                          // V3.2 #9：待确认用分组算法给的数，缺主图单独显示「缺图 N」
+                          needsReview: typeof g.needsReview === 'number' ? g.needsReview : 0,
+                          missingImage: items.filter((it) => !it.imageHash).length,
                           position: positions[g.key] || null,
                           platformCount: g.platformCount,
                           spread: g.spread,
@@ -1552,6 +1585,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                 })()
             : (() => {
                 const flat = visibleResults.filter((r) => r.ok).flatMap((r) => r.shown);
+                // 平铺时也要有参照：按平台各算一次中位价（以前传 null，异常价标记等于失效）
+                const medianByPlatform = new Map<string, number | null>();
+                for (const r of visibleResults) {
+                  if (!r.ok) continue;
+                  medianByPlatform.set(r.platform, comparableMedian(r.shown));
+                }
                 return (
                   <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
                     {flat.length === 0 ? (
@@ -1564,6 +1603,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           key={`${item.platform}-${item.itemId}`}
                           item={item}
                           index={i}
+                          groupMedian={medianByPlatform.get(item.platform) ?? null}
                           watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
                           onToggleWatch={handleToggleWatch}
                           onOpenInApp={handleOpenInApp}
@@ -1580,7 +1620,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
       {!batch && (
         <Notice tone="info">
-          勾选平台后输入关键词即可并发拉取。不同平台各有独立会话，互不影响；
+          勾选平台后输入关键词即可并发搜索。不同平台各有独立会话，互不影响；
           <strong>同一平台若还没过最小间隔，会自动排队等待（最多 45 秒），无需你再点一次</strong>。
           排队期间不能提交新查询。
         </Notice>
@@ -1602,6 +1642,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           watchedKeys={watchKeys}
           onToggleWatch={handleToggleWatch}
           onOpenInApp={handleOpenInApp}
+          onJudge={handleJudge}
         />
       )}
 

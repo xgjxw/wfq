@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ArrowRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, ArrowRight, MoreHorizontal } from 'lucide-react';
 import { Badge, Platform } from './components';
 import type { ShapedItem } from './domain';
 
@@ -27,6 +27,8 @@ export interface GroupCardModel {
   ok: boolean;
   /** 同款分组：组内需人工确认的条数（缺主图证据） */
   needsReview?: number;
+  /** 组内缺主图指纹的条数（和「待确认」是两件事） */
+  missingImage?: number;
   /** 同款分组：建议置信度 0~1 */
   confidence?: number | null;
   /** 分组依据：platform=按平台（迭代2）　same-item=按同款（迭代3） */
@@ -118,6 +120,14 @@ export function GroupCard({
               {Math.round(model.confidence * 100)}%
             </span>
           )}
+          {model.kind === 'same-item' && (model.missingImage || 0) > 0 && (
+            <span
+              title="这些条目没有主图指纹，只能靠标题判断"
+              style={{ fontSize: 10.5, color: '#8a8b9c', background: '#f6f6fa', border: '1px solid #ececf3', borderRadius: 999, padding: '0 7px' }}
+            >
+              缺图 {model.missingImage}
+            </span>
+          )}
           {model.kind === 'same-item' && (model.needsReview || 0) > 0 && (
             <button
               type="button"
@@ -196,8 +206,14 @@ export function GroupCard({
             </button>
           )}
           {onCompare && (
-            <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={onCompare} disabled={compareDisabled} title="带着当前关键词去比价页">
-              去比价 <ArrowRight size={12} />
+            <button
+              className="button ghost small"
+              style={{ fontSize: 11.5, padding: '2px 6px' }}
+              onClick={onCompare}
+              disabled={compareDisabled}
+              title="带着当前关键词去比价页（人工核对）"
+            >
+              <MoreHorizontal size={14} />
             </button>
           )}
         </div>

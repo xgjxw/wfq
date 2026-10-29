@@ -64,13 +64,15 @@ function applyMode(mode: BusinessMode, a: CompareAssumptions): CompareAssumption
 const money = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? '价格未知' : `¥${v}`);
 const pct = (v: number) => `${(v * 100).toFixed((v * 100) % 1 === 0 ? 0 : 1)}%`;
 
+// 和测算页用同一套说法（V3.2 #13）：贡献达标 / 勉强 / 不达标
 const VERDICT: Record<string, { label: string; color: string; bg: string }> = {
-  recommended: { label: '★ 推荐上架', color: '#0f5132', bg: '#d7f5e3' },
-  possible: { label: '△ 勉强可做', color: '#8a5a00', bg: '#fff8e6' },
-  no_margin: { label: '不建议', color: '#8a8b9c', bg: '#f4f4f7' },
+  recommended: { label: '贡献达标', color: '#0f5132', bg: '#d7f5e3' },
+  possible: { label: '勉强', color: '#8a5a00', bg: '#fff8e6' },
+  no_margin: { label: '不达标', color: '#8a8b9c', bg: '#f4f4f7' },
 };
 
-/** 步骤条 */
+/** 第 1 步折叠时显示的关键词（carry 优先，其次输入框） */
+
 function Steps({ done, running }: { done: boolean[]; running: number }) {
   const items = ['拉取候选', '人工核对', '比价结果'];
   return (
@@ -366,6 +368,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
    * { keyword, platforms, historyId, at } —— 10 分钟内有效，可以复用那次拉取的快照
    */
   const [carry, setCarry] = useState<{ keyword: string; platforms: string[]; historyId: string | null; fromSnapshot?: boolean } | null>(null);
+  // 第 1 步默认展开；带快照进来时自动收起（V3.2 #12）
+  const [stepOneOpen, setStepOneOpen] = useState(true);
+  const carryKeyword = () => (carry?.keyword || '').trim();
   /** 待自动打开的快照 id：从历史快照点「去比价」时，进页面就按快照打开，不用再点一次 */
   const [autoCarry, setAutoCarry] = useState<string | null>(null);
 
@@ -396,6 +401,8 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         fromSnapshot: Boolean(c.fromSnapshot),
       });
       if (c.keyword) setKeyword(c.keyword);
+      // 带了快照就不要再让人对着一张表单发呆
+      if (c.historyId) setStepOneOpen(false);
       if (Array.isArray(c.platforms) && c.platforms.length) setSelected(c.platforms);
       // 有快照就直接打开，不等用户再点「复用快照」
       if (c.historyId) setAutoCarry(String(c.historyId));
@@ -676,13 +683,23 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
         <AssumptionPanel value={assumptions} onChange={setAssumptions} onClose={() => setShowAssumptions(false)} />
       )}
 
-      {/* 第 1 步 */}
-      <div className="card" style={{ padding: '20px 22px', marginBottom: 14, background: 'linear-gradient(135deg,#faf9ff 0%,#ffffff 55%)', border: '1px solid #e8e4ff' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      {/* 第 1 步：带快照进来时默认折叠（V3.2 #12），避免一进来就是一张表单 */}
+      <div className="card" style={{ padding: stepOneOpen ? '20px 22px' : '12px 16px', marginBottom: 14, background: 'linear-gradient(135deg,#faf9ff 0%,#ffffff 55%)', border: '1px solid #e8e4ff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: stepOneOpen ? 12 : 0, cursor: 'pointer' }} onClick={() => setStepOneOpen((v) => !v)}>
           <Play size={16} color="#7d6bf5" />
-          <strong style={{ fontSize: 15 }}>第 1 步 · 拉取候选</strong>
-          <span style={{ fontSize: 12, color: '#9a9bab' }}>只收集商品，不猜同款</span>
+          <strong style={{ fontSize: 15 }}>第 1 步 · 搜索候选</strong>
+          <span style={{ fontSize: 12, color: '#9a9bab' }}>
+            {stepOneOpen
+              ? '只收集商品，不猜同款'
+              : carryKeyword()
+                ? `已带入「${carryKeyword()}」${carry?.platforms.length ? ` · ${carry.platforms.length} 个平台` : ''} —— 点这里展开重新搜`
+                : '点这里展开'}
+          </span>
+          <span style={{ marginLeft: 'auto', fontSize: 12, color: '#9a9bab' }}>{stepOneOpen ? '收起' : '展开'}</span>
         </div>
+        {!stepOneOpen && null}
+        {stepOneOpen && (
+        <>
 
         {carry && (
           <div
@@ -722,7 +739,15 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           <input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void collect()}
+            // 带快照进来时回车不重拉（V3.2 #12）：要么先清掉 carry，要么点按钮
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              if (carry?.historyId) {
+                notify('已带了一份快照：要重新搜请先点「重新搜索」按钮');
+                return;
+              }
+              void collect();
+            }}
             placeholder="输入商品关键词，例如：电动饮水抽水器"
             className="input"
             style={{ flex: 1, minWidth: 260, padding: '12px 15px', borderRadius: 10, border: '1.5px solid #dcd6ff', fontSize: 14.5, background: '#fff' }}
@@ -861,7 +886,9 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           </div>
         )}
 
-        {running && <div style={{ marginTop: 10, fontSize: 12, color: '#7d6bf5' }}>{progress || '正在拉取…'}</div>}
+        {running && <div style={{ marginTop: 10, fontSize: 12, color: '#7d6bf5' }}>{progress || '正在搜索…'}</div>}
+        </>
+        )}
       </div>
 
       {error && (
@@ -882,7 +909,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
                 {platformMeta[f.platform]?.label || f.platform}：{f.error || '未知原因'}
                 {f.guard === 'throttled' ? ` → 限频，等 ${f.retryAfterSeconds || 60} 秒` : ''}
                 {f.guard === 'quota' ? ` → 本小时配额用完（该平台按次数限流，加大间隔无效），约 ${Math.ceil((f.retryAfterSeconds || 60) / 60)} 分钟后恢复` : ''}
-                {f.needsVerification ? ' → 手动滑一下验证，再点右边「重新拉取」' : ''}
+                {f.needsVerification ? ' → 手动滑一下验证，再点右边「重新搜索」' : ''}
               </span>
               {(f.needsVerification || f.guard === 'permission_denied' || f.guard === 'needs-login') && (
                 <button
@@ -897,7 +924,7 @@ export function ComparePage({ notify }: { notify: (m: string) => void }) {
           ))}
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button className="button secondary small" style={{ fontSize: 11.5 }} onClick={() => void collect()} disabled={running}>
-              重新拉取
+              重新搜索
             </button>
             <span style={{ fontSize: 11, color: '#a08a4a', alignSelf: 'center' }}>
               少一个平台就少一批对照 —— 但流程不用等它：可以先从已拉到的平台标货源

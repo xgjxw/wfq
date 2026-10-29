@@ -17,6 +17,7 @@ export function GroupInspect({
   watchedKeys,
   onToggleWatch,
   onOpenInApp,
+  onJudge,
 }: {
   items: ShapedItem[];
   title: string;
@@ -24,8 +25,11 @@ export function GroupInspect({
   watchedKeys: Set<string>;
   onToggleWatch: (item: ShapedItem) => void;
   onOpenInApp: (item: ShapedItem) => void;
+  /** 直接写 matches.json：是同款 / 不是同款（V3.2 #8），组头据此立刻更新 */
+  onJudge?: (item: ShapedItem, same: boolean) => void;
 }) {
   const [zoom, setZoom] = useState<string | null>(null);
+  const [judged, setJudged] = useState<Record<string, boolean>>({});
 
   return (
     <Modal title="看图核对是否同款" subtitle={title} onClose={onClose} wide>
@@ -36,7 +40,7 @@ export function GroupInspect({
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
-        {items.map((item) => {
+        {items.map((item, index) => {
           const unit = unitPrice(item);
           const key = `${item.platform}:${item.itemId}`;
           const watched = watchedKeys.has(key);
@@ -66,6 +70,41 @@ export function GroupInspect({
                 <strong style={{ fontSize: 14 }}>{typeof item.comparablePrice === 'number' ? `¥${item.comparablePrice.toFixed(2)}` : '价格未知'}</strong>
                 {unit && <span style={{ fontSize: 11, color: '#4b3fd0' }}>≈ {unit.text}</span>}
               </div>
+
+              {onJudge && index > 0 && (
+                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <button
+                    className="btn xs"
+                    style={{
+                      fontSize: 11.5,
+                      borderColor: judged[key] === true ? '#127a45' : undefined,
+                      color: judged[key] === true ? '#127a45' : undefined,
+                      fontWeight: judged[key] === true ? 700 : 400,
+                    }}
+                    onClick={() => {
+                      setJudged((v) => ({ ...v, [key]: true }));
+                      onJudge(item, true);
+                    }}
+                  >
+                    是同款
+                  </button>
+                  <button
+                    className="btn xs ghost"
+                    style={{
+                      fontSize: 11.5,
+                      borderColor: judged[key] === false ? '#b3261e' : undefined,
+                      color: judged[key] === false ? '#b3261e' : undefined,
+                      fontWeight: judged[key] === false ? 700 : 400,
+                    }}
+                    onClick={() => {
+                      setJudged((v) => ({ ...v, [key]: false }));
+                      onJudge(item, false);
+                    }}
+                  >
+                    不是同款
+                  </button>
+                </div>
+              )}
 
               <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                 {item.url && (
