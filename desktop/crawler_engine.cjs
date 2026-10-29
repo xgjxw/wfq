@@ -161,7 +161,8 @@ async function waitForMeaningful(win, extractor, maxMs = 12000) {
       if ((last.bodyLen || 0) >= 600 && last.hasResultContainer) {
         return { ...last, reason: 'ready' };
       }
-      if ((last.bodyLen || 0) >= 1500) {
+      // 声明了 requireResultContainer 的平台（1688）不看正文长度，只认容器
+      if (!extractor.requireResultContainer && (last.bodyLen || 0) >= 1500) {
         return { ...last, reason: 'content' };
       }
     } catch {
@@ -189,6 +190,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * 导航未完成时 executeJavaScript 会一直挂着，这会把整个拉取卡死，必须封超时。
  */
 function evalWithTimeout(wc, js, ms = 8000) {
+  // 窗口已销毁时 executeJavaScript 会抛 "Script failed to execute / Object has been destroyed"，
+  // 这类错误不该冒到界面上（V3.1-7）
+  if (!wc || (typeof wc.isDestroyed === 'function' && wc.isDestroyed())) {
+    return Promise.reject(Object.assign(new Error('内置视窗已关闭'), { code: 'WFQ_WINDOW_CLOSED' }));
+  }
   return Promise.race([
     wc.executeJavaScript(js),
     sleep(ms).then(() => {
@@ -420,7 +426,12 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
 
     // 等页面变成「有意义的内容」：1688/购物党的验证页与骨架屏都需要时间。
     // 之前固定 sleep 2.2s，结果 1688 停在白屏 + 淡 logo 的中间态，看起来就是「卡住」。
-    const settled = await waitForMeaningful(win, extractor, extractor.settleTimeoutMs || 12000);
+    // 需要结果容器的平台（1688 等）多给一点等待：空白页判定靠「没容器」，
+    // 窗口太短会把慢加载误判成静默限流（V3.1-3）
+    const settleMs = extractor.requireResultContainer
+      ? Math.max(extractor.settleTimeoutMs || 12000, 20000)
+      : extractor.settleTimeoutMs || 12000;
+    const settled = await waitForMeaningful(win, extractor, settleMs);
     logger.debug('engine', 'settle', `页面就绪判定：${settled.reason}（${settled.bodyLen} 字）`, {
       platform: platformId,
       detail: settled,

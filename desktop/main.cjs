@@ -531,6 +531,9 @@ ipcMain.handle('group:pair', async (_e, { a, b }) => {
   }
 });
 
+// ── 应用版本（侧栏徽标 / 页脚 / 设置-关于）──
+ipcMain.handle('app:version', async () => app.getVersion());
+
 // ── 定时刷新任务：下一个时间点（设置页显示「下次 09:00」）──
 ipcMain.handle('schedule:next', async () => {
   try {

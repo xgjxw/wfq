@@ -24,6 +24,8 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
   const [scheduleTimes, setScheduleTimes] = useState<string[]>(['09:00']);
   const [scheduleLastRun, setScheduleLastRun] = useState<string | null>(null);
   const [nextRunAt, setNextRunAt] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const buildTime = __BUILD_TIME__;
   const [appInfo, setAppInfo] = useState<{ dev: boolean; uptimeSeconds: number } | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -51,6 +53,12 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
       }
       const nx = await window.electronAPI?.schedule?.next?.();
       if (nx?.next) setNextRunAt(nx.next);
+      try {
+        const v = await window.electronAPI?.appVersion?.();
+        if (v) setAppVersion(v);
+      } catch {
+        /* 忽略 */
+      }
     } finally {
       setLoading(false);
     }
@@ -331,6 +339,21 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
             <ShieldCheck size={13} className={auditing ? 'spin' : ''} /> 环境自检
           </button>
           <UpdatePill notify={notify} />
+        </div>
+      </section>
+
+      {/* 关于：版本与构建信息（页脚那里只留版本号） */}
+      <section className="card" style={{ padding: 16, marginBottom: 14 }}>
+        <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>关于</h3>
+        <div style={{ fontSize: 12, color: '#8a8b9c', lineHeight: 2 }}>
+          <div>
+            版本 <strong className="num" style={{ color: '#1b1b26' }}>{appVersion || '—'}</strong>
+            {buildTime && <span>　·　前端构建 {buildTime}</span>}
+          </div>
+          <div>
+            数据目录 <code>%APPDATA%\wangfengqi-desktop\data</code>（点上面「打开数据目录」可直接跳过去）
+          </div>
+          <div>界面口径：可比价参与最低价，到手价单独显示，区间价不参与；采样不足不下结论。</div>
         </div>
       </section>
 

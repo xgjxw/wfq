@@ -107,6 +107,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pair: (a, b) => ipcRenderer.invoke('group:pair', { a, b }),
   },
 
+  appVersion: () => ipcRenderer.invoke('app:version'),
+
   // ── 定时刷新任务（V2 迭代 6+：客户端运行中到点自动刷）──
   schedule: {
     next: () => ipcRenderer.invoke('schedule:next'),

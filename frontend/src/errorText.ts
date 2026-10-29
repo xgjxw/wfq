@@ -8,7 +8,18 @@
  * 归类不上就保留原文，但提供「复制详情」，方便反馈问题。
  */
 
-export type ErrorKind = 'verify' | 'login' | 'quota' | 'busy' | 'network' | 'empty' | 'permission' | 'unknown';
+export type ErrorKind =
+  | 'verify'
+  | 'login'
+  | 'quota'
+  | 'busy'
+  | 'network'
+  | 'empty'
+  | 'permission'
+  | 'keyword'
+  | 'blank'
+  | 'structure'
+  | 'unknown';
 
 export interface FriendlyError {
   kind: ErrorKind;
@@ -62,10 +73,39 @@ const RULES: Array<{ kind: ErrorKind; test: RegExp; title: (m: RegExpMatchArray,
   {
     kind: 'busy',
     test: /已有任务|正在执行|排队|busy|in progress/i,
-    title: () => '已有任务在跑',
-    reason: '同一时间只允许一个拉取任务，等它结束再点',
+    title: (m, platform) => {
+      // 引擎的原文形如「已有任务在执行或排队中（保温杯，已 8 秒）」
+      const kw = /（([^，）]+)，已\s*(\d+)\s*秒/.exec(m.input || '');
+      if (kw) return `${platform === '平台' ? '' : platform + ' '}正在查「${kw[1]}」（已 ${kw[2]} 秒）`;
+      return '已有任务在跑';
+    },
+    reason: '同一时间只允许一个任务，等它完成再点（重复提交会被拒绝）',
     action: null,
     retryable: true,
+  },
+  {
+    kind: 'keyword',
+    test: /不含关键词|keyword-mismatch|页面不含/i,
+    title: (_m, platform) => `${platform}打开的页面不含这个关键词`,
+    reason: '平台把搜索页换成了首页或推荐页，结果不可信，已停止提取',
+    action: '换个关键词',
+    retryable: true,
+  },
+  {
+    kind: 'blank',
+    test: /空白|blank-page|静默限流/i,
+    title: (_m, platform) => `${platform}返回空白页（疑似被静默限流）`,
+    reason: '1688 常见，约 10 分钟恢复；先去内置视窗里手动刷新一次看是否出现验证',
+    action: '打开视窗刷新',
+    retryable: true,
+  },
+  {
+    kind: 'structure',
+    test: /结构可能已变化|未提取到有效商品|parse|empty/i,
+    title: (_m, platform) => `${platform}页面结构可能变了，没提取到商品`,
+    reason: '平台改版会让选择器失效，需要更新提取器；先打开视窗确认页面是否正常',
+    action: '打开视窗确认',
+    retryable: false,
   },
   {
     kind: 'network',
@@ -105,6 +145,7 @@ export function humanizeError(err: unknown, ctx: { platform?: string } = {}): Fr
   for (const rule of RULES) {
     const m = detail.match(rule.test);
     if (m) {
+      (m as unknown as { input: string }).input = detail;
       return {
         kind: rule.kind,
         title: rule.title(m, platform),

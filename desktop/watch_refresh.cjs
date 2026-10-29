@@ -110,6 +110,8 @@ async function refresh(opts = {}) {
   const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 30;
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
 
+  // 整段刷新占一个任务槽：组与组之间不再让别的任务插进来（V3.1-2）
+  const runBody = async () => {
   const stoppedPlatforms = {}; // platform -> { reason, text }
   const results = [];
   let updated = 0;
@@ -126,7 +128,8 @@ async function refresh(opts = {}) {
     let payload = null;
     try {
       // record:false —— 刷新不写 searches/，避免挤掉「最近搜索」
-      payload = await core.fetchMany([group.platform], group.keyword, limit, { record: false });
+      // internal:true —— 槽已经由 withJobSlot 占住了，子调用不要再抢
+      payload = await core.fetchMany([group.platform], group.keyword, limit, { record: false, internal: true });
       requests += 1;
     } catch (err) {
       const c = classifyFailure({ error: err.message });
@@ -180,6 +183,28 @@ async function refresh(opts = {}) {
 
     results.push({ platform: group.platform, keyword: group.keyword, ok: true, found: group.itemIds.length - (group.itemIds.length - shaped.length > 0 ? 0 : 0), items: group.itemIds.length });
   }
+
+  return {
+    stoppedPlatforms,
+    results,
+    updated,
+    missing,
+    requests,
+    groups,
+  };
+  };
+
+  let outcome;
+  try {
+    outcome = typeof core.withJobSlot === 'function'
+      ? await core.withJobSlot('watch-refresh', '刷新关注', runBody)
+      : await runBody();
+  } catch (err) {
+    // 正在跑别的任务：交给调用方提示「已有任务」
+    logger.warn('app', 'watch-refresh-busy', `刷新未能开始：${err.message}`);
+    throw err;
+  }
+  const { stoppedPlatforms, results, updated, missing, requests } = outcome;
 
   const summary = {
     startedAt,

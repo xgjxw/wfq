@@ -319,6 +319,22 @@ function endJob() {
   activeJob = null;
 }
 
+/**
+ * 把一整段操作占住任务槽（V3.1-2）
+ *
+ * 关注刷新是「多次 fetchMany」，如果每调一次就释放一次槽，
+ * 手动刷新 / 定时刷新 / 新搜索会在组与组之间插进来，打乱限频间隔。
+ * 所以整段刷新要占一个槽。
+ */
+async function withJobSlot(kind, label, fn) {
+  beginJob(kind, String(label || ''), []);
+  try {
+    return await fn();
+  } finally {
+    endJob();
+  }
+}
+
 // ───────────────────────── 结果结构化与汇总 ─────────────────────────
 
 /** 货源 / 零售 的角色划分：用于「粗算价差」 */
@@ -1553,6 +1569,7 @@ module.exports = {
   chromiumVersion,
   // 队列
   queueState,
+  withJobSlot,
   // 搜索历史
   recordSearch,
   listSearches,

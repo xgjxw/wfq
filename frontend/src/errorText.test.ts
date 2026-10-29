@@ -70,3 +70,30 @@ describe('空状态文案都有原因和下一步', () => {
     }
   });
 });
+
+describe('V3.1-10 新增三类 + 任务忙', () => {
+  it('任务忙能带出关键词和已用时间', () => {
+    const f = humanizeError(new Error('已有任务在执行或排队中（保温杯，已 8 秒）。请等它完成，不要重复提交。'));
+    expect(f.kind).toBe('busy');
+    expect(f.title).toContain('保温杯');
+    expect(f.title).toContain('8 秒');
+  });
+
+  it('页面不含关键词 → 换关键词', () => {
+    const f = humanizeError('打开的页面不含关键词「保温杯」，已停止提取', { platform: '1688' });
+    expect(f.kind).toBe('keyword');
+    expect(f.action).toBe('换个关键词');
+  });
+
+  it('空白页 → 打开视窗刷新', () => {
+    const f = humanizeError('页面几乎空白（正文 120 字），很可能已被静默限流', { platform: '1688' });
+    expect(f.kind).toBe('blank');
+    expect(f.action).toBe('打开视窗刷新');
+  });
+
+  it('结构变化 → 打开视窗确认，且不可重试', () => {
+    const f = humanizeError('页面结构可能已变化，未提取到有效商品', { platform: '1688' });
+    expect(f.kind).toBe('structure');
+    expect(f.retryable).toBe(false);
+  });
+});

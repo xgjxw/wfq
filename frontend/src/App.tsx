@@ -61,6 +61,8 @@ export default function App() {
   const [migrationFailed, setMigrationFailed] = useState(false);
   // 关注清单多久没刷（小时），来自 settings.watch.lastRefreshAt
   const [watchStaleHours, setWatchStaleHours] = useState<number | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [lastOutcome, setLastOutcome] = useState<{ at: string; stoppedPlatforms: Record<string, { reason: string; text: string }> } | null>(null);
   const [restarting, setRestarting] = useState(false);
 
   const notify = useCallback((message: string) => {
@@ -90,6 +92,13 @@ export default function App() {
         const api = window.electronAPI;
         const info = await api?.appInfo?.();
         if (!alive) return;
+        // 版本号（侧栏徽标与页脚用）
+        try {
+          const v = await api?.appVersion?.();
+          if (alive && v) setAppVersion(v);
+        } catch {
+          /* 忽略 */
+        }
         if (info && !info.dev && info.distMtime != null) setStaleCore(info.distMtime > info.startedAt);
 
         const [plats, q] = await Promise.all([api?.getAllPlatforms?.(), api?.quota?.snapshot?.()]);
@@ -116,6 +125,8 @@ export default function App() {
           // 唯一来源：settings.watch.lastRefreshAt（桌面端每次刷新都会写）
           const fromSettings = st && (st as any).watch ? (st as any).watch.lastRefreshAt : null;
           const lastMs = fromSettings ? new Date(fromSettings as string).getTime() : null;
+          const outcome = st && (st as any).watch ? (st as any).watch.lastOutcome : null;
+          if (alive) setLastOutcome(outcome || null);
           const count = wl?.count || 0;
           if (alive && count > 0) {
             setWatchStaleHours(lastMs ? (Date.now() - lastMs) / 3600000 : 999);
@@ -165,14 +176,14 @@ export default function App() {
     <div className="app-shell">
       {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)} />}
       <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-        <a href="#search" className="brand" onClick={() => go('search')}>
+        <a href="#today" className="brand" onClick={() => go('today')}>
           <div className="brand-symbol"><BrandMark size={24} /></div>
           <div><strong>望风起<span>®</span></strong><small>WANGFENGQI</small></div>
         </a>
         <div className="workspace-switch">
           <div className="workspace-icon"><MonitorCheck size={17} /></div>
-          <div><strong>多源数据工作台</strong><span>本地版 · 无需登录</span></div>
-          <Badge tone="purple">V1</Badge>
+          <div><strong>多源数据工作台</strong><span>本地数据 · 部分平台需登录</span></div>
+          <Badge tone="purple">{appVersion ? `v${appVersion}` : '—'}</Badge>
         </div>
         <div className="nav-label">工作台 <span>WORKSPACE</span></div>
         <nav aria-label="主导航">
@@ -202,26 +213,8 @@ export default function App() {
             <strong>{active.name}</strong>
           </div>
           <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {staleCore && (
-              <span
-                title="前端已重新构建，但核心（core.cjs 等）还是启动时加载的旧代码"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 9px',
-                  borderRadius: 7, fontSize: 11.5, background: '#fff8e6',
-                  border: '1px solid #f2e0b0', color: '#8a5a00',
-                }}
-              >
-                核心待重启
-              </span>
-            )}
-            {staleCore && (
-              <span
-                title="核心（core.cjs / main.cjs）还是启动时加载的旧代码"
-                style={{ fontSize: 11.5, color: '#8a5a00', background: '#fff8e6', border: '1px solid #f2e0b0', borderRadius: 7, padding: '3px 8px' }}
-              >
-                核心待重启
-              </span>
-            )}
+
+
           </div>
         </header>
 
@@ -241,6 +234,10 @@ export default function App() {
             onRestart: () => void relaunch(),
             onMigrate: () => go('settings'),
             watchStaleHours,
+            lastOutcome,
+            onFixStopped: (platform) => {
+              void window.electronAPI?.openPlatformWindow?.(platform);
+            },
             onRefreshWatch: () => {
               void window.electronAPI?.watch
                 ?.refresh?.()
@@ -266,7 +263,7 @@ export default function App() {
             <span>
               页面抓取值，未核同款，不构成盈利承诺
               <i />
-              <span style={{ opacity: 0.7 }}>构建 {__BUILD_TIME__}</span>
+              <span style={{ opacity: 0.7 }}>{appVersion ? `v${appVersion}` : ''}</span>
             </span>
           </footer>
         </main>

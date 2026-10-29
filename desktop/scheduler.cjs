@@ -62,10 +62,22 @@ async function tickSchedule(opts = {}) {
   try {
     const res = await watchRefresh.refresh({ core: opts.core, dataDir: opts.dataDir, limit: 30 });
     const lastRuns = { ...(cfg.watchSchedule.lastRuns || {}), [decision.runKey]: new Date().toISOString() };
+    // 记录这次的结果：全部成功 / 停在哪个平台（V3.1-8，健康条据此提示）
+    const stopped = Object.entries(res.stoppedPlatforms || {});
     settings.write(
       {
         watchSchedule: { lastRuns },
-        watch: { lastRefreshAt: new Date().toISOString() },
+        watch: {
+          lastRefreshAt: new Date().toISOString(),
+          lastOutcome: {
+            at: new Date().toISOString(),
+            auto: true,
+            requests: res.requests,
+            updated: res.updated,
+            missing: res.missing,
+            stoppedPlatforms: Object.fromEntries(stopped),
+          },
+        },
       },
       opts.dataDir
     );

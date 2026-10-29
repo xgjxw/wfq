@@ -16,6 +16,22 @@ import { PriceChart } from './PriceChart';
  * 空数据时不是空白页，而是三步引导：登录 → 搜一个词 → 加一个关注。
  */
 
+interface DayPoint {
+  day: string;
+  price: number;
+}
+
+/** 按自然日聚合（同一天多次采样取最后一次），返回升序 */
+function dailyPoints(points: Array<{ observedAt: string; comparablePrice: number | null }>): DayPoint[] {
+  const byDay = new Map<string, number>();
+  for (const p of points) {
+    if (typeof p.comparablePrice !== 'number') continue;
+    const day = String(p.observedAt).slice(0, 10);
+    byDay.set(day, p.comparablePrice); // 后者覆盖前者 = 取当天最后一次
+  }
+  return [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, price]) => ({ day, price }));
+}
+
 interface ChangeRow {
   key: string;
   title: string;
@@ -25,6 +41,8 @@ interface ChangeRow {
   prev: number | null;
   delta: number | null;
   deltaPct: number | null;
+  /** 和哪一天比（'10-27'）；只有 1 天数据时为 null */
+  deltaFrom: string | null;
   isLow: boolean;
   days: number;
 }
@@ -102,8 +120,12 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
             (p) => typeof p.comparablePrice === 'number'
           );
           const stats = (res?.stats || {}) as Record<string, unknown>;
-          const cur = points.length ? (points[points.length - 1].comparablePrice as number) : null;
-          const prev = points.length > 1 ? (points[points.length - 2].comparablePrice as number) : null;
+          // 按天聚合后再比，避免「同一天两个点」被当成「较上次」，
+          // 也避免中间缺采样时方向判错（V3.1-5）
+          const daily = dailyPoints(points);
+          const cur = daily.length ? daily[daily.length - 1].price : null;
+          const prevDay = daily.length > 1 ? daily[daily.length - 2] : null;
+          const prev = prevDay ? prevDay.price : null;
           const delta = cur != null && prev != null ? cur - prev : null;
           const deltaPct = delta != null && prev ? (delta / prev) * 100 : null;
           const days = typeof stats.days === 'number' ? stats.days : 0;
@@ -117,6 +139,7 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
             prev,
             delta,
             deltaPct,
+            deltaFrom: prevDay ? prevDay.day.slice(5) : null,
             // 只有 1~2 个采样点时「当前 ≤ 最低」必然成立，会天天喊新低 → 至少 3 天
             isLow: isNewLow(cur, min, days),
             days,
@@ -402,6 +425,7 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
                       <td className="num num-r" style={{ padding: '7px 10px', color: (r.delta ?? 0) < 0 ? '#127a45' : (r.delta ?? 0) > 0 ? '#a13a1c' : '#8a8b9c' }}>
                         {r.delta == null ? '—' : `${r.delta > 0 ? '↑' : r.delta < 0 ? '↓' : '持平'} ${Math.abs(r.delta).toFixed(2)}`}
                         {r.deltaPct != null && <span style={{ color: '#a0a1ad', marginLeft: 4 }}>({r.deltaPct.toFixed(1)}%)</span>}
+                        {r.deltaFrom && <span style={{ color: '#b8b9c6', marginLeft: 4 }}>较 {r.deltaFrom}</span>}
                       </td>
                       <td style={{ padding: '7px 4px', color: '#8a8b9c' }}>{r.days} 天</td>
                       <td style={{ padding: '7px 4px' }}>

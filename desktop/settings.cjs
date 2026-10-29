@@ -32,6 +32,8 @@ const DEFAULTS = {
   /** 上次手动/自动刷新关注清单的时间（健康提示条与今日页都用它） */
   watch: {
     lastRefreshAt: null,
+    /** 最近一次刷新的结果（含停在哪个平台），健康条用它提示 */
+    lastOutcome: null,
   },
 };
 

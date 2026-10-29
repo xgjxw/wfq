@@ -26,6 +26,9 @@ module.exports = {
   guardKeyword: true,
   keywordEncoding: 'gbk',
   settleTimeoutMs: 18000,
+  // 1688 的失败形态主要是白屏骨架屏：只认「结果容器出现」才算就绪，
+  // 光看正文长度会被骨架屏骗过（V3.1-3）
+  requireResultContainer: true,
   verificationMarkers: [
     'passport',
     'login',

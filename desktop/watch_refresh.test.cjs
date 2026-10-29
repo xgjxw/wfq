@@ -112,3 +112,42 @@ const fakeCore = {
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('关注刷新用例通过（7 项）');
 })();
+
+// ── V3.1-2：整段刷新只占一个任务槽 ──
+(async () => {
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'wfq-refresh-slot-'));
+  watchlist.add({ platform: '1688', itemId: 'X', title: 'X', keyword: '保温杯' }, { dataDir: tmp2 });
+  watchlist.add({ platform: '1688', itemId: 'Y', title: 'Y', keyword: '冲锋衣' }, { dataDir: tmp2 });
+
+  let slotAcquired = 0;
+  let slotReleased = 0;
+  const internalFlags = [];
+  const coreWithSlot = {
+    async withJobSlot(_kind, _label, fn) {
+      slotAcquired += 1;
+      try {
+        return await fn();
+      } finally {
+        slotReleased += 1;
+      }
+    },
+    async fetchMany(platforms, keyword, limit, opts) {
+      internalFlags.push(Boolean(opts && opts.internal));
+      return { keyword, observedAt: '2026-10-29T10:00:00.000Z', results: [{ platform: platforms[0], ok: true, shaped: [], items: [] }] };
+    },
+  };
+
+  const r = await refreshMod.refresh({ core: coreWithSlot, dataDir: tmp2 });
+  if (slotAcquired !== 1 || slotReleased !== 1) throw new Error(`整段刷新应只占一次槽，实际 ${slotAcquired}/${slotReleased}`);
+  if (r.requests !== 2) throw new Error('两组应该各发一次请求');
+  if (!internalFlags.every(Boolean)) throw new Error('子调用必须带 internal:true，否则会二次占槽');
+  console.log('ok - 整段刷新只占一个任务槽（V3.1-2）');
+
+  // 兼容：没有 withJobSlot 的旧 core 仍能跑
+  const legacyCore = { async fetchMany() { return { observedAt: '2026-10-29T10:00:00.000Z', results: [{ platform: '1688', ok: true, shaped: [], items: [] }] }; } };
+  const r2 = await refreshMod.refresh({ core: legacyCore, dataDir: tmp2 });
+  if (r2.requests !== 2) throw new Error('旧 core 兜底路径应仍可用');
+  console.log('ok - 旧 core（无 withJobSlot）仍可用');
+
+  fs.rmSync(tmp2, { recursive: true, force: true });
+})();

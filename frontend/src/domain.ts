@@ -771,6 +771,7 @@ declare global {
           watch?: { lastRefreshAt?: string | null };
         }) => Promise<AppSettings>;
       };
+      appVersion?: () => Promise<string>;
       schedule?: {
         /** 下一个自动刷新时间点（ISO），关闭时为 null */
         next: () => Promise<{ ok: boolean; next: string | null; enabled: boolean; times: string[] }>;
