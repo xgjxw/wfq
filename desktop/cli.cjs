@@ -105,6 +105,12 @@ async function invokeLocal(core, action, params = {}) {
         sort: params.sort,
         top: params.top,
       });
+    case 'capture-image-search':
+      return core.captureImageSearch(params.platform || '1688');
+    case 'dropship-get':
+      return core.getDropship(params.offerId);
+    case 'dropship-refresh':
+      return core.fetchDropship(params.offerId, { force: true });
     case 'fetch-state':
       return core.fetchState(params.platform);
     case 'logs':
@@ -596,7 +602,8 @@ app.whenReady().then(async () => {
     } else if (cmd === 'capture-image-search') {
       // 只读：人在内置 1688 窗口手动上传主图后，抓当前结果页
       const sample = flag('sample');
-      const r = await core.captureImageSearch('1688');
+      // 客户端在跑时窗口在那边 —— 必须走 RPC，直接调 core 会去看本进程（没有窗口）
+      const r = await call('capture-image-search', { platform: '1688' });
       if (!r.ok) {
         console.error(r.message || '抓取失败');
         process.exitCode = 1;
@@ -614,7 +621,9 @@ app.whenReady().then(async () => {
       const itemId = flag('item-id');
       if (!itemId || itemId === true) throw new Error('缺少 --item-id');
       const refresh = flag('refresh') === true || flag('refresh') === '1';
-      const r = refresh ? await core.fetchDropship(String(itemId), { force: true }) : core.getDropship(String(itemId));
+      const r = refresh
+        ? await call('dropship-refresh', { offerId: String(itemId) })
+        : await call('dropship-get', { offerId: String(itemId) });
       if (!r.ok) {
         console.log(`没拿到代发口径：${r.message || '未知原因'}`);
         process.exitCode = 1;
