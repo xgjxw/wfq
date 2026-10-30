@@ -17,6 +17,7 @@
 'use strict';
 
 const grouping = require('./grouping.cjs');
+const imageHash = require('./image_hash.cjs');
 const compare = require('./compare.cjs');
 const keyword = require('./keyword.cjs');
 
@@ -186,6 +187,18 @@ function priceMultiple(anchorPrice, sourcePrice) {
 }
 
 /**
+ * 打分用的权重（按实测标定，不是拍脑袋）。
+ *
+ * 在 300 对真实候选 + 117 条人工标注上量过：
+ *   标题 bigram 相似度  同款 0.910 / 不同款 0.435   ← 有区分度
+ *   主图 dHash 相似度   同款 0.658 / 不同款 0.705   ← 没有区分度，甚至反向
+ * 所以这里把主图从 grouping 默认的 0.6 权重降到 0.25，且否决线放得很宽（0.35）——
+ * 主图只用来「两边差得太离谱就别硬凑」，判同款主要靠标题和规格。
+ * （同一张图被搬运的情况，用 imageId 精确相等来抓，比 dHash 可靠。）
+ */
+const SCORE_OPTS = { weightImage: 0.25, weightTitle: 0.75, imageVeto: 0.35 };
+
+/**
  * 给一个锚点下的候选打分。
  *
  * @param {object} anchor  {title, price}
@@ -197,16 +210,31 @@ function scoreCandidates(anchor, candidates) {
   for (const c of candidates || []) {
     if (!c || !c.title) continue;
     const decision = grouping.pairDecision(
-      { platform: anchor.platform || '', itemId: anchor.itemId || '', title: anchor.title },
-      { platform: c.platform || '1688', itemId: c.itemId, title: c.title, imageHash: c.imageHash || null }
+      // 锚点必须带 imageHash：grouping 只在「两边都有指纹」时才算图相似度
+      {
+        platform: anchor.platform || '',
+        itemId: anchor.itemId || '',
+        title: anchor.title,
+        imageHash: anchor.imageHash || null,
+      },
+      { platform: c.platform || '1688', itemId: c.itemId, title: c.title, imageHash: c.imageHash || null },
+      SCORE_OPTS
     );
 
     const price = priceOf(c);
+    // 同一张图被搬到两个平台 → imageId 精确相等，比 dHash 可靠得多
+    const anchorImageId = imageHash.imageId(anchor.image || '');
+    const candImageId = imageHash.imageId(c.image || '');
+    const sameImage = Boolean(anchorImageId && candImageId && anchorImageId === candImageId);
 
     // 两套冲突合并去重：grouping 的（件数/品牌/型号/容量）+ compare 的（类目/材质/驱动方式）
     const conflicts = [
       ...new Set([...(decision.conflicts || []), ...categoryConflicts(anchor, c, decision.titleSim)]),
     ];
+    // 同一张图 = 强证据，但**件数/类目冲突照样能否掉它**（*1个 vs *2个 就是同图不同 SKU）
+    if (sameImage && !conflicts.length) {
+      decision.reasons.push('同一张主图（imageId 一致）');
+    }
     let tier;
     if (conflicts.length) tier = 'rejected';
     else if (decision.same) tier = 'likely';
@@ -230,6 +258,8 @@ function scoreCandidates(anchor, candidates) {
       conflicts,
       reasons: decision.reasons,
       needsImageCheck: decision.needsImageCheck,
+      imageSim: decision.imageSim,
+      sameImage,
       priceMultiple: priceMultiple(num(anchor.price), price),
       rankRaw: c.rankRaw == null ? null : c.rankRaw,
     });
@@ -310,6 +340,7 @@ module.exports = {
   TIERS,
   groupByQuery,
   COMPARABLE_TITLE_SIM,
+  SCORE_OPTS,
   pickAnchors,
   buildPlan,
   planFromKeywords,

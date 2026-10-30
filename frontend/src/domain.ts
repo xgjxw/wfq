@@ -921,6 +921,10 @@ declare global {
           conflicts: string[];
           reasons: string[];
           needsImageCheck: boolean;
+          /** 主图 dHash 相似度（两边都有指纹时才有） */
+          imageSim?: number | null;
+          /** 同一张主图（阿里图床 imageId 相等）：比 dHash 可靠 */
+          sameImage?: boolean;
           priceMultiple: number | null;
         }>;
         counts: { likely: number; comparable: number; weak: number; rejected: number };

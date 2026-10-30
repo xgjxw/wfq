@@ -129,7 +129,13 @@ async function refresh(opts = {}) {
     try {
       // record:false —— 刷新不写 searches/，避免挤掉「最近搜索」
       // internal:true —— 槽已经由 withJobSlot 占住了，子调用不要再抢
-      payload = await core.fetchMany([group.platform], group.keyword, limit, { record: false, internal: true });
+      // role: 'background' —— 这是定时任务，不能把 1688 的额度吃光，
+      // 否则用户手动点「找货源」时会撞上「配额已用完」（2026-10-30 实测）
+      payload = await core.fetchMany([group.platform], group.keyword, limit, {
+        record: false,
+        internal: true,
+        role: 'background',
+      });
       requests += 1;
     } catch (err) {
       const c = classifyFailure({ error: err.message });

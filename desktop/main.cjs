@@ -456,10 +456,10 @@ ipcMain.handle('source:query', async (_e, { title } = {}) => {
 });
 
 // 给一条零售锚点和一批 1688 候选打分（疑似同款/可替代/否掉 + 差价倍数）
-ipcMain.handle('source:rank', async (_e, { anchor, items } = {}) => {
-  const sourcePlan = require('./source_plan.cjs');
-  return sourcePlan.scoreCandidates(anchor || {}, items || []);
-});
+// 具体逻辑在 source_rank.cjs —— 界面走 IPC、命令行走 RPC，两边必须同一条链路
+ipcMain.handle('source:rank', async (_e, { anchor, items, withImages } = {}) =>
+  require('./source_rank.cjs').rank(anchor || {}, items || [], { withImages })
+);
 
 // ── 热门商品监听（iter43）──
 // 只读报告不联网；跑一轮走 core.fetchMany，复用配额/守卫/限频，不另开通道

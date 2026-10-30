@@ -113,5 +113,27 @@ ok('搜索与详情分开计数', () => {
   assert.strictEqual(d.limit, 10);
 });
 
-console.log(`\n${pass} 项通过`);
+ok('后台任务只能吃 40%：15 次的上限对后台是 6', () => {
+  seed(0);
+  const bg = quota.check('1688', 'search', { role: 'background' });
+  const me = quota.check('1688', 'search', { role: 'interactive' });
+  assert.strictEqual(bg.limit, 6, 'floor(15 × 0.4)');
+  assert.strictEqual(me.limit, 15);
+  assert.strictEqual(bg.role, 'background');
+});
+
+ok('后台吃掉 6 次后自己停下，但用户还能用剩下的 9 次', () => {
+  seed(6);
+  assert.strictEqual(quota.check('1688', 'search', { role: 'background' }).allowed, false, '后台额度用完');
+  assert.strictEqual(quota.check('1688', 'search', { role: 'interactive' }).allowed, true, '用户还能发');
+});
+
+ok('后台份额与惩罚系数取更严的那个', () => {
+  seed(0, { block: true });
+  const bg = quota.check('1688', 'search', { role: 'background' });
+  assert.strictEqual(bg.limit, 6);
+  assert.strictEqual(bg.degraded, true);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n${pass} 项通过`);

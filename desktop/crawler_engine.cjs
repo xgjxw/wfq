@@ -207,9 +207,9 @@ function evalWithTimeout(wc, js, ms = 8000) {
  * 在平台内置视窗中执行一次检索。绝不抛异常。
  * 同平台自动串行排队，不同平台可并发。
  */
-async function searchPlatform(platformId, keyword, limit = 20, timeoutMs = DEFAULT_TIMEOUT) {
+async function searchPlatform(platformId, keyword, limit = 20, timeoutMs = DEFAULT_TIMEOUT, opts = {}) {
   return withPlatformLock(platformId, () =>
-    searchPlatformUnlocked(platformId, keyword, limit, timeoutMs)
+    searchPlatformUnlocked(platformId, keyword, limit, timeoutMs, opts)
   );
 }
 
@@ -218,7 +218,7 @@ async function searchPlatform(platformId, keyword, limit = 20, timeoutMs = DEFAU
  * 每个平台内部仍串行（同一窗口不能并发导航），平台之间真正同时跑。
  * @param {{platforms:string[], keyword:string, limit?:number}} params
  */
-async function searchMany({ platforms, keyword, limit = 15 }) {
+async function searchMany({ platforms, keyword, limit = 15, opts = {} }) {
   const startedAt = Date.now();
   logger.info('engine', 'batch-start', `多平台并发拉取：${keyword}（${platforms.join(', ')}）`, {
     detail: { keyword, platforms, limit },
@@ -227,7 +227,7 @@ async function searchMany({ platforms, keyword, limit = 15 }) {
   const settled = await Promise.all(
     platforms.map(async (platformId) => {
       try {
-        const res = await searchPlatform(platformId, keyword, limit);
+        const res = await searchPlatform(platformId, keyword, limit, DEFAULT_TIMEOUT, opts);
         return res;
       } catch (err) {
         return {
@@ -258,7 +258,7 @@ async function searchMany({ platforms, keyword, limit = 15 }) {
 }
 
 /** 实际执行体（已被锁包裹） */
-async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs = DEFAULT_TIMEOUT) {
+async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs = DEFAULT_TIMEOUT, opts = {}) {
   const startedAt = Date.now();
   const extractor = extractors[platformId];
   const meta = PLATFORMS[platformId];
@@ -310,7 +310,7 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
 
   // ── 配额检查：1688 按次数拦，不是按间隔 ──
   // 实测 30 秒间隔连发 3 次就触发验证，且粘住 10 分钟，所以必须限总量。
-  const searchQuota = quota.check(platformId, 'search');
+  const searchQuota = quota.check(platformId, 'search', { role: opts.role });
   if (!searchQuota.allowed) {
     const mins = Math.ceil(searchQuota.resetInSeconds / 60);
     const message = `${platformName} 本小时搜索配额已用完（${searchQuota.used}/${searchQuota.limit} 次），约 ${mins} 分钟后恢复。该平台按请求次数限流，加大间隔无效。`;
@@ -324,7 +324,7 @@ async function searchPlatformUnlocked(platformId, keyword, limit = 20, timeoutMs
       durationMs: Date.now() - startedAt,
     };
   }
-  quota.consume(platformId, 'search');
+  quota.consume(platformId, 'search', { role: opts.role });
 
   // ── 排队等待（不是拒绝）──
   // 同一平台有最小间隔，但用户不该为了等间隔再点一次。

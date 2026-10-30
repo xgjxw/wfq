@@ -225,11 +225,13 @@ async function fetchMany(platforms, keyword, limit = 15, opts = {}) {
 async function fetchManyInner(list, keyword, limit, opts) {
   if (opts.serial) {
     const results = [];
-    for (const p of list) results.push(await searchPlatform(p, keyword, limit));
+    for (const p of list) results.push(await searchPlatform(p, keyword, limit, undefined, { role: opts.role }));
     const summary = summarizeBatch(results);
     return { keyword, platforms: list, durationMs: null, observedAt: new Date().toISOString(), results, summary };
   }
-  const res = await searchMany({ platforms: list, keyword, limit });
+  // role: 'background' = 后台定时任务（关注刷新等），只能吃 40% 配额，
+  // 剩下的留给用户主动发起的搜索（见 quota.cjs BACKGROUND_SHARE）
+  const res = await searchMany({ platforms: list, keyword, limit, opts: { role: opts.role } });
   const summary = summarizeBatch(res.results || []);
   let payload = {
     ...res,

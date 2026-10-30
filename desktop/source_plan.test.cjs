@@ -119,6 +119,27 @@ ok('shaped 结构的 price 是对象也能取数（界面传进来的就是这�
   assert.strictEqual(r.items[0].priceMultiple, 4.28);
 });
 
+ok('同一张主图（imageId 相等）算强证据，但件数冲突照样否掉', () => {
+  const img = 'https://cbu01.alicdn.com/img/ibank/O1CN01abc123_!!221-0-cib.jpg';
+  const anchorA = { platform: 'gwdang', itemId: 'q', title: '毛绒公仔抱枕*1个', price: 30, image: img };
+  // 同图、无冲突 → 给「同一张主图」理由
+  const r1 = sp.scoreCandidates(anchorA, [
+    { itemId: 'k1', title: '毛绒公仔抱枕*1个', price: 10, image: img, url: 'u' },
+  ]);
+  assert.strictEqual(r1.items[0].sameImage, true);
+  assert.ok(r1.items[0].reasons.join('').includes('同一张主图'));
+  // 同图但件数不同（*1个 vs *2个）→ 仍然 reject，不许冒充同款
+  const r2 = sp.scoreCandidates(anchorA, [
+    { itemId: 'k2', title: '毛绒公仔抱枕*2个', price: 10, image: img, url: 'u' },
+  ]);
+  assert.strictEqual(r2.counts.rejected, 1);
+});
+
+ok('打分权重按实测标定：主图让位给标题', () => {
+  assert.ok(sp.SCORE_OPTS.weightTitle > sp.SCORE_OPTS.weightImage);
+  assert.strictEqual(sp.SCORE_OPTS.imageVeto, 0.35);
+});
+
 ok('priceOf：优先 comparablePrice，其次 price.value，最后 sortPrice', () => {
   assert.strictEqual(sp.priceOf({ comparablePrice: 12, price: { value: 99 } }), 12);
   assert.strictEqual(sp.priceOf({ price: { value: 15 } }), 15);

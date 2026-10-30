@@ -75,6 +75,18 @@ function key(platform, kind) {
 const AFTER_BLOCK_MS = 30 * 60 * 1000;
 const AFTER_BLOCK_FACTOR = 0.4;
 
+/**
+ * 后台任务能用的配额比例。
+ *
+ * 为什么需要：关注清单每 6–7 分钟自动刷一次（每轮约 7 次请求），
+ * 它和「热门监听 / 用户手动找货源」抢同一个 1688 池子（15 次/小时）。
+ * 实测 2026-10-30：用户点「找货源」时 1688 已经 15/15 打满，
+ * 只能报「配额已用完」——主动动作被后台动作挤掉了。
+ *
+ * 所以后台只能吃 40%（15 → 6），剩下 9 次留给用户主动发起的搜索。
+ */
+const BACKGROUND_SHARE = 0.4;
+
 function blockKey(platform) {
   return `__block:${platform}`;
 }
@@ -116,15 +128,20 @@ function limitOf(platform, kind) {
  * 而 check() 用的是打过折的上限 —— 结果是挨过验证的 30 分钟里，
  * 界面显示「还剩 8 次、0 秒后恢复」，实际每次都被拒（2026-10-30 实测对不上）。
  */
-function effectiveLimit(platform, kind = 'search') {
+function effectiveLimit(platform, kind = 'search', role = 'interactive') {
   const base = limitOf(platform, kind);
-  if (base == null) return { limit: null, base, degraded: false, degradedForSeconds: 0 };
-  const { factor, remainingMs } = budgetFactor(platform);
+  if (base == null) return { limit: null, base, degraded: false, degradedForSeconds: 0, role };
+  const { factor: degradedFactor, remainingMs } = budgetFactor(platform);
+  const roleShare = role === 'background' ? BACKGROUND_SHARE : 1;
+  // 取更严的那个：后台份额 × 惩罚系数，谁小听谁的
+  const factor = Math.min(roleShare, degradedFactor);
   return {
     limit: factor < 1 ? Math.max(1, Math.floor(base * factor)) : base,
     base,
     degraded: factor < 1,
     degradedForSeconds: Math.ceil(remainingMs / 1000),
+    role,
+    roleShare,
   };
 }
 
@@ -132,11 +149,11 @@ function effectiveLimit(platform, kind = 'search') {
  * 能不能再发一次？
  * @returns {{allowed:boolean, used:number, limit:number|null, resetInSeconds:number}}
  */
-function check(platform, kind = 'search') {
+function check(platform, kind = 'search', opts = {}) {
   const store = read();
   const now = Date.now();
   const list = prune(store[key(platform, kind)], now);
-  const { limit, base, degraded, degradedForSeconds } = effectiveLimit(platform, kind);
+  const { limit, base, degraded, degradedForSeconds, role } = effectiveLimit(platform, kind, opts.role);
 
   if (limit == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
 
@@ -149,18 +166,19 @@ function check(platform, kind = 'search') {
     baseLimit: base,
     degraded,
     degradedForSeconds,
+    role: role || 'interactive',
     resetInSeconds: allowed ? 0 : Math.max(1, Math.ceil((oldest + HOUR - now) / 1000)),
   };
 }
 
 /** 记一次请求（在真正发请求之前调用） */
-function consume(platform, kind = 'search') {
+function consume(platform, kind = 'search', opts = {}) {
   const store = read();
   const now = Date.now();
   const k = key(platform, kind);
   store[k] = [...prune(store[k], now), now];
   write(store);
-  return check(platform, kind);
+  return check(platform, kind, opts);
 }
 
 /** 全部平台剩余额度（界面/CLI 展示用） */
@@ -191,4 +209,14 @@ function snapshot() {
   return out;
 }
 
-module.exports = { LIMITS, check, consume, snapshot, recordBlock, budgetFactor, effectiveLimit, STORE_PATH };
+module.exports = {
+  LIMITS,
+  BACKGROUND_SHARE,
+  check,
+  consume,
+  snapshot,
+  recordBlock,
+  budgetFactor,
+  effectiveLimit,
+  STORE_PATH,
+};

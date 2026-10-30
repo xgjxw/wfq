@@ -1312,7 +1312,13 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           <td style={{ padding: '7px 4px', color: '#6b6c80' }}>{Math.round(r.titleSim * 100)}%</td>
                           <td style={{ padding: '7px 4px' }}>
                             {r.tier === 'likely' ? <Badge tone="green">疑似同款</Badge> : <Badge tone="purple">可替代</Badge>}
-                            {r.needsImageCheck && <div style={{ fontSize: 10.5, color: '#a0a1ad' }}>缺图证据</div>}
+                            {r.sameImage ? (
+                              <div style={{ fontSize: 10.5, color: '#1f7a4d' }}>同一张主图</div>
+                            ) : r.imageSim != null ? (
+                              <div style={{ fontSize: 10.5, color: '#8a8b9c' }}>图 {Math.round(r.imageSim * 100)}%</div>
+                            ) : r.needsImageCheck ? (
+                              <div style={{ fontSize: 10.5, color: '#a0a1ad' }}>缺图证据</div>
+                            ) : null}
                           </td>
                           <td style={{ padding: '7px 4px', textAlign: 'right' }}>
                             <button
