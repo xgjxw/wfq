@@ -114,7 +114,8 @@ function metrics() {
   const arms = [
     { key: 'keywordItems', name: '① 关键词 · 同款', store: labels },
     { key: 'keywordItems', name: '① 关键词 · 可当货源', store: labelsSource },
-    { key: 'rerankItems', name: '③ 本地模型重排', store: labels },
+    { key: 'rerankItems', name: '③ 本地模型重排 · 同款', store: labels },
+    { key: 'rerankItems', name: '③ 本地模型重排 · 可当货源', store: labelsSource },
   ];
   const out = { total: samples.length, labelled: 0, arms: [] };
   for (const arm of arms) {

@@ -50,6 +50,39 @@ function loadTransformers() {
   return null;
 }
 
+/**
+ * 把二进制转成 RawImage。
+ *
+ * ⚠️ @xenova/transformers 2.17 的 `RawImage.read()` 只认**字符串 URL/路径**或 RawImage 实例，
+ * 传 `{data, mimetype}` 会抛 `Unsupported input type: object`（2026-10-30 实测，20 个样本全挂）。
+ * 所以这里用 data URL，既绕开类型限制，也不用把缓存文件路径拼给模型。
+ */
+function mimeOf(buf) {
+  const b = Buffer.from(buf);
+  if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
+  if (b.toString('ascii', 1, 4) === 'PNG') return 'image/png';
+  if (b.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+  return 'image/jpeg';
+}
+
+/**
+ * 落成真实文件再按路径读。
+ *
+ * 踩过的两个坑（都是这条工具以前没真跑过）：
+ *   1. 传 `{data, mimetype}` → `Unsupported input type: object`（read() 只认字符串/RawImage）
+ *   2. 传 data URL → Node 下 getFile() 会把它当**文件路径**去读，报 404
+ * 所以老老实实写文件，用带扩展名的路径交给 RawImage。
+ */
+async function toRawImage(tf, buf, cacheDir) {
+  const crypto = require('crypto');
+  const mime = mimeOf(buf);
+  const ext = mime === 'image/webp' ? 'webp' : mime === 'image/png' ? 'png' : mime === 'image/gif' ? 'gif' : 'jpg';
+  const file = path.join(cacheDir, crypto.createHash('sha1').update(buf).digest('hex') + '.' + ext);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+  return tf.RawImage.read(file);
+}
+
 /** 取图片二进制（本地缓存优先，避免每个样本重复下载） */
 async function fetchImage(url, cacheDir) {
   const crypto = require('crypto');
@@ -109,13 +142,13 @@ async function main() {
     if (!s || !s.items || !s.items.length) continue;
     process.stdout.write(`  ${id} ${s.category} ${s.items.length} 个候选 … `);
     try {
-      const target = await extractor(await fetchImage(s.image, cacheDir).then((b) => ({ data: b, mimetype: 'image/jpeg' })));
+      const target = await extractor(await toRawImage(tf, await fetchImage(s.image, cacheDir), cacheDir));
       const targetVec = Array.from(target.data);
       const scored = [];
       for (const it of s.items) {
         if (!it.image) continue;
         try {
-          const t = await extractor(await fetchImage(it.image, cacheDir).then((b) => ({ data: b, mimetype: 'image/jpeg' })));
+          const t = await extractor(await toRawImage(tf, await fetchImage(it.image, cacheDir), cacheDir));
           scored.push({ ...it, visualSim: Number(cosine(targetVec, Array.from(t.data)).toFixed(4)) });
         } catch (e) {
           scored.push({ ...it, visualSim: null, error: e.message });
