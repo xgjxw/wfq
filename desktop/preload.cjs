@@ -124,6 +124,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     update: (patch) => ipcRenderer.invoke('settings:update', patch),
   },
 
+  // ── 热门商品监听（iter43）──────────────────
+  hot: {
+    report: (opts) => ipcRenderer.invoke('hot:report', opts || {}),
+    round: (opts) => ipcRenderer.invoke('hot:round', opts || {}),
+    onDone: (handler) => {
+      const wrap = (_e, payload) => handler(payload);
+      ipcRenderer.on('hot:done', wrap);
+      return () => ipcRenderer.removeListener('hot:done', wrap);
+    },
+  },
+
   // ── 配额（V2 迭代 2 健康提示条用）──────────
   quota: {
     snapshot: () => ipcRenderer.invoke('quota:snapshot'),

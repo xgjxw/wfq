@@ -447,6 +447,16 @@ ipcMain.handle('watch:refresh', async () => {
   return res;
 });
 
+// ── 热门商品监听（iter43）──
+// 只读报告不联网；跑一轮走 core.fetchMany，复用配额/守卫/限频，不另开通道
+const hotService = require('./hot_service.cjs');
+ipcMain.handle('hot:report', async (_e, opts) => hotService.report(opts || {}));
+ipcMain.handle('hot:round', async (_e, opts) => {
+  const res = await hotService.round(opts || {}, (platforms, keyword, limit) => core.fetchMany(platforms, keyword, limit));
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('hot:done', res);
+  return res;
+});
+
 // ── 数据备份 / 恢复（V2 迭代 6）──
 ipcMain.handle('backup:export', async () => {
   try {

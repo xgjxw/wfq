@@ -630,6 +630,68 @@ export type FrontendUpdateCheck = {
   hotActive?: boolean;
 };
 
+/** 热门商品监听（iter43）：一条监听到的在售商品 */
+export interface HotItem {
+  key: string;
+  platform: string;
+  itemId: string;
+  title: string;
+  image: string;
+  mall: string;
+  url: string;
+  /** 服务层补的：去 1688 该怎么搜（品牌/品类/规格改写后，不是原标题整段） */
+  sourceQuery?: string;
+  sourceNoun?: string | null;
+  sourceBrand?: string | null;
+  price: number | null;
+  listPrice: number | null;
+  handPrice: number | null;
+  discount: number | null;
+  priceLow: number | null;
+  seenCount: number;
+  keywordHits: number;
+  reviewCount: number | null;
+  historicalLow: boolean;
+  signals: string[];
+  listedAt: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  isNew: boolean;
+  hotScore: number;
+}
+
+/** 自动提炼的热点词 */
+export interface HotTerm {
+  term: string;
+  kind: 'dict' | 'suffix';
+  docFreq: number;
+  score: number;
+  categories: string[];
+  examples: string[];
+}
+
+export interface HotReport {
+  generatedAt: string;
+  windowDays: number;
+  totals: { items: number; recent: number; newInWindow: number; rounds: number };
+  hot: HotItem[];
+  terms: HotTerm[];
+  attributes: Array<{ term: string; docFreq: number }>;
+}
+
+export interface HotRoundSummary {
+  at: string;
+  requests: number;
+  newItems: number;
+  priceDrops: number;
+  ok: number;
+  stopped: string | null;
+  message?: string;
+  error?: string;
+  keywords: string[];
+}
+
+
 declare global {
   interface Window {
     electronAPI?: {
@@ -837,6 +899,13 @@ declare global {
       schedule?: {
         /** 下一个自动刷新时间点（ISO），关闭时为 null */
         next: () => Promise<{ ok: boolean; next: string | null; enabled: boolean; times: string[] }>;
+      };
+      hot?: {
+        /** 热门商品报告：只读本地状态，不联网、不花配额 */
+        report: (opts?: { days?: number; limit?: number; termLimit?: number; onlyLow?: boolean }) => Promise<HotReport>;
+        /** 跑一轮监听：走主进程 fetchMany（吃配额、撞验证会停） */
+        round: (opts?: { keywords?: string[]; platforms?: string[]; limit?: number; days?: number }) => Promise<HotRoundSummary>;
+        onDone?: (cb: (s: HotRoundSummary) => void) => () => void;
       };
       quota?: {
         /** 各平台这一小时的搜索/详情配额（健康提示条用） */

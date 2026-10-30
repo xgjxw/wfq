@@ -184,6 +184,9 @@ module.exports = {
         if (img) {
           image_url = img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('data-original') || '';
           if (image_url.indexOf('//') === 0) image_url = 'https:' + image_url;
+          // 懒加载占位图不是商品图（实测抓到 gwdang 自己的 loading_280.png）。
+          // 留着它界面上就是一排灰圈，比没有图更误导人。
+          if (/gwdang\.com\/template\/|\/loading_|spacer|blank\.(?:gif|png)/i.test(image_url)) image_url = '';
         }
 
         seen.add(id);

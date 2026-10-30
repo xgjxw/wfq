@@ -273,6 +273,7 @@ function buildReport(state, opts = {}) {
       platform: it.platform,
       itemId: it.itemId,
       title: it.title,
+      image: it.image || '',
       mall: it.mall,
       url: it.realUrl || it.url,
       price: it.price,
@@ -335,11 +336,8 @@ function buildReport(state, opts = {}) {
  * 只收「词典命中」或「覆盖 ≥2 条商品」的词 —— 热点词的价值在能搜出东西，
  * 单个商品里蹦出来的怪词搜出去只会浪费配额。
  */
-/**
- * 已知的「不是词」的碎片。后缀法能抓到词表外的新品类（这轮抓到了抱枕被、腰枕），
- * 代价是会漏出粘连碎片。清单短，遇到就加，比调阈值稳。
- */
-const SUFFIX_BLACKLIST = new Set(['靠套', '载枕', '用座椅', '枕靠枕', '靠套']);
+/** 碎片黑名单统一在 keyword.cjs 里维护，这里只引用 */
+const SUFFIX_BLACKLIST = keyword.SUFFIX_BLACKLIST;
 
 function packFromReport(report, meta = {}) {
   const id = meta.id || `hot-${new Date(report.generatedAt).toISOString().slice(0, 10)}`;

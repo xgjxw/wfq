@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
+import { ArrowRight, CalendarDays, Flame, RefreshCw, Search, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
 import { Badge, Modal, PageHeading, Platform, Skeleton, SkeletonTable , ComplianceNote } from './components';
 import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
 import { errorLine } from './errorText';
 import { PriceChart } from './PriceChart';
+import { setPendingQuery } from './pendingQuery';
+import type { HotReport } from './domain';
 
 /**
  * 今日（docs/32 §4 迭代 6 第 1、2 条）
@@ -65,6 +67,47 @@ interface Todo {
 
 export function TodayPage({ notify }: { notify: (msg: string) => void }) {
   const api = window.electronAPI;
+
+  // ── 最近热门（iter43：慢慢买/购物党的折扣频道监听）──
+  // 读的是主进程维护的本地状态，不联网、不花配额，所以进来就能显示
+  const [hot, setHot] = useState<HotReport | null>(null);
+  const [hotBusy, setHotBusy] = useState(false);
+  const [hotError, setHotError] = useState('');
+
+  const loadHot = useCallback(async () => {
+    if (!api?.hot) return;
+    try {
+      setHot(await api.hot.report({ days: 7, limit: 8, termLimit: 12 }));
+      setHotError('');
+    } catch (e) {
+      setHotError(errorLine(e));
+    }
+  }, [api]);
+
+  /** 抓一轮：会花配额（每个词 × 2 个平台），所以按钮上先写清楚 */
+  const handleHotRound = useCallback(async () => {
+    if (!api?.hot || hotBusy) return;
+    setHotBusy(true);
+    try {
+      const res = await api.hot.round({ limit: 30 });
+      if (res.stopped && res.stopped !== 'ok') {
+        notify(`监听中止（${res.stopped}）：已抓到的都记下了${res.message ? ` · ${res.message}` : ''}`);
+      } else {
+        notify(`监听完成：${res.requests} 次请求 · 新增 ${res.newItems} 条 · 降价 ${res.priceDrops} 条`);
+      }
+      await loadHot();
+    } catch (e) {
+      notify(errorLine(e));
+    } finally {
+      setHotBusy(false);
+    }
+  }, [api, hotBusy, loadHot, notify]);
+
+  /** 去查价页，并把改写后的货源查询词填好（不自动搜，省配额） */
+  const goSearch = useCallback((query: string) => {
+    setPendingQuery(query);
+    window.location.hash = '#search';
+  }, []);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<ChangeRow[]>([]);
   const [watchCount, setWatchCount] = useState(0);
@@ -266,6 +309,10 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void loadHot();
+  }, [loadHot]);
+
   // 计数用全量，只有「最多展示几条」才截取（V3.1-4：以前先 slice 再计数，最大只能显示 6）
   const dropRows = useMemo(() => rows.filter((r) => (r.deltaPct ?? 0) < 0), [rows]);
   const lowRows = useMemo(() => rows.filter((r) => r.isLow), [rows]);
@@ -309,6 +356,130 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
           </div>
         }
       />
+
+          {/* 最近热门（iter43）：慢慢买/购物党的折扣频道，点一下就去查 1688 货源 */}
+          <section className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+              <Flame size={14} color="#d97706" />
+              <strong style={{ fontSize: 13 }}>最近热门</strong>
+              <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>
+                {hot && hot.totals.recent > 0
+                  ? `近 ${hot.windowDays} 天 ${hot.totals.recent} 条在售 · 新出现 ${hot.totals.newInWindow} 条 · 点「找货源」带上改写后的查询词去查价页`
+                  : '慢慢买 / 购物党的折扣频道'}
+              </span>
+              <span style={{ flex: 1 }} />
+              <button
+                className="button ghost small"
+                style={{ fontSize: 11.5 }}
+                onClick={() => void handleHotRound()}
+                disabled={hotBusy}
+                title="每抓一个词要 2 次请求（慢慢买 + 购物党），撞人机验证会自动停"
+              >
+                <RefreshCw size={12} className={hotBusy ? 'spin' : ''} /> {hotBusy ? '监听中…' : '抓一轮'}
+              </button>
+            </div>
+
+            {hotError && <div style={{ fontSize: 12, color: '#a13a1c', marginBottom: 6 }}>{hotError}</div>}
+
+            {!hot || hot.hot.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: '#a0a1ad', padding: '8px 0' }}>
+                还没有监听数据。点右上「抓一轮」开始——它会用你已经提炼出的热词去慢慢买和购物党各搜一次。
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                <thead>
+                  <tr style={{ color: '#8a8b9c', fontSize: 11.5, textAlign: 'left' }}>
+                    <th style={{ padding: '6px 4px', fontWeight: 500 }}>商品</th>
+                    <th style={{ padding: '6px 4px', fontWeight: 500, width: 96 }}>商城</th>
+                    <th style={{ padding: '6px 4px', fontWeight: 500, width: 86 }}>价格</th>
+                    <th style={{ padding: '6px 4px', fontWeight: 500, width: 76 }}>评论</th>
+                    <th style={{ padding: '6px 4px', fontWeight: 500, width: 96 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {hot.hot.map((h) => (
+                    <tr key={h.key} style={{ borderTop: '1px solid #f2f3f5' }}>
+                      <td style={{ padding: '7px 4px', maxWidth: 420 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          {/* 主图位固定 30×30：没图/加载失败都留灰块，不能让行高和缩进跳 */}
+                          <div style={{ width: 30, height: 30, borderRadius: 6, background: '#f4f4f8', flexShrink: 0, overflow: 'hidden' }}>
+                            {h.image && (
+                              <img
+                                src={h.image}
+                                alt=""
+                                loading="lazy"
+                                onError={(e) => {
+                                  e.currentTarget.style.visibility = 'hidden';
+                                }}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                            )}
+                          </div>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.title}</span>
+                          {h.historicalLow && <Badge tone="green">新低</Badge>}
+                          {h.isNew && <Badge tone="purple">新</Badge>}
+                        </div>
+                      </td>
+                      <td style={{ padding: '7px 4px', color: '#6b6c80', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {h.mall || '—'}
+                      </td>
+                      <td style={{ padding: '7px 4px', whiteSpace: 'nowrap' }}>
+                        <div className="num">{h.price == null ? '—' : `¥${h.price}`}</div>
+                        {h.handPrice != null && h.handPrice !== h.price && (
+                          <div style={{ fontSize: 11, color: '#8a8b9c' }}>到手 ¥{h.handPrice}</div>
+                        )}
+                      </td>
+                      <td style={{ padding: '7px 4px', color: '#6b6c80' }}>
+                        {h.reviewCount == null ? '—' : h.reviewCount >= 10000 ? `${Math.round(h.reviewCount / 10000)}万` : h.reviewCount}
+                      </td>
+                      <td style={{ padding: '7px 4px', textAlign: 'right' }}>
+                        <button
+                          className="button ghost small"
+                          style={{ fontSize: 11.5 }}
+                          onClick={() => goSearch(h.sourceQuery || h.title)}
+                          title={`去查价页搜「${h.sourceQuery || h.title}」（只填词，不自动搜）`}
+                        >
+                          <Search size={12} /> 找货源
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          {/* 自动提炼的热点词（iter43）：点一下带到查价页 */}
+          {hot && hot.terms.length > 0 && (
+            <section className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                <Sparkles size={14} color="#7d6bf5" />
+                <strong style={{ fontSize: 13 }}>自动提炼的热点词</strong>
+                <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>
+                  从上面这些商品的标题里统计出来的，括号是覆盖多少条商品；点一下带进查价
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {hot.terms.map((t) => (
+                  <button
+                    key={t.term}
+                    className="button ghost small"
+                    style={{ fontSize: 12, padding: '3px 9px', borderRadius: 999 }}
+                    onClick={() => goSearch(t.term)}
+                    title={t.examples[0] || ''}
+                  >
+                    {t.term}
+                    <span style={{ color: '#a0a1ad', marginLeft: 4, fontSize: 11 }}>{t.docFreq}</span>
+                  </button>
+                ))}
+              </div>
+              {hot.attributes.length > 0 && (
+                <div style={{ marginTop: 8, fontSize: 11.5, color: '#8a8b9c' }}>
+                  场景/材质：{hot.attributes.map((a) => `${a.term}(${a.docFreq})`).join('　')}
+                </div>
+              )}
+            </section>
+          )}
 
       {/* 空数据：三步引导（§4 迭代6 第 2 条） */}
       {isEmpty ? (

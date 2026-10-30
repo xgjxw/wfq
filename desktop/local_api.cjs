@@ -63,6 +63,9 @@ function buildHandlers(core, extraHandlers) {
     'compare-progress': async () => core.compareProgressState(),
     'window-diag': async () => core.diagnoseWindowState(),
     quota: async () => quotaLib.snapshot(),
+    // 热门商品监听：只读本地状态（不联网、不花配额），CLI/自检用
+    'hot-report': async ({ days, limit, onlyLow } = {}) =>
+      require('./hot_service.cjs').report({ days, limit, onlyLow }),
     'open-platform': async ({ platform } = {}) => core.openPlatformWindow(platform, null),
     'navigate': async ({ platform, url } = {}) => core.navigatePlatform(platform, url, null),
     // ── 候选 / 人工核对 / 比价（顺序：collect → mark+match → confirm）──

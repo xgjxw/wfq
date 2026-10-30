@@ -5,6 +5,7 @@ Play, RefreshCw, ShieldAlert, SlidersHorizontal, ArrowDownRight, Copy,
   History, Trash2, RotateCw, Star, StarOff, ExternalLink,
 } from 'lucide-react';
 import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
+import { takePendingQuery } from './pendingQuery';
 import { GroupCard, summarizeGroup } from './GroupCard';
 import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
@@ -359,6 +360,13 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       : 'group'
 );
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(initialSession?.collapsed || []));
+
+  // 从今日页的「热门商品 / 热点词」跳过来时，把改写好的查询词填进去。
+  // 刻意不自动发起搜索：一次搜索要花配额，填好让人自己按回车。
+  useEffect(() => {
+    const pending = takePendingQuery();
+    if (pending) setKeyword(pending);
+  }, []);
 
   // 会话持久化：任一相关状态变化就写一次（内存 + sessionStorage）
   useEffect(() => {

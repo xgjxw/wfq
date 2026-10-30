@@ -78,6 +78,12 @@ const GENERIC_NOUNS = new Set(['玩具', '水杯', '收纳', '服装', '毯子',
 const ALL_NOUNS = [...new Set(Object.values(NOUNS).flat())];
 
 /**
+ * 已知的「不是词」的碎片。后缀法能抓到词表外的新品类（这轮抓到抱枕被、腰枕），
+ * 代价是会漏出粘连碎片。清单短，遇到就加，比调阈值稳。
+ */
+const SUFFIX_BLACKLIST = new Set(['靠套', '载枕', '用座椅', '枕靠枕', '脖枕套']);
+
+/**
  * 品牌 / IP / 厂名词。
  *
  * 为什么必须有：热门榜上的锚点常常是 IP 款（卡皮巴拉、爱尚熊、小鲨 bee），
@@ -348,6 +354,7 @@ function extractHotTerms(items, opts = {}) {
   // 更长的那个通常是真词，两个都留。
   const kept = list.filter((t) => {
     if (t.kind !== 'suffix') return true;
+    if (SUFFIX_BLACKLIST.has(t.term)) return false;
     return !list.some(
       (o) => o !== t && o.term !== t.term && t.term.includes(o.term) && o.docFreq > t.docFreq
     );
@@ -387,4 +394,5 @@ module.exports = {
   queriesOf,
   extractHotTerms,
   extractAttributes,
+  SUFFIX_BLACKLIST,
 };
