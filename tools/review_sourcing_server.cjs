@@ -18,9 +18,20 @@ const http = require('http');
 const path = require('path');
 
 const PATHS = require('../desktop/paths.cjs');
+const sourcePlan = require('../desktop/source_plan.cjs');
 
 const DIR = path.join(PATHS.DATA, 'sourcing');
 const LABELS = path.join(DIR, 'labels.json');
+/**
+ * 第二个口径：**能不能当货源用**（不要求是同一件货）。
+ *
+ * 为什么要分开：白牌品类里「同一件货」几乎确认不了（工厂款、无型号），
+ * 但商家的真实问题是「这件货能不能拿来发这单」。两个口径回答两个问题：
+ *   同款     → 能不能核价、防平台判不一致
+ *   可当货源 → 能不能上架、能不能发货
+ * 混成一个数会让结论失真。
+ */
+const LABELS_SOURCE = path.join(DIR, 'labels-source.json');
 const portArg = process.argv.indexOf('--port');
 const PORT = portArg > -1 ? Number(process.argv[portArg + 1]) : 7789;
 
@@ -35,6 +46,27 @@ function readJson(name) {
     return JSON.parse(fs.readFileSync(path.join(DIR, name), 'utf8'));
   } catch {
     return null;
+  }
+}
+
+/**
+ * 机器对每条候选的判断（只看标题+规格，不取图）。
+ *
+ * 标在每张候选卡上，用途是「人工标注时顺手对照」：
+ * 机器说「否掉」但你标成真货源的，就是一次值得记下来的漏判。
+ * 注意排序仍然用 ①组原始名次，这样命中率@5 还能和实验基线比。
+ */
+function machineTiers(sample) {
+  try {
+    const scored = sourcePlan.scoreCandidates(
+      { platform: sample.platform, itemId: sample.itemId, title: sample.title },
+      sample.items || []
+    );
+    const map = {};
+    for (const x of scored.all) map[String(x.itemId)] = { tier: x.tier, conflicts: x.conflicts || [], sim: x.titleSim };
+    return map;
+  } catch {
+    return {};
   }
 }
 
@@ -55,31 +87,34 @@ function loadSamples() {
         keyword: s.keyword,
         error: s.error || null,
         keywordItems: s.items || [],
+        tiers: machineTiers(s),
         rerankItems: rerank ? rerank.map((it) => ({ ...it, rank: it.rerankRank })) : null,
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function loadLabels() {
+function loadLabels(file) {
   try {
-    return JSON.parse(fs.readFileSync(LABELS, 'utf8'));
+    return JSON.parse(fs.readFileSync(file || LABELS, 'utf8'));
   } catch {
     return {};
   }
 }
 
-function saveLabels(store) {
+function saveLabels(store, file) {
   fs.mkdirSync(DIR, { recursive: true });
-  fs.writeFileSync(LABELS, JSON.stringify(store, null, 2), 'utf8');
+  fs.writeFileSync(file || LABELS, JSON.stringify(store, null, 2), 'utf8');
 }
 
 function metrics() {
   const samples = loadSamples();
   const labels = loadLabels();
+  const labelsSource = loadLabels(LABELS_SOURCE);
   const arms = [
-    { key: 'keywordItems', name: '① 关键词（现状）' },
-    { key: 'rerankItems', name: '③ 本地模型重排' },
+    { key: 'keywordItems', name: '① 关键词 · 同款', store: labels },
+    { key: 'keywordItems', name: '① 关键词 · 可当货源', store: labelsSource },
+    { key: 'rerankItems', name: '③ 本地模型重排', store: labels },
   ];
   const out = { total: samples.length, labelled: 0, arms: [] };
   for (const arm of arms) {
@@ -87,9 +122,13 @@ function metrics() {
     let hit5 = 0;
     let firstSum = 0;
     for (const s of samples) {
-      const truth = (labels[s.id] || []).map(String);
+      const store = arm.store || labels;
+      const truth = (store[s.id] || []).map(String);
       const items = s[arm.key];
-      if (!truth.length || !items || !items.length) continue;
+      // 「判过但没有同款」必须算未命中，不能跳过——否则命中率只统计有命中的样本，必然虚高。
+      // 约定：labels 里有这个样本的 key 就算判过（值是空数组 = 没有同款）。
+      const judged = Object.prototype.hasOwnProperty.call(store, s.id);
+      if (!judged || !items || !items.length) continue;
       labelled += 1;
       const idx = items.findIndex((it) => truth.includes(String(it.itemId)));
       const rank = idx === -1 ? 16 : idx + 1;
@@ -126,18 +165,30 @@ const esc = (v) =>
 function page() {
   const samples = loadSamples();
   const labels = loadLabels();
+  const labelsSource = loadLabels(LABELS_SOURCE);
   const m = metrics();
 
   const card = (s) => {
     const truth = new Set((labels[s.id] || []).map(String));
+    const judged = Object.prototype.hasOwnProperty.call(labels, s.id);
+    const useable = new Set((labelsSource[s.id] || []).map(String));
+    const TIER_LABEL = { confirmed: '你确认过', likely: '机器:疑似同款', comparable: '机器:可替代', weak: '机器:勉强', rejected: '机器:否掉' };
+    const TIER_CLASS = { confirmed: 't-ok', likely: 't-ok', comparable: 't-mid', weak: 't-low', rejected: 't-bad' };
     const render = (items) =>
       (items || [])
-        .map(
-          (it) => `<figure class="cand${truth.has(String(it.itemId)) ? ' on' : ''}" data-sample="${esc(s.id)}" data-item="${esc(it.itemId)}">
+        .map((it) => {
+          const m = (s.tiers || {})[String(it.itemId)];
+          const tier = m ? m.tier : null;
+          const why = m && m.conflicts && m.conflicts.length ? m.conflicts.join('；') : '';
+          const badge = tier
+            ? `<i class="tier ${TIER_CLASS[tier] || 't-low'}" title="${esc(why)}">${esc(TIER_LABEL[tier] || tier)}</i>`
+            : '';
+          const useable = (s.useable || new Set()).has(String(it.itemId));
+          return `<figure class="cand${truth.has(String(it.itemId)) ? ' on' : ''}${useable ? ' use' : ''}" data-sample="${esc(s.id)}" data-item="${esc(it.itemId)}">
         <img src="/img?u=${encodeURIComponent(it.image)}&p=1688" loading="lazy" alt="">
-        <figcaption><b>#${it.rank}</b> ${esc((it.title || '').slice(0, 40))}<br><span>${it.price != null ? '¥' + it.price : '价未知'}</span></figcaption>
-      </figure>`
-        )
+        <figcaption>${badge}<b>#${it.rank}</b> ${esc((it.title || '').slice(0, 40))}<br><span>${it.price != null ? '¥' + it.price : '价未知'}</span>${m && m.sim != null ? `<span class="sim"> · 相似 ${Math.round(m.sim * 100)}%</span>` : ''}${why ? `<br><span class="why">${esc(why)}</span>` : ''}<br><button class="use" data-sample="${esc(s.id)}" data-item="${esc(it.itemId)}">${useable ? '✓ 可当货源' : '可当货源'}</button> <a class="raw" href="/img?u=${encodeURIComponent(it.image)}&p=1688" target="_blank" rel="noreferrer">原图</a></figcaption>
+      </figure>`;
+        })
         .join('');
     return `<section class="sample">
       <header>
@@ -146,6 +197,10 @@ function page() {
           <h2>${esc(s.id)} · ${esc(s.category)} · 搜「<span class="kw">${esc(s.keyword || '')}</span>」</h2>
           <p>${esc(s.title)}</p>
           <p class="meta">已标真货源 ${truth.size} 条${s.error ? `<span class="err">抓取失败：${esc(s.error)}</span>` : ''}</p>
+          <p class="judge">
+            <button class="none" data-sample="${esc(s.id)}">看了，没有同款</button>
+            <span class="state">${judged ? (truth.size ? '已判：有同款' : '已判：无同款') : '未判'}</span>
+          </p>
         </div>
       </header>
       <h3>① 关键词（现状）</h3>
@@ -161,15 +216,31 @@ function page() {
  .bar b{color:#4b3fd0}
  .sample{background:#fff;border:1px solid #ececf3;border-radius:12px;margin:14px 16px;padding:14px}
  .sample header{display:flex;gap:14px;align-items:flex-start;border-bottom:1px solid #f4f4f8;padding-bottom:10px}
- .tgt{width:130px;height:130px;object-fit:cover;border-radius:10px;border:1px solid #ececf3}
+ .tgt{width:150px;height:150px;object-fit:contain;background:#fff;border-radius:10px;border:1px solid #ececf3}
  h2{font-size:15px;margin:0 0 4px} h3{font-size:13px;color:#6b6c80;margin:12px 0 8px}
  .kw{color:#4b3fd0} .meta{color:#8a8b9c;font-size:12px;margin:0} .err{color:#b3261e;margin-left:8px}
  .grid{display:flex;flex-wrap:wrap;gap:10px}
- .cand{width:150px;margin:0;border:1px solid #ececf3;border-radius:10px;overflow:hidden;cursor:pointer;background:#fff}
+ .cand{width:196px;margin:0;border:1px solid #ececf3;border-radius:10px;overflow:hidden;cursor:pointer;background:#fff}
+ .tier{display:inline-block;font-style:normal;font-size:11px;padding:0 5px;border-radius:999px;margin-right:4px}
+ .t-ok{background:#e7f6ee;color:#1f7a4d;border:1px solid #bfe6d1}
+ .t-mid{background:#f1edff;color:#5a45c9;border:1px solid #ddd4ff}
+ .t-low{background:#f4f4f8;color:#6b6c80;border:1px solid #e6e6ef}
+ .t-bad{background:#fdeee8;color:#a13a1c;border:1px solid #f6cbb8}
+ .why{color:#a13a1c;font-size:11px}
+ .judge{margin:6px 0 0;display:flex;gap:8px;align-items:center}
+ .judge .none{font-size:12px;padding:3px 9px;border-radius:8px;border:1px solid #ddd4ff;background:#f6f3ff;color:#4b3fd0;cursor:pointer}
+ .judge .none:hover{background:#ece7ff}
+ .judge .state{font-size:12px;color:#8a8b9c}
  .cand.on{border-color:#127a45;box-shadow:0 0 0 2px #cdeadd}
- .cand img{width:100%;height:108px;object-fit:cover;display:block;background:#f4f4f8}
+ .cand.use{border-color:#7d6bf5;box-shadow:0 0 0 2px #e4dfff}
+ .cand .use{font-size:10.5px;padding:1px 6px;border-radius:999px;border:1px solid #ddd4ff;background:#f6f3ff;color:#4b3fd0;cursor:pointer}
+ /* 必须 contain：1688 主图多是方图，cover 会把桌子裁成一条，看不出造型 */
+ .cand img{width:100%;height:196px;object-fit:contain;display:block;background:#fff}
  .cand figcaption{font-size:11.5px;padding:6px;color:#4a4a5a}
  .cand figcaption span{color:#a13a1c;font-weight:600}
+ .cand figcaption span.sim{color:#8a8b9c;font-weight:500}
+ .cand .raw{font-size:10.5px;color:#7d6bf5;text-decoration:none}
+ .cand .raw:hover{text-decoration:underline}
 </style>
 <div class="bar">
   <b>找货实验标注</b>
@@ -179,6 +250,22 @@ function page() {
 ${samples.map(card).join('') || '<p style="padding:20px">还没有 ① 的结果：先跑 <code>node tools/sourcing_experiment.cjs --arm keyword --only S01</code></p>'}
 <script>
 document.addEventListener('click', async (e) => {
+  const noneBtn = e.target.closest('.none');
+  if (noneBtn) {
+    const sample = noneBtn.dataset.sample;
+    await fetch('/no-match', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sample }) });
+    await fetch('/no-match', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sample, store: 'source' }) });
+    location.reload();
+    return;
+  }
+  const useBtn = e.target.closest('.use');
+  if (useBtn) {
+    const on = !useBtn.closest('.cand').classList.contains('use');
+    await fetch('/label-source', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sample: useBtn.dataset.sample, item: useBtn.dataset.item, on }) });
+    location.reload();
+    return;
+  }
+  if (e.target.closest('.raw')) return; // 点「原图」只开新标签页，不标注
   const fig = e.target.closest('.cand');
   if (!fig) return;
   const on = !fig.classList.contains('on');
@@ -210,6 +297,47 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(502);
       res.end('img fail: ' + err.message);
     }
+    return;
+  }
+  if (url.pathname === '/no-match' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      try {
+        const { sample, store: which } = JSON.parse(body || '{}');
+        const isSource = which === 'source';
+        const store = loadLabels(isSource ? LABELS_SOURCE : LABELS);
+        // 有 key 就算「判过」：空数组 = 判过但没命中（算未命中，不能跳过）
+        if (sample && !Object.prototype.hasOwnProperty.call(store, sample)) store[sample] = [];
+        saveLabels(store, isSource ? LABELS_SOURCE : LABELS);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, sample, store: isSource ? 'source' : 'same' }));
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+  if (url.pathname === '/label-source' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      try {
+        const { sample, item, on } = JSON.parse(body || '{}');
+        const store = loadLabels(LABELS_SOURCE);
+        const list = new Set((store[sample] || []).map(String));
+        if (on) list.add(String(item));
+        else list.delete(String(item));
+        store[sample] = [...list];
+        saveLabels(store, LABELS_SOURCE);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, count: store[sample].length }));
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
     return;
   }
   if (url.pathname === '/label' && req.method === 'POST') {
