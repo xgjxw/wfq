@@ -63,8 +63,27 @@ ok('容量优先于件数（同一个标题都有时）', () => {
 });
 
 // ── 查询词 ──
-ok('queryOf 拼成「品类词 + 主规格」', () => {
-  assert.strictEqual(k.queryOf('licheers儿童保温杯320ml', '杯壶').query, '保温杯 320ml');
+ok('queryOf 拼成「品牌 + 品类词 + 主规格」', () => {
+  assert.strictEqual(k.queryOf('licheers儿童保温杯320ml', '杯壶').query, 'licheers 保温杯 320ml');
+  assert.strictEqual(k.queryOf('布鲁奇强磁力棒36件套送收纳盒', '儿童玩具').query, '布鲁奇 磁力棒 36件套');
+});
+
+ok('brandOf：IP 款能抽出品牌词（热门榜上全是这类）', () => {
+  assert.strictEqual(k.brandOf('卡皮巴拉毛绒玩具公仔儿童生日礼物'), '卡皮巴拉');
+  assert.strictEqual(k.brandOf('爱尚熊正版小奶龙玩偶公仔'), '爱尚熊');
+  assert.strictEqual(k.brandOf('网红小鲨bee搞怪创意毛绒公仔'), 'bee');
+  assert.strictEqual(k.brandOf('316不锈钢保温杯500ml'), null);
+});
+
+ok('queriesOf：品牌查询排第一，泛查询排第二（品牌搜空能退一步）', () => {
+  const q = k.queriesOf('卡皮巴拉毛绒玩具公仔儿童生日礼物', '', 3);
+  assert.strictEqual(q.queries[0], '卡皮巴拉 公仔');
+  assert.strictEqual(q.queries[1], '公仔');
+});
+
+ok('赠品词不当备选：「送收纳盒」里的收纳盒要被排掉', () => {
+  const q = k.queriesOf('布鲁奇强磁力棒36件套送收纳盒', '儿童玩具', 3);
+  assert.ok(!q.queries.slice(1).some((x) => x.includes('收纳盒')), JSON.stringify(q.queries));
 });
 
 ok('queryOf 无词典命中时走 fallback，不留空', () => {

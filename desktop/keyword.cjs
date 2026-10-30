@@ -68,7 +68,48 @@ const ATTRIBUTE_WORDS = [
   '电动', '手动', '充电', '折叠', '可拆洗', '加大', '特大',
 ];
 
+/**
+ * 上位词（泛类词）。它们压不过具体品类词：
+ * 「卡皮巴拉毛绒玩具公仔…」里「玩具」出现得比「公仔」早，但拿「玩具」去搜 1688
+ * 会召回一堆不相关的东西。只有标题里没有具体词时，才退而用泛词。
+ */
+const GENERIC_NOUNS = new Set(['玩具', '水杯', '收纳', '服装', '毯子', '茶具']);
+
 const ALL_NOUNS = [...new Set(Object.values(NOUNS).flat())];
+
+/**
+ * 品牌 / IP / 厂名词。
+ *
+ * 为什么必须有：热门榜上的锚点常常是 IP 款（卡皮巴拉、爱尚熊、小鲨 bee），
+ * 而品类词只能搜出「公仔」这种泛结果 —— 实测 6 个锚点里有 3 个因此「没找到」，
+ * 1688 拿「公仔」召回的是奶牛/狐狸/星黛露，一条卡皮巴拉都没有。
+ *
+ * 表会随遇到的货增长；拉丁词不需要进表（下面按长度自动识别）。
+ */
+const BRANDS = [
+  '卡皮巴拉', '水豚', '爱尚熊', '迪士尼', '小猪佩奇', '星黛露', '草莓熊', '奶龙', '裸熊',
+  '京东京造', '名创优品', '无印良品', '佳奥', '夕多', '布鲁奇', '泰迪拾光', '欣格', '乐乐鱼',
+  '炊大皇', '希乐', '富光', '乐扣', '九阳', '苏泊尔', '小米', '华为', '倍思', '绿联',
+  '奈雪的茶', '可口可乐', '卡西欧', '国誉', '晨光', '得力',
+];
+
+/** 拉丁品牌：>=3 个字母的独立词（muji / licheers / hape / 3m 之外的一般都够） */
+const LATIN_BRAND = /(?:^|[^a-z])([a-z]{3,})(?![a-z])/i;
+
+/**
+ * 抽品牌/厂名。返回 null 表示没有可信品牌词。
+ * 拉丁词优先（更明确），其次查 CJK 表（长词优先，避免「小米」吃掉「小米粒」）。
+ */
+function brandOf(title) {
+  const t = text(title);
+  const latin = t.match(LATIN_BRAND);
+  if (latin && !/^(the|for|and|new|set|pro|max|plus|ins|pp|pvc|abs)$/i.test(latin[1])) {
+    return latin[1];
+  }
+  const dict = [...BRANDS].sort((a, b) => b.length - a.length);
+  for (const b of dict) if (t.includes(b)) return b;
+  return null;
+}
 
 // ───────────────────────── 基础工具 ─────────────────────────
 
@@ -110,15 +151,22 @@ function pickNoun(title, category) {
     const at = t.indexOf(w);
     if (at >= 0) hits.push({ w, at, len: w.length });
   }
+  // 有具体词就不用泛词
+  const specific = hits.filter((h) => !GENERIC_NOUNS.has(h.w));
+  const pool = specific.length ? specific : hits;
   // 位置优先；同位置取更长的（「抱枕被」胜过「抱枕」）
-  hits.sort((a, b) => a.at - b.at || b.len - a.len || a.w.localeCompare(b.w));
-  if (!hits.length) return { noun: null, at: -1, alternates: [] };
+  pool.sort((a, b) => a.at - b.at || b.len - a.len || a.w.localeCompare(b.w));
+  if (!pool.length) return { noun: null, at: -1, alternates: [] };
 
-  const noun = hits[0].w;
-  // 备选：不同词的其它命中，按出现顺序
+  const noun = pool[0].w;
+  // 备选：不同词的其它命中，按出现顺序。
+  // 但要排掉赠品/配件：「布鲁奇磁力棒36件套送收纳盒」里的「收纳盒」是赠品，
+  // 当备选查询会把结果带偏（实测它排到了备选第一位）。
+  const GIFT_PREFIX = /[送赠配带]\s*$/;
   const alternates = [];
-  for (const h of hits.slice(1)) {
+  for (const h of pool.slice(1)) {
     if (h.w === noun || alternates.includes(h.w)) continue;
+    if (GIFT_PREFIX.test(t.slice(Math.max(0, h.at - 1), h.at))) continue;
     alternates.push(h.w);
   }
   return { noun, at: hits[0].at, alternates };
@@ -147,7 +195,19 @@ function specOf(title) {
 
   const order = { 容量: 0, 件数: 1, 尺寸: 2, 重量: 3 };
   all.sort((a, b) => order[a.kind] - order[b.kind]);
-  return { specs: all, primary: all[0] ? all[0].raw : '', primaryKind: all[0] ? all[0].kind : null };
+
+  // 能拼进搜索词的规格只有两种：
+  //   容量（500ml / 1.2L）—— 标品的硬区分
+  //   大件数（36件套 / 72根）—— 「套数/根数」本身就是款式
+  // 「1个装 / 2个装」是包装数量、「23厘米」是尺寸变体，拿去搜只会把结果收窄到不相关，
+  // 所以它们留在 specs 里做证据，但不进查询词。
+  const usable = (x) => x.kind === '容量' || (x.kind === '件数' && x.value >= 10);
+  const primary = all.find(usable) || null;
+  return {
+    specs: all,
+    primary: primary ? primary.raw : '',
+    primaryKind: primary ? primary.kind : null,
+  };
 }
 
 // ───────────────────────── 查询词 ─────────────────────────
@@ -161,6 +221,7 @@ function queryOf(title, category) {
   const t = text(title);
   const picked = pickNoun(t, category);
   const spec = specOf(t).primary;
+  const brand = brandOf(t);
 
   let noun = picked.noun;
   let source = 'dict';
@@ -172,9 +233,15 @@ function queryOf(title, category) {
     source = 'fallback';
   }
 
-  const query = [noun, spec].filter(Boolean).join(' ').trim();
+  // 品牌词放在最前面（1688 的搜索对词序不敏感，但人看着更清楚）
+  const parts = [];
+  if (brand && !noun.includes(brand) && !brand.includes(noun)) parts.push(brand);
+  parts.push(noun);
+  if (spec) parts.push(spec);
+  const query = parts.filter(Boolean).join(' ').trim();
+
   const alternates = picked.alternates.filter((w) => w !== noun);
-  return { query, noun, spec, alternates, source };
+  return { query, noun, brand, spec, alternates, source };
 }
 
 /**
@@ -185,12 +252,19 @@ function queryOf(title, category) {
 function queriesOf(title, category, max = 3) {
   const base = queryOf(title, category);
   const out = [base.query];
+
+  // 第一条备选：去掉品牌词的泛查询（品牌搜空了还能退一步）
+  if (base.brand) {
+    const plain = [base.noun, base.spec].filter(Boolean).join(' ').trim();
+    if (plain && !out.includes(plain)) out.push(plain);
+  }
+  // 其余备选：换品类词
   for (const w of base.alternates) {
     if (out.length >= max) break;
-    const q = [w, base.spec].filter(Boolean).join(' ').trim();
+    const q = [base.brand, w, base.spec].filter(Boolean).join(' ').trim();
     if (q && !out.includes(q)) out.push(q);
   }
-  return { queries: out, source: base.source, noun: base.noun, spec: base.spec };
+  return { queries: out, source: base.source, noun: base.noun, brand: base.brand, spec: base.spec };
 }
 
 // ───────────────────────── 热词提取 ─────────────────────────
@@ -306,6 +380,8 @@ module.exports = {
   stripNoise,
   bigrams,
   pickNoun,
+  brandOf,
+  BRANDS,
   specOf,
   queryOf,
   queriesOf,
