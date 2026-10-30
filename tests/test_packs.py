@@ -231,9 +231,16 @@ class TestMultiSourceAndHealth(unittest.TestCase):
             db_path = Path(tmp) / "data" / "local.sqlite3"
             db_path.parent.mkdir(parents=True, exist_ok=True)
             from wangfengqi.store import connect
+            # 时间戳必须相对当前时间，写死日期会在窗口滑过后自动失效
+            from datetime import datetime, timedelta, timezone
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            t1 = (now - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%S")
+            t1e = (now - timedelta(minutes=9)).strftime("%Y-%m-%dT%H:%M:%S")
+            t2 = (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S")
+            t2e = (now - timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%S")
             with connect(db_path) as conn:
-                conn.execute("INSERT INTO runs VALUES ('r1', 'cmd', '{}', '2026-10-21T10:00:00', '2026-10-21T10:01:00', 'done')")
-                conn.execute("INSERT INTO runs VALUES ('r2', 'cmd', '{}', '2026-10-21T10:05:00', '2026-10-21T10:06:00', 'done')")
+                conn.execute("INSERT INTO runs VALUES ('r1', 'cmd', '{}', ?, ?, 'done')", (t1, t1e))
+                conn.execute("INSERT INTO runs VALUES ('r2', 'cmd', '{}', ?, ?, 'done')", (t2, t2e))
                 conn.execute("INSERT INTO site_tasks VALUES ('r1', 'test_site', 'search', '{}', 'no_results', 0, 0, 'empty', 'ERR')")
                 conn.execute("INSERT INTO site_tasks VALUES ('r2', 'test_site', 'search', '{}', 'no_results', 0, 0, 'empty', 'ERR')")
 

@@ -241,3 +241,37 @@ export function SkeletonTable({ rows = 4, cols = 4 }: { rows?: number; cols?: nu
     </div>
   );
 }
+
+/**
+ * 合规声明（G4）
+ *
+ * 为什么固定放这一句：产品只做「找货源 + 算成本」，不碰下单、不碰铺货。
+ * 平台规则把「不备货直接铺货代发」认定为违规经营行为（抖店《商家违规行为管理总则》），
+ * 界面上必须说清楚边界，避免被当成铺货工具用。
+ */
+export function ComplianceNote({ compact = false }: { compact?: boolean }) {
+  if (compact) {
+    return (
+      <div style={{ fontSize: 11, color: '#a0a1ad', marginTop: 8 }}>
+        只帮你找货源、算成本；上架、下单请在平台官方渠道完成。
+      </div>
+    );
+  }
+  return (
+    <div
+      style={{
+        fontSize: 11.5,
+        color: '#8a8b9c',
+        marginTop: 12,
+        padding: '8px 10px',
+        borderRadius: 10,
+        background: '#f6f6fa',
+        border: '1px solid #ececf3',
+        lineHeight: 1.8,
+      }}
+    >
+      本工具只帮你找货源、算成本；上架、下单请在平台官方渠道完成。
+      <span style={{ color: '#b8b9c6' }}> 不做批量铺货，也不代替你决定卖什么。</span>
+    </div>
+  );
+}

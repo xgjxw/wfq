@@ -26,6 +26,7 @@ const http = require('http');
 const ROOT = path.join(__dirname, '..');
 const priceParse = require(path.join(ROOT, 'desktop', 'price_parse.cjs'));
 const imageHash = require(path.join(ROOT, 'desktop', 'image_hash.cjs'));
+const keyword = require(path.join(ROOT, 'desktop', 'keyword.cjs'));
 const DATA_DIR = process.env.WFQ_DATA_DIR || path.join(process.env.APPDATA || path.join(require('os').homedir(), '.config'), 'wangfengqi-desktop', 'data');
 const OUT_DIR = path.join(DATA_DIR, 'sourcing');
 const SAMPLES = path.join(ROOT, 'desktop', 'fixtures', 'sourcing', 'samples.csv');
@@ -109,52 +110,38 @@ function rpc(action, params = {}, timeoutMs = 180000) {
   });
 }
 
-// ── 关键词抽取 ──
-//
-// 中文标题没有空格，直接按空格切词会把整标题当做一个词（实测跑出来的查询是
-// 「小桌子沙发边几客厅置物架 茶几 用卧室收纳床头桌」这种，搜不到东西）。
-// 所以用**品类词典 + 规格词**的方式拼查询：品类词决定召回，规格词决定精度。
+// 客户端自己会定时刷新关注清单，撞上时提交会报「已有任务在执行」——
+// 那是暂时忙，等一会儿重试，别当成实验失败。
+const BUSY_HINT = /已有任务在执行|排队中/;
 
-const NOISE = [
-  '网红', '爆款', '新款', '2025', '2026', '包邮', '现货', '秒发', '厂家直销', '一件代发',
-  '高颜值', 'ins', '男女', '学生', '专用', '家用', '神器', '整箱', '定制', '刻字', '同款',
-  '出租房', '出租屋', '小户型', '简易', '创意', '便携', '大容量', '加厚', '北欧', '简约',
-  '可折叠', '迷你', '批发', '批', '装', '送', '套装',
-];
-
-/** 品类词典：长词优先，命中即用 */
-const NOUNS = {
-  收纳: ['置物架', '床头柜', '边几', '茶几', '收纳箱', '收纳盒', '书架', '衣柜', '鞋架'],
-  杯壶: ['保温杯', '咖啡杯', '水杯', '保温壶', '水壶', '吸管杯'],
-  儿童玩具: ['磁力片', '磁力棒', '积木', '拼图', '七巧板', '玩具'],
-  日用清洁: ['簸箕套装', '扫把套装', '扫把', '簸箕', '清洁刷', '拖把'],
-};
-
-/** 规格词：容量 / 尺寸 / 件数 */
-function specOf(title) {
-  const m = String(title || '').match(/(\d+(?:\.\d+)?)\s*(ml|ML|l|L|cm|CM|寸|片|件|根|个|包|卷)/g);
-  return m ? m[0].replace(/\s+/g, '') : '';
-}
-
-function keywordsOf(title, category) {
-  const text = String(title || '');
-  const dict = NOUNS[category] || Object.values(NOUNS).flat();
-  let noun = '';
-  for (const w of dict) {
-    if (text.includes(w)) {
-      noun = w;
-      break;
+async function fetchWithBusyRetry(params, opts = {}) {
+  const tries = opts.tries == null ? 6 : opts.tries;
+  const waitMs = opts.waitMs == null ? 15000 : opts.waitMs;
+  let lastErr = null;
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      return await rpc('fetch', params);
+    } catch (err) {
+      lastErr = err;
+      if (!BUSY_HINT.test(err.message)) throw err;
+      if (i === tries - 1) break;
+      process.stdout.write(`
+    客户端忙，${Math.round(waitMs / 1000)} 秒后重试 … `);
+      await new Promise((r) => setTimeout(r, waitMs));
     }
   }
-  if (!noun) {
-    // 兜底：去掉噪音词后取前 6 个字（比整句搜索好得多）
-    let t = text;
-    for (const w of NOISE) t = t.split(w).join('');
-    const brandLike = (t.match(/^[A-Za-z一-龥]{2,6}/) || [])[0] || '';
-    noun = brandLike || t.slice(0, 6);
-  }
-  const spec = specOf(text);
-  return [noun, spec].filter(Boolean).join(' ');
+  throw lastErr;
+}
+
+// ── 关键词抽取 ──
+//
+// 2026-10-30 起统一走 desktop/keyword.cjs（和热词提取共用一套词表）。
+// 旧实现按词表数组顺序取第一个命中，导致 5 个「小茶几/沙发边几」样本
+// 全被选成「置物架」，搜回来 15 条书架和浴室架 —— 见 keyword.cjs 顶部注释。
+
+/** 兼容旧调用：只返回查询串 */
+function keywordsOf(title, category) {
+  return keyword.queryOf(title, category).query;
 }
 
 // ── 主流程 ──
@@ -169,10 +156,23 @@ async function main() {
   const limitSamples = Number(arg('limit-samples', 0)) || 0;
   const skipDone = Boolean(arg('skip-done', false));
   const limit = Number(arg('limit', 15)) || 15;
+  const dry = Boolean(arg('dry-keywords', false));
 
   const samples = parseCsv(fs.readFileSync(SAMPLES, 'utf8'));
   const onlyIds = only && only !== true ? String(only).split(',').map((s) => s.trim()) : null;
   let todo = onlyIds ? samples.filter((s) => onlyIds.includes(s.id)) : samples;
+
+  // 不花配额先看效果：每个样本会发什么查询
+  if (dry) {
+    console.log('样本  类目      主查询            备选（路线三，配额够再跑）');
+    for (const s of todo) {
+      const r = keyword.queriesOf(s.title, s.category, 3);
+      console.log(
+        `${s.id}  ${String(s.category).padEnd(8)}  ${String(r.queries[0]).padEnd(16)}  ${r.queries.slice(1).join(' / ') || '—'}`
+      );
+    }
+    return;
+  }
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const prev = fs.existsSync(OUT_FILE) ? JSON.parse(fs.readFileSync(OUT_FILE, 'utf8')) : { samples: {} };
@@ -188,15 +188,16 @@ async function main() {
   const out = { arm: 'keyword', startedAt: new Date().toISOString(), samples: { ...(prev.samples || {}) } };
 
   for (const s of todo) {
-    const kw = keywordsOf(s.title, s.category);
+    const q = keyword.queriesOf(s.title, s.category, 3);
+    const kw = q.queries[0];
     process.stdout.write(`  ${s.id} ${s.category} 「${kw}」 … `);
     const startedAt = Date.now();
     let result;
     try {
-      result = await rpc('fetch', { platforms: ['1688'], keyword: kw, limit });
+      result = await fetchWithBusyRetry({ platforms: ['1688'], keyword: kw, limit });
     } catch (err) {
       console.log(`失败：${err.message}`);
-      out.samples[s.id] = { ...s, keyword: kw, error: err.message, at: new Date().toISOString() };
+      out.samples[s.id] = { ...s, keyword: kw, keywordQueries: q.queries, error: err.message, at: new Date().toISOString() };
       fs.writeFileSync(OUT_FILE, JSON.stringify(out, null, 2), 'utf8');
       continue;
     }
@@ -266,6 +267,7 @@ async function main() {
       out.samples[s.id] = {
         ...s,
         keyword: kw,
+        keywordQueries: q.queries,
         at: new Date().toISOString(),
         durationMs: Date.now() - startedAt,
         ok: row.ok !== false,

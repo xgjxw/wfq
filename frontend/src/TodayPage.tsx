@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, RefreshCw, ShieldAlert, Star, TrendingDown, TrendingUp, Sparkles, LogIn } from 'lucide-react';
-import { Badge, Modal, PageHeading, Platform, Skeleton, SkeletonTable } from './components';
+import { Badge, Modal, PageHeading, Platform, Skeleton, SkeletonTable , ComplianceNote } from './components';
 import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
 import { errorLine } from './errorText';
 import { PriceChart } from './PriceChart';
@@ -468,6 +468,8 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
           </div>
         </Modal>
       )}
+
+      <ComplianceNote compact />
     </div>
   );
 }

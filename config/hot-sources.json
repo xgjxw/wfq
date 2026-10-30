@@ -1,0 +1,28 @@
+{
+  "note": "热门商品监听 + 热点词提炼的种子配置。种子词只决定「往哪个方向看」，真正上榜的词由 hot_watch 从抓回来的标题里自动统计。改完直接跑 --round。",
+  "platforms": ["manmanbuy", "gwdang"],
+  "limitPerKeyword": 30,
+  "seedKeywords": [
+    "毛绒公仔",
+    "抱枕靠垫",
+    "车载靠枕",
+    "办公室靠垫",
+    "午睡抱枕",
+    "护腰靠垫",
+    "儿童磁力片",
+    "桌面扫把套装",
+    "厨房收纳置物架",
+    "保温杯"
+  ],
+  "report": {
+    "days": 7,
+    "minDocFreq": 2,
+    "limit": 40,
+    "termLimit": 20
+  },
+  "pack": {
+    "minDocFreq": 2,
+    "maxKeywords": 20,
+    "minGroups": 10
+  }
+}
