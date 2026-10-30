@@ -73,6 +73,7 @@ function machineTiers(sample) {
 function loadSamples() {
   const kw = readJson('arm-keyword.json');
   const rr = readJson('arm-rerank.json');
+  const im = readJson('arm-image.json');
   if (!kw || !kw.samples) return [];
   return Object.entries(kw.samples)
     .map(([id, s]) => {
@@ -89,6 +90,8 @@ function loadSamples() {
         keywordItems: s.items || [],
         tiers: machineTiers(s),
         rerankItems: rerank ? rerank.map((it) => ({ ...it, rank: it.rerankRank })) : null,
+        // ② 网页图搜：人手动上传主图后只读抓取的结果页（docs/36 §4 红线）
+        imageItems: im && im.samples && im.samples[id] ? im.samples[id].items : null,
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -114,6 +117,8 @@ function metrics() {
   const arms = [
     { key: 'keywordItems', name: '① 关键词 · 同款', store: labels },
     { key: 'keywordItems', name: '① 关键词 · 可当货源', store: labelsSource },
+    { key: 'imageItems', name: '② 网页图搜 · 同款', store: labels },
+    { key: 'imageItems', name: '② 网页图搜 · 可当货源', store: labelsSource },
     { key: 'rerankItems', name: '③ 本地模型重排 · 同款', store: labels },
     { key: 'rerankItems', name: '③ 本地模型重排 · 可当货源', store: labelsSource },
   ];
@@ -206,6 +211,7 @@ function page() {
       </header>
       <h3>① 关键词（现状）</h3>
       <div class="grid">${render(s.keywordItems) || '<i>没有候选</i>'}</div>
+      ${s.imageItems ? `<h3>② 网页图搜（人工上传主图后抓的）</h3><div class="grid">${render(s.imageItems)}</div>` : ''}
       ${s.rerankItems ? `<h3>③ 本地模型重排</h3><div class="grid">${render(s.rerankItems)}</div>` : ''}
     </section>`;
   };
