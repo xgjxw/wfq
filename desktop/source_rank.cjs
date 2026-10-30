@@ -14,6 +14,7 @@
 'use strict';
 
 const sourcePlan = require('./source_plan.cjs');
+const matchStore = require('./matches.cjs');
 const imageHash = require('./image_hash.cjs');
 const logger = require('./logger.cjs');
 
@@ -59,13 +60,32 @@ async function attachImageEvidence(anchor, items, opts = {}) {
  * @param {Array} items 候选（core 的 shaped 结构或 CLI 的扁平结构都能吃）
  * @param {{withImages?:boolean}} [opts] withImages=false 时不联网取图
  */
-async function rank(anchor, items, opts = {}) {
-  const useImages = opts.withImages !== false;
-  if (!useImages) return sourcePlan.scoreCandidates(anchor || {}, items || []);
-  const prepared = await attachImageEvidence(anchor, items, opts);
-  const result = sourcePlan.scoreCandidates(prepared.anchor, prepared.items);
-  // 把「有没有算到图证据」带给调用方，界面据此决定显示「缺图证据」还是图相似度
-  return { ...result, imageEvidence: prepared.attached > 0 };
+/** 锚点这一对在人工确认库里的记录（确认过/打回过） */
+function manualLinksFor(anchor) {
+  try {
+    if (!anchor || !anchor.itemId) return { confirmed: new Set(), rejected: new Set() };
+    // 锚点是零售商品，所以要按 target 反查货源侧（库里 source 一直是 1688）
+    return matchStore.linksForTarget(anchor.platform, anchor.itemId);
+  } catch (err) {
+    logger.warn('core', 'rank-manual-skip', `人工确认库读取失败：${err.message}`);
+    return { confirmed: new Set(), rejected: new Set() };
+  }
 }
 
-module.exports = { rank, attachImageEvidence, RANK_IMAGE_LIMIT };
+async function rank(anchor, items, opts = {}) {
+  const useImages = opts.withImages !== false;
+  const manual = manualLinksFor(anchor);
+  const hasManual = manual.confirmed.size > 0 || manual.rejected.size > 0;
+
+  if (!useImages) return { ...sourcePlan.scoreCandidates(anchor || {}, items || [], { manual }), manual };
+  const prepared = await attachImageEvidence(anchor, items, opts);
+  const result = sourcePlan.scoreCandidates(prepared.anchor, prepared.items, { manual });
+  // 把「有没有算到图证据 / 有没有人工结论」带给调用方，界面据此显示证据或「你确认过」
+  return {
+    ...result,
+    imageEvidence: prepared.attached > 0,
+    manual: { confirmed: [...manual.confirmed], rejected: [...manual.rejected], used: hasManual },
+  };
+}
+
+module.exports = { rank, attachImageEvidence, manualLinksFor, RANK_IMAGE_LIMIT };

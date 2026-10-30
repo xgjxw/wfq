@@ -177,8 +177,30 @@ function stats() {
   };
 }
 
+/**
+ * 反过来查：给一个**零售**商品，找出和它确认/打回过的**货源**。
+ *
+ * 库里统一是「source = 货源（1688），target = 零售」（和分组判定一致），
+ * 但找货源是从零售锚点出发的，所以要能反查。
+ * 返回的 key 是 source 侧的 `platform:itemId`，正好是候选的 key。
+ */
+function linksForTarget(targetPlatform, targetItemId) {
+  const store = load();
+  const confirmed = new Set();
+  const rejected = new Set();
+  for (const rec of Object.values(store)) {
+    if (String(rec.target_item_id) !== String(targetItemId)) continue;
+    if (rec.target_platform && rec.target_platform !== targetPlatform && rec.target_platform !== '*') continue;
+    const sourceKey = `${rec.source_platform}:${rec.source_item_id}`;
+    if (rec.status === 'confirmed') confirmed.add(sourceKey);
+    else if (rec.status === 'rejected') rejected.add(sourceKey);
+  }
+  return { confirmed, rejected };
+}
+
 module.exports = {
   STORE_PATH,
+  linksForTarget,
   pairKey,
   load,
   setPairs,

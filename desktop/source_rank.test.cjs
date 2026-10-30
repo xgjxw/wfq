@@ -101,6 +101,25 @@ async function main() {
     }
   });
 
+  await ok('人工确认库语义：确认→confirmed，打回→rejected 并带原因', async () => {
+    const sourcePlan = require('./source_plan.cjs');
+    const anchor = { platform: 'gwdang', itemId: 'A', title: '毛绒公仔抱枕', price: 30 };
+    const items = [
+      { itemId: 'k1', title: '毛绒公仔抱枕', price: 10, comparablePrice: 10, url: 'u' },
+      { itemId: 'k2', title: '毛绒公仔抱枕', price: 12, comparablePrice: 12, url: 'u' },
+      { itemId: 'k3', title: '毛绒公仔抱枕', price: 14, comparablePrice: 14, url: 'u' },
+    ];
+    const manual = { confirmed: new Set(['1688:k1']), rejected: new Set(['1688:k2']) };
+    const r = sourcePlan.scoreCandidates(anchor, items, { manual });
+    assert.strictEqual(r.counts.confirmed, 1);
+    assert.strictEqual(r.tier, 'confirmed', '有人工确认时整行升到 confirmed');
+    assert.strictEqual(r.items[0].itemId, 'k1', '确认过的排最前');
+    assert.strictEqual(r.items[0].manuallyConfirmed, true);
+    const rejected = r.rejected.find((x) => x.itemId === 'k2');
+    assert.ok(rejected, '打回过的要进 rejected');
+    assert.ok(rejected.conflicts.join('').includes('你之前判过'));
+  });
+
   console.log(`\n${pass} 项通过`);
 }
 

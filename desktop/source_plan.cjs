@@ -21,8 +21,14 @@ const imageHash = require('./image_hash.cjs');
 const compare = require('./compare.cjs');
 const keyword = require('./keyword.cjs');
 
-/** 三档：likely 疑似同款 / comparable 同类可替代 / none 没找到 */
-const TIERS = ['likely', 'comparable', 'none'];
+/**
+ * 对外档位：
+ *   confirmed   人工确认过（唯一能说「是同款」的来源）
+ *   likely      疑似同款（机器判的，还要人看）
+ *   comparable  同类可替代
+ *   none        没找到
+ */
+const TIERS = ['confirmed', 'likely', 'comparable', 'none'];
 
 /** 相似度到「同类」的门槛。低于它连同类都不算，只能算「搜到了些东西」 */
 const COMPARABLE_TITLE_SIM = 0.25;
@@ -205,7 +211,12 @@ const SCORE_OPTS = { weightImage: 0.25, weightTitle: 0.75, imageVeto: 0.35 };
  * @param {Array} candidates 1688 候选（{itemId,title,price,url,image,...}）
  * @returns {{tier:string, items:Array, counts:object}}
  */
-function scoreCandidates(anchor, candidates) {
+function scoreCandidates(anchor, candidates, opts = {}) {
+  // 人工确认库：确认过的直接算 confirmed，打回过的直接否掉——
+  // 已经有人看过的东西不该再让机器猜一遍，也不该再花配额去判。
+  const confirmedSet = (opts.manual && opts.manual.confirmed) || new Set();
+  const rejectedSet = (opts.manual && opts.manual.rejected) || new Set();
+  const pairOf = (c) => `${c.platform || '1688'}:${c.itemId}`;
   const scored = [];
   for (const c of candidates || []) {
     if (!c || !c.title) continue;
@@ -222,6 +233,9 @@ function scoreCandidates(anchor, candidates) {
     );
 
     const price = priceOf(c);
+    const manualKey = pairOf(c);
+    const manuallyConfirmed = confirmedSet.has(manualKey);
+    const manuallyRejected = rejectedSet.has(manualKey);
     // 同一张图被搬到两个平台 → imageId 精确相等，比 dHash 可靠得多
     const anchorImageId = imageHash.imageId(anchor.image || '');
     const candImageId = imageHash.imageId(c.image || '');
@@ -231,12 +245,19 @@ function scoreCandidates(anchor, candidates) {
     const conflicts = [
       ...new Set([...(decision.conflicts || []), ...categoryConflicts(anchor, c, decision.titleSim)]),
     ];
+    // 人工确认过的一律采信（人工结论优先于机器冲突判定）；
+    // 打回过的附上原因，让人知道这是自己以前判的，不是这次算出来的。
+    let manualReason = '';
+    if (manuallyConfirmed) conflicts.length = 0;
+    if (manuallyRejected) manualReason = '你之前判过：不是同款';
     // 同一张图 = 强证据，但**件数/类目冲突照样能否掉它**（*1个 vs *2个 就是同图不同 SKU）
     if (sameImage && !conflicts.length) {
       decision.reasons.push('同一张主图（imageId 一致）');
     }
     let tier;
-    if (conflicts.length) tier = 'rejected';
+    if (manuallyRejected) tier = 'rejected';
+    else if (manuallyConfirmed) tier = 'confirmed';
+    else if (conflicts.length) tier = 'rejected';
     else if (decision.same) tier = 'likely';
     else if (decision.titleSim >= COMPARABLE_TITLE_SIM) tier = 'comparable';
     else tier = 'weak';
@@ -255,8 +276,9 @@ function scoreCandidates(anchor, candidates) {
       score: decision.score,
       confidence: decision.confidence,
       basis: decision.basis,
-      conflicts,
-      reasons: decision.reasons,
+      conflicts: manualReason ? [manualReason, ...conflicts] : conflicts,
+      reasons: manualReason ? [manualReason, ...decision.reasons] : decision.reasons,
+      manuallyConfirmed,
       needsImageCheck: decision.needsImageCheck,
       imageSim: decision.imageSim,
       sameImage,
@@ -266,7 +288,7 @@ function scoreCandidates(anchor, candidates) {
   }
 
   // 排序：先按档位，再按相似度、再按价格倍数（倍数只影响顺序，不影响判定）
-  const tierOrder = { likely: 0, comparable: 1, weak: 2, rejected: 3 };
+  const tierOrder = { confirmed: 0, likely: 1, comparable: 2, weak: 3, rejected: 4 };
   scored.sort(
     (a, b) =>
       tierOrder[a.tier] - tierOrder[b.tier] ||
@@ -274,18 +296,21 @@ function scoreCandidates(anchor, candidates) {
       (a.price == null ? Infinity : a.price) - (b.price == null ? Infinity : b.price)
   );
 
-  const counts = { likely: 0, comparable: 0, weak: 0, rejected: 0 };
+  const counts = { confirmed: 0, likely: 0, comparable: 0, weak: 0, rejected: 0 };
   for (const s of scored) counts[s.tier] += 1;
 
   // 对外只报三档：rejected 不进货盘，weak 也不进
   let tierOut = 'none';
-  if (counts.likely > 0) tierOut = 'likely';
+  if (counts.confirmed > 0) tierOut = 'confirmed';
+  else if (counts.likely > 0) tierOut = 'likely';
   else if (counts.comparable > 0) tierOut = 'comparable';
 
   return {
     tier: tierOut,
     // 货盘只放前 3 条「不是 rejected/weak」的
-    items: scored.filter((s) => s.tier === 'likely' || s.tier === 'comparable').slice(0, 3),
+    items: scored
+      .filter((s) => s.tier === 'confirmed' || s.tier === 'likely' || s.tier === 'comparable')
+      .slice(0, 3),
     counts,
     rejected: scored.filter((s) => s.tier === 'rejected'),
     all: scored,
@@ -322,6 +347,7 @@ function summarize(results, opts = {}) {
 
   const totals = {
     anchors: rows.length,
+    confirmed: rows.filter((r) => r.tier === 'confirmed').length,
     likely: rows.filter((r) => r.tier === 'likely').length,
     comparable: rows.filter((r) => r.tier === 'comparable').length,
     none: rows.filter((r) => r.tier === 'none').length,

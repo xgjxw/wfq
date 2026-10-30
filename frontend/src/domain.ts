@@ -902,10 +902,12 @@ declare global {
       };
       /** 锚点 + 1688 候选 → 分档与差价（疑似同款/可替代/否掉 + 价格倍数） */
       sourceRank?: (
-        anchor: { platform?: string; itemId?: string; title?: string; price?: number | null },
+        anchor: { platform?: string; itemId?: string; title?: string; price?: number | null; image?: string | null },
         items: unknown[]
       ) => Promise<{
-        tier: 'likely' | 'comparable' | 'none';
+        tier: 'confirmed' | 'likely' | 'comparable' | 'none';
+        /** 有没有算到主图证据 */
+        imageEvidence?: boolean;
         items: Array<{
           platform: string;
           itemId: string;
@@ -913,7 +915,9 @@ declare global {
           price: number | null;
           url: string;
           image: string;
-          tier: string;
+          tier: 'confirmed' | 'likely' | 'comparable' | 'weak' | 'rejected';
+          /** 这一条是不是你以前确认/打回过的 */
+          manuallyConfirmed?: boolean;
           titleSim: number;
           score: number;
           confidence: number;
@@ -927,7 +931,7 @@ declare global {
           sameImage?: boolean;
           priceMultiple: number | null;
         }>;
-        counts: { likely: number; comparable: number; weak: number; rejected: number };
+        counts: { confirmed: number; likely: number; comparable: number; weak: number; rejected: number };
         rejected: Array<{ title: string; conflicts: string[] }>;
       }>;
       /** 找货源：把零售标题改写成 1688 该搜什么（品牌+品类+规格，和 CLI 同一套规则） */

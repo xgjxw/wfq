@@ -358,6 +358,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [sourceRank, setSourceRank] = useState<Awaited<ReturnType<NonNullable<NonNullable<typeof window.electronAPI>['sourceRank']>>> | null>(null);
   const [sourceFail, setSourceFail] = useState<{ platform: string; reason: string } | null>(null);
   const [rankLoading, setRankLoading] = useState(false);
+  /** 上一次参与打分的 1688 候选：人工判定后要原样重算一次，不用再花配额 */
+  const [sourceItems, setSourceItems] = useState<any[]>([]);
 
   // 默认按价格从低到高：用户第一眼要看的就是便宜的
   const [sortKey, setSortKey] = useState<SortKey>(initialSession?.sortKey || 'price-asc');
@@ -731,6 +733,48 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   };
 
   /**
+   * 人工判定：这条 1688 货源是不是锚点那件零售商品的货源。
+   *
+   * 写进 matches.json（source = 1688，target = 零售），然后**就地重算一次**——
+   * 下一次同一对再出现时直接命中，不再让机器猜，也不用重复判断。
+   * 重算用的是刚才那批候选（图指纹有缓存），不花 1688 配额。
+   */
+  const handleJudgeSource = useCallback(
+    async (anchorItem: SourceAnchor, row: { itemId: string; title: string }, same: boolean) => {
+      const api = window.electronAPI;
+      if (!api?.saveMatches) {
+        notify('只有桌面客户端能记录核对结果');
+        return;
+      }
+      try {
+        await api.saveMatches([
+          {
+            sourcePlatform: '1688',
+            sourceItemId: row.itemId,
+            targetPlatform: anchorItem.platform,
+            targetItemId: anchorItem.itemId,
+            status: same ? 'confirmed' : 'rejected',
+            reason: same ? '找货源：是同款' : '找货源：不是同款',
+            title: row.title,
+            targetTitle: anchorItem.title,
+          },
+        ] as never);
+        notify(same ? '已记为同款（下次遇到同一对直接命中）' : '已记为不是同款（下次不再推荐）');
+        if (api.sourceRank && sourceItems.length) {
+          const ranked = await api.sourceRank(
+            { platform: anchorItem.platform, itemId: anchorItem.itemId, title: anchorItem.title, price: anchorItem.price, image: anchorItem.image },
+            sourceItems
+          );
+          setSourceRank(ranked);
+        }
+      } catch (err: any) {
+        notify(errorLine(err));
+      }
+    },
+    [notify, sourceItems]
+  );
+
+  /**
    * 找货源的核心动作：只用 1688 搜一次，然后拿结果和**锚点**配对打分。
    *
    * 和普通搜索的区别：普通搜索是「一批商品里谁和谁同款」；
@@ -766,6 +810,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           return;
         }
 
+        setSourceItems(shaped);
         if (!api.sourceRank) { setSourceRank(null); return; }
         const ranked = await api.sourceRank(
           { platform: anchorItem.platform, itemId: anchorItem.itemId, title: anchorItem.title, price: anchorItem.price },
@@ -1247,6 +1292,9 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             <>
               <div style={{ marginTop: 10, fontSize: 12, color: '#6b6c80' }}>
                 货源 {sourceRank.counts.likely + sourceRank.counts.comparable + sourceRank.counts.weak + sourceRank.counts.rejected} 条：
+                {sourceRank.counts.confirmed > 0 && (
+                  <>你确认过 <strong>{sourceRank.counts.confirmed}</strong> · </>
+                )}
                 疑似同款 <strong>{sourceRank.counts.likely}</strong> · 同类可替代 <strong>{sourceRank.counts.comparable}</strong> ·
                 否掉 <strong>{sourceRank.counts.rejected}</strong>
                 {sourceRank.counts.likely === 0 && (
@@ -1311,7 +1359,13 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           </td>
                           <td style={{ padding: '7px 4px', color: '#6b6c80' }}>{Math.round(r.titleSim * 100)}%</td>
                           <td style={{ padding: '7px 4px' }}>
-                            {r.tier === 'likely' ? <Badge tone="green">疑似同款</Badge> : <Badge tone="purple">可替代</Badge>}
+                            {r.tier === 'confirmed' ? (
+                              <Badge tone="green">你确认过</Badge>
+                            ) : r.tier === 'likely' ? (
+                              <Badge tone="green">疑似同款</Badge>
+                            ) : (
+                              <Badge tone="purple">可替代</Badge>
+                            )}
                             {r.sameImage ? (
                               <div style={{ fontSize: 10.5, color: '#1f7a4d' }}>同一张主图</div>
                             ) : r.imageSim != null ? (
@@ -1320,10 +1374,26 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                               <div style={{ fontSize: 10.5, color: '#a0a1ad' }}>缺图证据</div>
                             ) : null}
                           </td>
-                          <td style={{ padding: '7px 4px', textAlign: 'right' }}>
+                          <td style={{ padding: '7px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <button
                               className="button ghost small"
-                              style={{ fontSize: 11.5 }}
+                              style={{ fontSize: 11, padding: '2px 6px' }}
+                              onClick={() => void handleJudgeSource(sourceAnchor, r, true)}
+                              title="确认这条就是它的货源（写进核对库，下次直接命中）"
+                            >
+                              是同款
+                            </button>
+                            <button
+                              className="button ghost small"
+                              style={{ fontSize: 11, padding: '2px 6px', marginLeft: 4 }}
+                              onClick={() => void handleJudgeSource(sourceAnchor, r, false)}
+                              title="不是同一件（下次不再推荐）"
+                            >
+                              不是
+                            </button>
+                            <button
+                              className="button ghost small"
+                              style={{ fontSize: 11.5, marginLeft: 4 }}
                               onClick={() => window.electronAPI?.openInApp?.('1688', r.url)}
                               title="在 1688 内置视窗打开这条货源"
                             >

@@ -92,6 +92,7 @@ async function main() {
         appVersion: async () => '1.4.6-ui',
         sourceQuery: async () => ({ query: '爱尚熊 玩偶', noun: '玩偶', brand: '爱尚熊', alternates: ['公仔'] }),
         sourceRank: async () => rankedData,
+        saveMatches: async (pairs) => ({ saved: (pairs || []).length, skipped: 0, keys: [] }),
         searchPlatforms: async () => batchData,
         searchLowest: async () => batchData,
         history: { list: async () => [], remove: async () => ({ ok: true }) },
@@ -144,6 +145,7 @@ async function main() {
   console.log(`配对视图出现：${text.includes('给这一件找货源')}`);
   console.log(`有差价列：${text.includes('差价 / 倍数')}`);
   console.log(`有档位：${text.includes('可替代') || text.includes('疑似同款')}`);
+  console.log(`有「是同款/不是」按钮：${text.includes('是同款') && text.includes('不是')}`);
   console.log(`页面错误：${errors.length ? errors.join(' | ') : '无'}`);
   await browser.close();
   if (errors.length) process.exit(1);
