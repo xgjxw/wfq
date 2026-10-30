@@ -900,6 +900,8 @@ declare global {
         /** 下一个自动刷新时间点（ISO），关闭时为 null */
         next: () => Promise<{ ok: boolean; next: string | null; enabled: boolean; times: string[] }>;
       };
+      /** 找货源：把零售标题改写成 1688 该搜什么（品牌+品类+规格，和 CLI 同一套规则） */
+      sourceQuery?: (title: string) => Promise<{ query: string; noun: string | null; brand: string | null; alternates: string[] }>;
       hot?: {
         /** 热门商品报告：只读本地状态，不联网、不花配额 */
         report: (opts?: { days?: number; limit?: number; termLimit?: number; onlyLow?: boolean }) => Promise<HotReport>;

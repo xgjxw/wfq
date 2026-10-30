@@ -447,6 +447,14 @@ ipcMain.handle('watch:refresh', async () => {
   return res;
 });
 
+// ── 找货源：把零售标题改写成 1688 该搜什么（iter44）──
+// 和 keyword.cjs 同一套规则（品牌+品类+规格），所以界面和 CLI 查出来一致
+ipcMain.handle('source:query', async (_e, { title } = {}) => {
+  const keyword = require('./keyword.cjs');
+  const q = keyword.queryOf(String(title || ''), '');
+  return { query: q.query, noun: q.noun, brand: q.brand || null, alternates: q.alternates };
+});
+
 // ── 热门商品监听（iter43）──
 // 只读报告不联网；跑一轮走 core.fetchMany，复用配额/守卫/限频，不另开通道
 const hotService = require('./hot_service.cjs');

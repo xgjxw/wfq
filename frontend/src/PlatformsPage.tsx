@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import {
   ArrowRight, ArrowUpRight, ImageOff,
 Play, RefreshCw, ShieldAlert, SlidersHorizontal, ArrowDownRight, Copy,
-  History, Trash2, RotateCw, Star, StarOff, ExternalLink,
+  History, Trash2, RotateCw, Star, StarOff, ExternalLink, Search,
 } from 'lucide-react';
 import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
 import { takePendingQuery } from './pendingQuery';
@@ -122,6 +122,7 @@ function ItemRow({
   onOpenInApp,
   onCopy,
   onZoom,
+  onFindSource,
   groupMedian,
 }: {
   item: ShapedItem;
@@ -134,6 +135,7 @@ function ItemRow({
   onOpenInApp: (item: ShapedItem) => void;
   onCopy: (item: ShapedItem) => void;
   onZoom: (src: string) => void;
+  onFindSource: (item: ShapedItem) => void;
 }) {
   const tiers = tierTexts(item);
   const meta = [moqText(item), shippingText(item), salesText(item)].filter(Boolean);
@@ -308,6 +310,14 @@ function ItemRow({
                 hint: '带登录态',
                 disabled: !item.url,
                 onSelect: () => onOpenInApp(item),
+              },
+              {
+                key: 'source',
+                label: '找 1688 货源',
+                icon: <Search size={12} />,
+                hint: '改写关键词',
+                disabled: !window.electronAPI?.sourceQuery,
+                onSelect: () => onFindSource(item),
               },
               { key: 'copy', label: '复制标题价格链接', icon: <Copy size={12} />, onSelect: () => onCopy(item) },
               {
@@ -686,6 +696,47 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           ? `历史新低：${okCount}/${res.results.length} 平台成功，筛出 ${total} 条`
           : `搜索完成：${okCount}/${res.results.length} 平台成功，共 ${total} 条`
       );
+      void loadHistory();
+    } catch (err: any) {
+      if (myReq === reqSeq.current) notify(errorLine(err));
+    } finally {
+      if (myReq === reqSeq.current) setRunning(false);
+    }
+  };
+
+  /**
+   * 找货源：把这一行的零售标题改写成 1688 该搜什么，然后只用 1688 搜一次。
+   *
+   * 为什么不用原标题搜：1688 标题是工厂话、零售标题是营销话（docs/38 §4.4），
+   * 所以走 keyword.cjs 的改写（品牌+品类+规格），和 CLI 的 auto_source 同一套规则。
+   */
+  const handleFindSource = async (item: ShapedItem) => {
+    if (!window.electronAPI?.sourceQuery) { notify('找货源需要在桌面客户端里用'); return; }
+    if (!window.electronAPI?.searchPlatforms) return;
+    let q;
+    try {
+      q = await window.electronAPI.sourceQuery(item.title);
+    } catch (err: any) {
+      notify(errorLine(err));
+      return;
+    }
+    const kw = (q?.query || '').trim();
+    if (!kw) { notify('没能从这条标题里提炼出查询词'); return; }
+
+    setKeyword(kw);
+    setSelected(['1688']);
+
+    reqSeq.current += 1;
+    const myReq = reqSeq.current;
+    setRunning(true);
+    setBatch(null);
+    setSameItemGroups(null);
+    try {
+      const res = await window.electronAPI.searchPlatforms(['1688'], kw, 15);
+      if (myReq !== reqSeq.current) return;
+      setBatch(res);
+      const total = res.summary?.totalCount ?? 0;
+      notify(`按「${kw}」搜 1688：${total} 条（查询词是从原标题改写来的）`);
       void loadHistory();
     } catch (err: any) {
       if (myReq === reqSeq.current) notify(errorLine(err));
@@ -1300,6 +1351,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                             onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
+                            onFindSource={handleFindSource}
                           />
                         ))}
                       </GroupCard>
@@ -1348,6 +1400,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                             onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
+                            onFindSource={handleFindSource}
                           />
                         ))}
                       </GroupCard>
@@ -1411,6 +1464,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                             onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
+                            onFindSource={handleFindSource}
                           />
                         ))
                       )}
@@ -1612,6 +1666,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           item={item}
                           index={i}
                           groupMedian={medianByPlatform.get(item.platform) ?? null}
+                          onFindSource={handleFindSource}
                           watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
                           onToggleWatch={handleToggleWatch}
                           onOpenInApp={handleOpenInApp}

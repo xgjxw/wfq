@@ -63,6 +63,12 @@ function buildHandlers(core, extraHandlers) {
     'compare-progress': async () => core.compareProgressState(),
     'window-diag': async () => core.diagnoseWindowState(),
     quota: async () => quotaLib.snapshot(),
+    // 找货源：零售标题 → 1688 查询词（品牌+品类+规格改写，和界面同一套规则）
+    'source-query': async ({ title } = {}) => {
+      const keyword = require('./keyword.cjs');
+      const q = keyword.queryOf(String(title || ''), '');
+      return { query: q.query, noun: q.noun, brand: q.brand || null, alternates: q.alternates, all: keyword.queriesOf(String(title || ''), '', 3).queries };
+    },
     // 热门商品监听：只读本地状态（不联网、不花配额），CLI/自检用
     'hot-report': async ({ days, limit, onlyLow } = {}) =>
       require('./hot_service.cjs').report({ days, limit, onlyLow }),
