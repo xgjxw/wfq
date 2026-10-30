@@ -900,6 +900,32 @@ declare global {
         /** 下一个自动刷新时间点（ISO），关闭时为 null */
         next: () => Promise<{ ok: boolean; next: string | null; enabled: boolean; times: string[] }>;
       };
+      /** 锚点 + 1688 候选 → 分档与差价（疑似同款/可替代/否掉 + 价格倍数） */
+      sourceRank?: (
+        anchor: { platform?: string; itemId?: string; title?: string; price?: number | null },
+        items: unknown[]
+      ) => Promise<{
+        tier: 'likely' | 'comparable' | 'none';
+        items: Array<{
+          platform: string;
+          itemId: string;
+          title: string;
+          price: number | null;
+          url: string;
+          image: string;
+          tier: string;
+          titleSim: number;
+          score: number;
+          confidence: number;
+          basis: string;
+          conflicts: string[];
+          reasons: string[];
+          needsImageCheck: boolean;
+          priceMultiple: number | null;
+        }>;
+        counts: { likely: number; comparable: number; weak: number; rejected: number };
+        rejected: Array<{ title: string; conflicts: string[] }>;
+      }>;
       /** 找货源：把零售标题改写成 1688 该搜什么（品牌+品类+规格，和 CLI 同一套规则） */
       sourceQuery?: (title: string) => Promise<{ query: string; noun: string | null; brand: string | null; alternates: string[] }>;
       hot?: {
@@ -911,7 +937,24 @@ declare global {
       };
       quota?: {
         /** 各平台这一小时的搜索/详情配额（健康提示条用） */
-        snapshot: () => Promise<Record<string, Record<string, { used: number; limit: number; remaining: number; resetInSeconds: number }>>>;
+        snapshot: () => Promise<
+          Record<
+            string,
+            Record<
+              string,
+              {
+                used: number;
+                limit: number;
+                baseLimit?: number;
+                /** 刚被人机验证打过 → 上限临时打折（15 → 6），界面要说清原因 */
+                degraded?: boolean;
+                degradedForSeconds?: number;
+                remaining: number;
+                resetInSeconds: number;
+              }
+            >
+          >
+        >;
       };
       watch?: {
         list: () => Promise<WatchList>;

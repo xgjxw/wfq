@@ -110,6 +110,23 @@ ok('件数冲突直接 reject（*1个 vs *2个 这类假同款）', () => {
   assert.ok(r.rejected[0].conflicts.join('').includes('件数'));
 });
 
+ok('shaped 结构的 price 是对象也能取数（界面传进来的就是这种）', () => {
+  const anchor2 = { platform: 'gwdang', itemId: 'A', title: '爱尚熊小奶龙玩偶公仔毛绒玩具', price: 59.9 };
+  const r = sp.scoreCandidates(anchor2, [
+    { itemId: 's1', title: '小奶龙玩偶公仔毛绒玩具', price: { value: 14, high: null, kind: 'plain' }, comparablePrice: 14, url: 'u' },
+  ]);
+  assert.strictEqual(r.items[0].price, 14);
+  assert.strictEqual(r.items[0].priceMultiple, 4.28);
+});
+
+ok('priceOf：优先 comparablePrice，其次 price.value，最后 sortPrice', () => {
+  assert.strictEqual(sp.priceOf({ comparablePrice: 12, price: { value: 99 } }), 12);
+  assert.strictEqual(sp.priceOf({ price: { value: 15 } }), 15);
+  assert.strictEqual(sp.priceOf({ sortPrice: 8 }), 8);
+  assert.strictEqual(sp.priceOf({ price: { value: null } }), null);
+  assert.strictEqual(sp.priceOf(null), null);
+});
+
 ok('类目冲突直接 reject（腰靠 vs 毛绒公仔）', () => {
   const r = sp.scoreCandidates(
     { platform: '1688', itemId: 'C', title: '汽车腰靠头枕套装记忆棉靠垫', price: 14.5 },

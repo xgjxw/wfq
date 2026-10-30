@@ -4,7 +4,7 @@ import { Badge, Modal, PageHeading, Platform, Skeleton, SkeletonTable , Complian
 import { MIN_DAYS_FOR_LOW, isNewLow } from './resultFormat';
 import { errorLine } from './errorText';
 import { PriceChart } from './PriceChart';
-import { setPendingQuery } from './pendingQuery';
+import { setPendingQuery, setPendingSource } from './pendingQuery';
 import type { HotReport } from './domain';
 
 /**
@@ -106,6 +106,27 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
   /** 去查价页，并把改写后的货源查询词填好（不自动搜，省配额） */
   const goSearch = useCallback((query: string) => {
     setPendingQuery(query);
+    window.location.hash = '#search';
+  }, []);
+
+  /**
+   * 给这一条热门商品找货源：把**锚点**和查询词一起带过去，
+   * 查价页会进配对视图（锚点 ↔ 货源 + 差价），而不是一次普通搜索。
+   */
+  const goFindSource = useCallback((h: HotReport['hot'][number]) => {
+    setPendingSource({
+      query: h.sourceQuery || h.title,
+      anchor: {
+        platform: h.platform,
+        itemId: h.itemId,
+        title: h.title,
+        // 有到手价就用到手价：那才是真实能买到的价
+        price: h.handPrice == null ? h.price : h.handPrice,
+        mall: h.mall,
+        image: h.image,
+        url: h.url,
+      },
+    });
     window.location.hash = '#search';
   }, []);
   const [loading, setLoading] = useState(true);
@@ -436,8 +457,8 @@ export function TodayPage({ notify }: { notify: (msg: string) => void }) {
                         <button
                           className="button ghost small"
                           style={{ fontSize: 11.5 }}
-                          onClick={() => goSearch(h.sourceQuery || h.title)}
-                          title={`去查价页搜「${h.sourceQuery || h.title}」（只填词，不自动搜）`}
+                          onClick={() => goFindSource(h)}
+                          title={`给这一件找货源：按「${h.sourceQuery || h.title}」搜 1688，并和它算差价`}
                         >
                           <Search size={12} /> 找货源
                         </button>

@@ -110,19 +110,36 @@ function limitOf(platform, kind) {
 }
 
 /**
+ * 这一小时真正能发几次。
+ *
+ * ⚠️ 这里必须和 check() 共用一套算法。以前 snapshot() 用的是**基础上限**，
+ * 而 check() 用的是打过折的上限 —— 结果是挨过验证的 30 分钟里，
+ * 界面显示「还剩 8 次、0 秒后恢复」，实际每次都被拒（2026-10-30 实测对不上）。
+ */
+function effectiveLimit(platform, kind = 'search') {
+  const base = limitOf(platform, kind);
+  if (base == null) return { limit: null, base, degraded: false, degradedForSeconds: 0 };
+  const { factor, remainingMs } = budgetFactor(platform);
+  return {
+    limit: factor < 1 ? Math.max(1, Math.floor(base * factor)) : base,
+    base,
+    degraded: factor < 1,
+    degradedForSeconds: Math.ceil(remainingMs / 1000),
+  };
+}
+
+/**
  * 能不能再发一次？
  * @returns {{allowed:boolean, used:number, limit:number|null, resetInSeconds:number}}
  */
 function check(platform, kind = 'search') {
-  const base = limitOf(platform, kind);
   const store = read();
   const now = Date.now();
   const list = prune(store[key(platform, kind)], now);
+  const { limit, base, degraded, degradedForSeconds } = effectiveLimit(platform, kind);
 
-  if (base == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
+  if (limit == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
 
-  const { factor, remainingMs } = budgetFactor(platform);
-  const limit = factor < 1 ? Math.max(1, Math.floor(base * factor)) : base;
   const allowed = list.length < limit;
   const oldest = list.length ? Math.min(...list) : now;
   return {
@@ -130,8 +147,8 @@ function check(platform, kind = 'search') {
     used: list.length,
     limit,
     baseLimit: base,
-    degraded: factor < 1,
-    degradedForSeconds: Math.ceil(remainingMs / 1000),
+    degraded,
+    degradedForSeconds,
     resetInSeconds: allowed ? 0 : Math.max(1, Math.ceil((oldest + HOUR - now) / 1000)),
   };
 }
@@ -155,11 +172,17 @@ function snapshot() {
     out[platform] = {};
     for (const [kind, limit] of Object.entries(kinds)) {
       const list = prune(store[key(platform, kind)], now);
+      // 和 check() 同一套口径：挨过验证时上限要按打折后的算
+      const eff = effectiveLimit(platform, kind);
+      const cap = eff.limit == null ? limit : eff.limit;
       out[platform][kind] = {
         used: list.length,
-        limit,
-        remaining: Math.max(0, limit - list.length),
-        resetInSeconds: list.length >= limit && list.length
+        limit: cap,
+        baseLimit: eff.base,
+        degraded: eff.degraded,
+        degradedForSeconds: eff.degradedForSeconds,
+        remaining: Math.max(0, cap - list.length),
+        resetInSeconds: list.length >= cap && list.length
           ? Math.max(1, Math.ceil((Math.min(...list) + HOUR - now) / 1000))
           : 0,
       };
@@ -168,4 +191,4 @@ function snapshot() {
   return out;
 }
 
-module.exports = { LIMITS, check, consume, snapshot, recordBlock, budgetFactor, STORE_PATH };
+module.exports = { LIMITS, check, consume, snapshot, recordBlock, budgetFactor, effectiveLimit, STORE_PATH };

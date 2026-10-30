@@ -148,6 +148,36 @@ function groupByQuery(plan) {
   return [...groups.values()];
 }
 
+/** 数字或 null（注意 Number(null)===0，缺失值不能被当成 0） */
+function num(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * 取一个数字价格。
+ *
+ * 为什么需要：CLI 传进来的候选是 `{price: 14.5}`，
+ * 而界面传进来的是 core 的 shaped 结构 —— `price` 是 `{value, high, kind}` 对象，
+ * 直接塞进表格就成了「¥[object Object]」、差价算成 NaN（2026-10-30 实测）。
+ * 口径优先用 comparablePrice（无附加条件的可比价），它才是能直接相减的那个数。
+ */
+function priceOf(c) {
+  if (!c) return null;
+  const direct = num(c.comparablePrice);
+  if (direct != null) return direct;
+  const p = c.price;
+  if (typeof p === 'number') return Number.isFinite(p) ? p : null;
+  if (p && typeof p === 'object') {
+    const v = num(p.value);
+    if (v != null) return v;
+    const h = num(p.high);
+    if (h != null) return h;
+  }
+  return num(c.sortPrice);
+}
+
 /** 价格倍数：零售价 / 货源价。只做标注，不参与判定 */
 function priceMultiple(anchorPrice, sourcePrice) {
   if (anchorPrice == null || sourcePrice == null) return null;
@@ -171,6 +201,8 @@ function scoreCandidates(anchor, candidates) {
       { platform: c.platform || '1688', itemId: c.itemId, title: c.title, imageHash: c.imageHash || null }
     );
 
+    const price = priceOf(c);
+
     // 两套冲突合并去重：grouping 的（件数/品牌/型号/容量）+ compare 的（类目/材质/驱动方式）
     const conflicts = [
       ...new Set([...(decision.conflicts || []), ...categoryConflicts(anchor, c, decision.titleSim)]),
@@ -185,7 +217,7 @@ function scoreCandidates(anchor, candidates) {
       platform: c.platform || '1688',
       itemId: c.itemId,
       title: c.title,
-      price: c.price == null ? null : c.price,
+      price: priceOf(c),
       url: c.url || '',
       image: c.image || '',
       moq: c.moq || null,
@@ -198,7 +230,7 @@ function scoreCandidates(anchor, candidates) {
       conflicts,
       reasons: decision.reasons,
       needsImageCheck: decision.needsImageCheck,
-      priceMultiple: priceMultiple(anchor.price, c.price),
+      priceMultiple: priceMultiple(num(anchor.price), price),
       rankRaw: c.rankRaw == null ? null : c.rankRaw,
     });
   }
@@ -282,6 +314,7 @@ module.exports = {
   buildPlan,
   planFromKeywords,
   priceMultiple,
+  priceOf,
   scoreCandidates,
   summarize,
 };

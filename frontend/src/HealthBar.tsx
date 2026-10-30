@@ -113,7 +113,10 @@ export function HealthBar({ items }: { items: HealthItem[] }) {
  */
 export function buildHealthItems(input: {
   platforms: ElectronPlatformStatus[];
-  quota: Record<string, Record<string, { remaining: number; resetInSeconds: number }>> | null;
+  quota: Record<
+    string,
+    Record<string, { remaining: number; resetInSeconds: number; limit?: number; baseLimit?: number; degraded?: boolean }>
+  > | null;
   verify: Record<string, { needsVerification: boolean; verifyUrl: string | null }>;
   staleCore: boolean;
   migrationFailed: boolean;
@@ -169,9 +172,13 @@ export function buildHealthItems(input: {
   if (quotaEmpty.length) {
     const [platform, kinds] = quotaEmpty[0];
     const mins = Math.max(1, Math.round((kinds.search.resetInSeconds || 0) / 60));
+    // 被人机验证打过之后上限会临时打折（15 → 6），不写清楚的话用户只会觉得「数字不准」
+    const why = kinds.search.degraded
+      ? `（刚被人机验证拦过，本小时上限临时降到 ${kinds.search.limit ?? '—'} 次）`
+      : '';
     items.push({
       kind: 'quota',
-      text: `${nameOf(platform)}本小时配额已用完，约 ${mins} 分钟后恢复`,
+      text: `${nameOf(platform)}本小时配额已用完${why}，约 ${mins} 分钟后恢复`,
       actionLabel: '查看配额',
       onAction: input.onQuota,
       severity: 3,

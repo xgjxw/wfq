@@ -455,6 +455,12 @@ ipcMain.handle('source:query', async (_e, { title } = {}) => {
   return { query: q.query, noun: q.noun, brand: q.brand || null, alternates: q.alternates };
 });
 
+// 给一条零售锚点和一批 1688 候选打分（疑似同款/可替代/否掉 + 差价倍数）
+ipcMain.handle('source:rank', async (_e, { anchor, items } = {}) => {
+  const sourcePlan = require('./source_plan.cjs');
+  return sourcePlan.scoreCandidates(anchor || {}, items || []);
+});
+
 // ── 热门商品监听（iter43）──
 // 只读报告不联网；跑一轮走 core.fetchMany，复用配额/守卫/限频，不另开通道
 const hotService = require('./hot_service.cjs');

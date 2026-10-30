@@ -126,6 +126,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // ── 找货源：零售标题 → 1688 查询词（iter44）──
   sourceQuery: (title) => ipcRenderer.invoke('source:query', { title }),
+  /** 锚点 + 1688 候选 → 分档/差价（iter46） */
+  sourceRank: (anchor, items) => ipcRenderer.invoke('source:rank', { anchor, items }),
 
   // ── 热门商品监听（iter43）──────────────────
   hot: {

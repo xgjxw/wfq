@@ -5,7 +5,7 @@ Play, RefreshCw, ShieldAlert, SlidersHorizontal, ArrowDownRight, Copy,
   History, Trash2, RotateCw, Star, StarOff, ExternalLink, Search,
 } from 'lucide-react';
 import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
-import { takePendingQuery } from './pendingQuery';
+import { takePendingSource, takePendingQuery, type SourceAnchor } from './pendingQuery';
 import { GroupCard, summarizeGroup } from './GroupCard';
 import { GroupInspect } from './GroupInspect';
 import { abnormalPrice, comparableMedian, unitPrice } from './resultFormat';
@@ -315,8 +315,9 @@ function ItemRow({
                 key: 'source',
                 label: '找 1688 货源',
                 icon: <Search size={12} />,
-                hint: '改写关键词',
-                disabled: !window.electronAPI?.sourceQuery,
+                hint: item.platform === '1688' ? '它本身就是货源' : '改写关键词',
+                // 1688 自己就是货源，给它「找货源」没有意义
+                disabled: !window.electronAPI?.sourceQuery || item.platform === '1688',
                 onSelect: () => onFindSource(item),
               },
               { key: 'copy', label: '复制标题价格链接', icon: <Copy size={12} />, onSelect: () => onCopy(item) },
@@ -351,6 +352,13 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   const [queue, setQueue] = useState<{ active: boolean; keyword?: string; elapsedSeconds?: number } | null>(null);
   const [batch, setBatch] = useState<BatchResult | null>(initialSession?.batch || null);
 
+  // ── 找货源配对视图（iter46）──
+  // 锚点 = 那条零售商品。有锚点就不是「一次普通搜索」，而是「给这一件找货源」。
+  const [sourceAnchor, setSourceAnchor] = useState<SourceAnchor | null>(null);
+  const [sourceRank, setSourceRank] = useState<Awaited<ReturnType<NonNullable<NonNullable<typeof window.electronAPI>['sourceRank']>>> | null>(null);
+  const [sourceFail, setSourceFail] = useState<{ platform: string; reason: string } | null>(null);
+  const [rankLoading, setRankLoading] = useState(false);
+
   // 默认按价格从低到高：用户第一眼要看的就是便宜的
   const [sortKey, setSortKey] = useState<SortKey>(initialSession?.sortKey || 'price-asc');
   const [pricedOnly, setPricedOnly] = useState(Boolean(initialSession?.pricedOnly));
@@ -376,6 +384,24 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   useEffect(() => {
     const pending = takePendingQuery();
     if (pending) setKeyword(pending);
+  }, []);
+
+  /**
+   * 从今日页「找货源」过来：锚点 + 查询词都在，直接进配对视图并搜一次。
+   *
+   * 这里**自动发起搜索**是合理的（用户点了「找货源」，意图明确），
+   * 和「点热词只填词不搜」不一样。
+   */
+  useEffect(() => {
+    const pending = takePendingSource();
+    if (!pending) return;
+    setKeyword(pending.query);
+    setSelected(['1688']);
+    setSourceAnchor(pending.anchor);
+    setSourceFail(null);
+    setSourceRank(null);
+    void runSourceSearch(pending.anchor, pending.query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 会话持久化：任一相关状态变化就写一次（内存 + sessionStorage）
@@ -705,6 +731,61 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
   };
 
   /**
+   * 找货源的核心动作：只用 1688 搜一次，然后拿结果和**锚点**配对打分。
+   *
+   * 和普通搜索的区别：普通搜索是「一批商品里谁和谁同款」；
+   * 找货源是「这一件，在 1688 上有没有货源、差价多少」——所以必须有锚点。
+   */
+  const runSourceSearch = useCallback(
+    async (anchorItem: SourceAnchor, kw: string) => {
+      const api = window.electronAPI;
+      if (!api?.searchPlatforms) return;
+      reqSeq.current += 1;
+      const myReq = reqSeq.current;
+      setRankLoading(true);
+      setRunning(true);
+      setBatch(null);
+      setSameItemGroups(null);
+      setSourceFail(null);
+      try {
+        const res = await api.searchPlatforms(['1688'], kw, 20);
+        if (myReq !== reqSeq.current) return;
+        setBatch(res);
+        const row = res.results.find((r) => r.platform === '1688') || res.results[0];
+        const shaped = (row?.shaped || []) as any[];
+
+        if (!shaped.length) {
+          // 没拿到货源时不能说「找不到同款」——要说清是哪个原因（配额/验证/异常）
+          setSourceFail({
+            platform: row?.name || '1688 批发',
+            reason: row?.guard && row.guard !== 'passed'
+              ? row.message || row.guard
+              : row?.message || '没有返回结果',
+          });
+          setSourceRank(null);
+          return;
+        }
+
+        if (!api.sourceRank) { setSourceRank(null); return; }
+        const ranked = await api.sourceRank(
+          { platform: anchorItem.platform, itemId: anchorItem.itemId, title: anchorItem.title, price: anchorItem.price },
+          shaped
+        );
+        if (myReq !== reqSeq.current) return;
+        setSourceRank(ranked);
+      } catch (err: any) {
+        if (myReq === reqSeq.current) notify(errorLine(err));
+      } finally {
+        if (myReq === reqSeq.current) {
+          setRankLoading(false);
+          setRunning(false);
+        }
+      }
+    },
+    [notify]
+  );
+
+  /**
    * 找货源：把这一行的零售标题改写成 1688 该搜什么，然后只用 1688 搜一次。
    *
    * 为什么不用原标题搜：1688 标题是工厂话、零售标题是营销话（docs/38 §4.4），
@@ -712,7 +793,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
    */
   const handleFindSource = async (item: ShapedItem) => {
     if (!window.electronAPI?.sourceQuery) { notify('找货源需要在桌面客户端里用'); return; }
-    if (!window.electronAPI?.searchPlatforms) return;
     let q;
     try {
       q = await window.electronAPI.sourceQuery(item.title);
@@ -723,26 +803,19 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
     const kw = (q?.query || '').trim();
     if (!kw) { notify('没能从这条标题里提炼出查询词'); return; }
 
+    const anchorItem: SourceAnchor = {
+      platform: item.platform,
+      itemId: item.itemId,
+      title: item.title,
+      price: item.comparablePrice ?? item.sortPrice ?? null,
+      mall: item.mall || undefined,
+      image: item.image || undefined,
+      url: item.url || undefined,
+    };
     setKeyword(kw);
     setSelected(['1688']);
-
-    reqSeq.current += 1;
-    const myReq = reqSeq.current;
-    setRunning(true);
-    setBatch(null);
-    setSameItemGroups(null);
-    try {
-      const res = await window.electronAPI.searchPlatforms(['1688'], kw, 15);
-      if (myReq !== reqSeq.current) return;
-      setBatch(res);
-      const total = res.summary?.totalCount ?? 0;
-      notify(`按「${kw}」搜 1688：${total} 条（查询词是从原标题改写来的）`);
-      void loadHistory();
-    } catch (err: any) {
-      if (myReq === reqSeq.current) notify(errorLine(err));
-    } finally {
-      if (myReq === reqSeq.current) setRunning(false);
-    }
+    setSourceAnchor(anchorItem);
+    await runSourceSearch(anchorItem, kw);
   };
 
   const visibleResults = useMemo(() => {
@@ -1098,10 +1171,185 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         )}
       </div>
 
+      {/* ── 找货源配对视图（iter46）──
+          从「今日」或结果行进来时，锚点记在这里：上面是那件零售商品，
+          下面是 1688 货源按「疑似同款 / 同类可替代 / 否掉」分档，并算出差价。 */}
+      {sourceAnchor && (
+        <div className="card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+            <Search size={14} color="#7d6bf5" />
+            <strong style={{ fontSize: 13 }}>给这一件找货源</strong>
+            <span style={{ fontSize: 11.5, color: '#8a8b9c' }}>
+              查询「{keyword}」· 只搜 1688 · 未核同款，差价只是粗算
+            </span>
+            <span style={{ flex: 1 }} />
+            <button
+              className="button ghost small"
+              style={{ fontSize: 11.5 }}
+              onClick={() => {
+                setSourceAnchor(null);
+                setSourceRank(null);
+                setSourceFail(null);
+              }}
+            >
+              退出配对视图
+            </button>
+          </div>
+
+          {/* 锚点卡 */}
+          <div style={{ display: 'flex', gap: 10, padding: '10px 12px', background: '#faf9ff', border: '1px solid #e8e4ff', borderRadius: 10 }}>
+            {sourceAnchor.image ? (
+              <img
+                src={sourceAnchor.image}
+                alt=""
+                style={{ width: 54, height: 54, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+              />
+            ) : (
+              <div style={{ width: 54, height: 54, borderRadius: 8, background: '#eeeef5', flexShrink: 0 }} />
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {sourceAnchor.title}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#6b6c80' }}>
+                <Platform name={sourceAnchor.platform} compact />
+                {sourceAnchor.mall ? ` · ${sourceAnchor.mall}` : ''}
+                {sourceAnchor.price != null ? ` · 零售 ¥${sourceAnchor.price}` : ' · 零售价未知'}
+              </div>
+            </div>
+          </div>
+
+          {/* 没拿到货源：说清原因，不冒充「找不到同款」 */}
+          {sourceFail && (
+            <div style={{ marginTop: 10, padding: '10px 12px', background: '#fff8ec', border: '1px solid #f3d9a8', borderRadius: 10, fontSize: 12.5 }}>
+              <strong>{sourceFail.platform} 没拿到货源</strong>
+              <div style={{ color: '#8a5a00', marginTop: 3 }}>{sourceFail.reason}</div>
+              <div style={{ color: '#8a8b9c', marginTop: 3 }}>
+                这不是「1688 上没有这件货」，只是这次没取到。配额恢复或验证过了之后点下面的按钮重试。
+              </div>
+              <button
+                className="button small"
+                style={{ marginTop: 8 }}
+                onClick={() => void runSourceSearch(sourceAnchor, keyword)}
+                disabled={running}
+              >
+                <RefreshCw size={12} className={running ? 'spin' : ''} /> 重试
+              </button>
+            </div>
+          )}
+
+          {rankLoading && !sourceFail && (
+            <div style={{ marginTop: 10, fontSize: 12.5, color: '#8a8b9c' }}>正在和锚点逐条比对…</div>
+          )}
+
+          {/* 配对结果 */}
+          {sourceRank && !sourceFail && (
+            <>
+              <div style={{ marginTop: 10, fontSize: 12, color: '#6b6c80' }}>
+                货源 {sourceRank.counts.likely + sourceRank.counts.comparable + sourceRank.counts.weak + sourceRank.counts.rejected} 条：
+                疑似同款 <strong>{sourceRank.counts.likely}</strong> · 同类可替代 <strong>{sourceRank.counts.comparable}</strong> ·
+                否掉 <strong>{sourceRank.counts.rejected}</strong>
+                {sourceRank.counts.likely === 0 && (
+                  <span style={{ color: '#8a8b9c' }}>（没有图证据时不敢判「同款」，最多到「可替代」）</span>
+                )}
+              </div>
+
+              {sourceRank.items.length ? (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, marginTop: 6 }}>
+                  <thead>
+                    <tr style={{ color: '#8a8b9c', fontSize: 11.5, textAlign: 'left' }}>
+                      <th style={{ padding: '6px 4px', fontWeight: 500 }}>货源</th>
+                      <th style={{ padding: '6px 4px', fontWeight: 500, width: 84 }}>货源价</th>
+                      <th style={{ padding: '6px 4px', fontWeight: 500, width: 100 }}>差价 / 倍数</th>
+                      <th style={{ padding: '6px 4px', fontWeight: 500, width: 64 }}>相似</th>
+                      <th style={{ padding: '6px 4px', fontWeight: 500, width: 92 }}>档位</th>
+                      <th style={{ padding: '6px 4px', fontWeight: 500, width: 44 }} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sourceRank.items.map((r) => {
+                      const gap =
+                        sourceAnchor.price != null && r.price != null
+                          ? Number((sourceAnchor.price - r.price).toFixed(2))
+                          : null;
+                      return (
+                        <tr key={`${r.platform}-${r.itemId}`} style={{ borderTop: '1px solid #f2f3f5' }}>
+                          <td style={{ padding: '7px 4px', maxWidth: 380 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                              {r.image ? (
+                                <img
+                                  src={r.image}
+                                  alt=""
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.style.visibility = 'hidden';
+                                  }}
+                                  style={{ width: 30, height: 30, borderRadius: 6, objectFit: 'cover', flexShrink: 0, background: '#f4f4f8' }}
+                                />
+                              ) : (
+                                <div style={{ width: 30, height: 30, borderRadius: 6, background: '#f4f4f8', flexShrink: 0 }} />
+                              )}
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
+                            </div>
+                          </td>
+                          <td style={{ padding: '7px 4px' }} className="num">
+                            {r.price == null ? '—' : `¥${r.price}`}
+                          </td>
+                          <td style={{ padding: '7px 4px' }}>
+                            {gap == null ? (
+                              <span style={{ color: '#a0a1ad' }}>—</span>
+                            ) : (
+                              <>
+                                <div style={{ color: gap > 0 ? '#1f7a4d' : '#a13a1c' }}>
+                                  {gap > 0 ? `+¥${gap}` : `−¥${Math.abs(gap)}`}
+                                </div>
+                                {r.priceMultiple != null && (
+                                  <div style={{ fontSize: 11, color: '#8a8b9c' }}>{r.priceMultiple} 倍</div>
+                                )}
+                              </>
+                            )}
+                          </td>
+                          <td style={{ padding: '7px 4px', color: '#6b6c80' }}>{Math.round(r.titleSim * 100)}%</td>
+                          <td style={{ padding: '7px 4px' }}>
+                            {r.tier === 'likely' ? <Badge tone="green">疑似同款</Badge> : <Badge tone="purple">可替代</Badge>}
+                            {r.needsImageCheck && <div style={{ fontSize: 10.5, color: '#a0a1ad' }}>缺图证据</div>}
+                          </td>
+                          <td style={{ padding: '7px 4px', textAlign: 'right' }}>
+                            <button
+                              className="button ghost small"
+                              style={{ fontSize: 11.5 }}
+                              onClick={() => window.electronAPI?.openInApp?.('1688', r.url)}
+                              title="在 1688 内置视窗打开这条货源"
+                            >
+                              <ArrowUpRight size={12} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <div style={{ marginTop: 8, fontSize: 12.5, color: '#6b6c80' }}>
+                  这次 1688 回来的 {sourceRank.counts.weak + sourceRank.counts.rejected} 条里没有能当货源的。
+                  {sourceRank.rejected.length > 0 && ' 被否掉的：'}
+                  {sourceRank.rejected.slice(0, 3).map((r, i) => (
+                    <div key={i} style={{ fontSize: 11.5, color: '#a13a1c', marginTop: 3 }}>
+                      「{r.title.slice(0, 24)}」← {r.conflicts.join('；')}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── 结果 ── */}
       {batch && (
         <>
-          {/* 结论条 */}
+          {/* 结论条：配对视图下隐藏（那边有锚点自己的「货源 N 条 / 差价」，两套结论并排会互相打架） */}
+          {!sourceAnchor && (
           <div
             className="card"
             style={{
@@ -1140,6 +1388,8 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
               </div>
             </div>
           </div>
+
+          )}
 
           {/* 排序筛选 */}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>

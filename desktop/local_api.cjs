@@ -69,6 +69,9 @@ function buildHandlers(core, extraHandlers) {
       const q = keyword.queryOf(String(title || ''), '');
       return { query: q.query, noun: q.noun, brand: q.brand || null, alternates: q.alternates, all: keyword.queriesOf(String(title || ''), '', 3).queries };
     },
+    // 锚点 + 候选 → 分档/差价（自检用）
+    'source-rank': async ({ anchor, items } = {}) =>
+      require('./source_plan.cjs').scoreCandidates(anchor || {}, items || []),
     // 热门商品监听：只读本地状态（不联网、不花配额），CLI/自检用
     'hot-report': async ({ days, limit, onlyLow } = {}) =>
       require('./hot_service.cjs').report({ days, limit, onlyLow }),
