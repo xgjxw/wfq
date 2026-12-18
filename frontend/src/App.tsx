@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Calculator, CalendarDays, CheckCircle2, ChevronRight, Home, Menu, MonitorCheck, Search, Settings, Star, X } from 'lucide-react';
-import { BrandMark } from './BrandMark';
-import { Badge, IconButton } from './components';
+﻿import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, ChevronDown, ChevronUp, MonitorCheck, X } from 'lucide-react';
+import { IconButton } from './components';
 import type { Page } from './domain';
 import { LEGACY_HASH } from './domain';
 import type { ElectronPlatformStatus } from './domain';
@@ -15,20 +14,22 @@ import { HealthBar, buildHealthItems } from './HealthBar';
 import { SettingsPage } from './SettingsPage';
 
 /**
- * 导航（V2 迭代 2）：查价 / 关注 / 设置。
- * 「智能比价」不再占导航位 —— 从查价结果点「去比价」进入，旧地址 #compare 仍然直达。
- * 没做完的页面（今日 / 一件代发测算 / 大促）先不显示。
+ * 导航（2026-12 改版）：去掉左侧菜单，改成顶部右侧一排胶囊导航，可「收起」。
+ * 顺序按效果图：查价 / 今日 / 关注 / 测算 / 大促 / 设置。
+ * 「智能比价」不占导航位 —— 从查价结果点「去比价」进入，旧地址 #compare 仍然直达。
  */
 const navigation = [
-  { id: 'today' as const, name: '今日', english: 'Today', icon: Home },
-  { id: 'search' as const, name: '查价', english: 'Search', icon: Search },
-  { id: 'watch' as const, name: '关注', english: 'Watch', icon: Star },
-  { id: 'costing' as const, name: '测算', english: 'Costing', icon: Calculator },
-  { id: 'promo' as const, name: '大促', english: 'Promo', icon: CalendarDays },
-  { id: 'settings' as const, name: '设置', english: 'Settings', icon: Settings },
+  { id: 'search' as const, name: '查价' },
+  { id: 'today' as const, name: '今日' },
+  { id: 'watch' as const, name: '关注' },
+  { id: 'costing' as const, name: '测算' },
+  { id: 'promo' as const, name: '大促' },
+  { id: 'settings' as const, name: '设置' },
 ];
 
-/** 可路由的页面：导航里的三个 + 隐藏的 compare */
+const NAV_COLLAPSED_KEY = 'wfq.nav.collapsed';
+
+/** 可路由的页面：导航里的 + 隐藏的 compare */
 function isPage(id: string): id is Page {
   return navigation.some((n) => n.id === id) || id === 'compare';
 }
@@ -42,12 +43,18 @@ function hashPage(rewriteLegacy = true): Page {
     if (rewriteLegacy) window.location.replace('#' + legacy);
     return legacy;
   }
-  return 'today'; // 默认首页（§4 迭代6 第 1 条）
+  return 'search'; // 默认打开查价（2026-12 改版：查价是主操作，放在正中间）
 }
 
 export default function App() {
   const [page, setPage] = useState<Page>(hashPage);
-  const [mobileNav, setMobileNav] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 前端构建产物比核心新 → 需要重启核心才能生效 */
@@ -76,7 +83,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = `望风起 · ${navigation.find((n) => n.id === page)?.name}`;
+    const name = navigation.find((n) => n.id === page)?.name || (page === 'compare' ? '智能比价' : '');
+    document.title = `望风起 · ${name}`;
     window.scrollTo(0, 0);
   }, [page]);
 
@@ -90,7 +98,7 @@ export default function App() {
         const api = window.electronAPI;
         const info = await api?.appInfo?.();
         if (!alive) return;
-        // 版本号（侧栏徽标与页脚用）
+        // 版本号（顶栏品牌副标题与页脚用）
         try {
           const v = await api?.appVersion?.();
           if (alive && v) setAppVersion(v);
@@ -151,10 +159,6 @@ export default function App() {
     return () => { alive = false; clearInterval(timer); };
   }, []);
 
-  const reloadPage = useCallback(() => {
-    window.location.reload();
-  }, []);
-
   const relaunch = useCallback(async () => {
     if (restarting) return;
     setRestarting(true);
@@ -165,59 +169,61 @@ export default function App() {
   const go = (next: Page) => {
     window.location.hash = next;
     setPage(next);
-    setMobileNav(false);
   };
 
-  const active = navigation.find((n) => n.id === page) || { id: page, name: '智能比价', english: 'Compare', icon: MonitorCheck };
+  const toggleNav = () => {
+    setNavCollapsed((v) => {
+      try {
+        localStorage.setItem(NAV_COLLAPSED_KEY, v ? '0' : '1');
+      } catch {
+        /* 忽略 */
+      }
+      return !v;
+    });
+  };
 
   return (
-    <div className="app-shell">
-      {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)} />}
-      <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-        <a href="#today" className="brand" onClick={() => go('today')}>
-          <div className="brand-symbol"><BrandMark size={24} /></div>
-          <div><strong>望风起<span>®</span></strong><small>WANGFENGQI</small></div>
-        </a>
-        <div className="workspace-switch">
-          <div className="workspace-icon"><MonitorCheck size={17} /></div>
-          <div>
-            <strong>多源数据工作台</strong>
-            <span title="本地数据 · 部分平台需登录">本地数据 · 部分需登录</span>
-          </div>
-          <span title={appVersion ? `版本 ${appVersion}` : '版本未知'}>
-            <Badge tone="purple">{appVersion ? `v${appVersion}` : '—'}</Badge>
-          </span>
-        </div>
-        <div className="nav-label">工作台 <span>WORKSPACE</span></div>
-        <nav aria-label="主导航">
-          {navigation.map((n) => (
-            <a
-              href={`#${n.id}`}
-              key={n.id}
-              className={`nav-item ${page === n.id ? 'active' : ''}`}
-              aria-current={page === n.id ? 'page' : undefined}
-              onClick={() => go(n.id)}
-            >
-              <n.icon size={18} strokeWidth={1.8} />
-              <span>{n.name}</span>
-            </a>
-          ))}
-        </nav>
-      </aside>
-
+    <div className="app-shell app-shell-top">
       <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <IconButton className="mobile-menu" label="展开导航" onClick={() => setMobileNav((v) => !v)}>
-              <Menu size={21} />
-            </IconButton>
-            <span className="breadcrumb-home">工作台</span>
-            <ChevronRight size={13} />
-            <strong>{active.name}</strong>
-          </div>
-          <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-
-
+        <header className="topbar topbar-nav">
+          <a href="#search" className="top-brand" onClick={() => go('search')} title="回到查价">
+            <span className="top-brand-logo" aria-hidden="true">望</span>
+            <span className="top-brand-text">
+              <strong>望风起</strong>
+              <small>多源数据工作台 · {appVersion ? `v${appVersion}` : '—'}</small>
+            </span>
+          </a>
+          <div className="top-nav-wrap">
+            {!navCollapsed && (
+              <nav className="top-nav" id="top-nav" aria-label="主导航">
+                {navigation.map((n) => (
+                  <a
+                    href={`#${n.id}`}
+                    key={n.id}
+                    className={`top-nav-item ${page === n.id ? 'active' : ''}`}
+                    aria-current={page === n.id ? 'page' : undefined}
+                    onClick={() => go(n.id)}
+                  >
+                    {n.name}
+                  </a>
+                ))}
+                {page === 'compare' && (
+                  <span className="top-nav-item active" aria-current="page">
+                    <MonitorCheck size={14} /> 智能比价
+                  </span>
+                )}
+              </nav>
+            )}
+            <button
+              type="button"
+              className="top-nav-toggle"
+              onClick={toggleNav}
+              aria-expanded={!navCollapsed}
+              aria-controls="top-nav"
+              title={navCollapsed ? '展开顶部菜单' : '收起顶部菜单'}
+            >
+              {navCollapsed ? <>展开 <ChevronDown size={13} /></> : <>收起 <ChevronUp size={13} /></>}
+            </button>
           </div>
         </header>
 
@@ -253,7 +259,7 @@ export default function App() {
           })}
         />
 
-        <main id="main-content" tabIndex={-1}>
+        <main id="main-content" tabIndex={-1} className={page === 'search' ? 'main-search' : undefined}>
           {page === 'today' && <TodayPage notify={notify} />}
           {page === 'search' && <PlatformsPage notify={notify} />}
           {page === 'watch' && <WatchPage notify={notify} />}

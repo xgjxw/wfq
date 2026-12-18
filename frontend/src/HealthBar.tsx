@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   AlertTriangle, ChevronDown, ChevronUp, LogIn, Power, ShieldAlert, Timer, Database,
 } from 'lucide-react';
@@ -58,7 +58,7 @@ export function HealthBar({ items }: { items: HealthItem[] }) {
   const shown = expanded ? sorted : [first];
 
   return (
-    <div style={{ padding: '0 32px' }}>
+    <div className="health-bar-wrap" style={{ padding: '0 32px' }}>
       {shown.map((item, i) => {
         const ItemIcon = ICONS[item.kind];
         const t = TONE[item.kind];

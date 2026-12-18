@@ -1030,8 +1030,15 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
   const summary = batch?.summary;
 
+  // 2026-12 改版：还没搜出结果时是「搜索引擎式」居中首页；有结果 / 配对视图 / 搜索中时，搜索区收成顶部一条
+  const landing = !batch && !sourceAnchor && !running;
+
   return (
-    <div style={{ padding: '24px 32px' }}>
+    <div
+      className={landing ? 'search-page is-landing' : 'search-page'}
+      style={landing ? { padding: '12px 28px 8px' } : { padding: '24px 32px' }}
+    >
+      {!landing && (
       <PageHeading
         eyebrow="SEARCH"
         title="查价"
@@ -1041,30 +1048,43 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           <Badge tone={isDesktop ? 'green' : 'amber'}>{isDesktop ? '桌面客户端' : 'Web 预览'}</Badge>
         }
       />
+      )}
+
+      {landing && (
+        <div className="search-hero-head">
+          <div className="search-hero-mark" aria-hidden="true">望</div>
+          <h1 className="search-hero-title">望风起</h1>
+          <p className="search-hero-sub">输入商品关键词，一次查清货源和各平台价格</p>
+        </div>
+      )}
 
       {/* ── 搜索控制（主操作区，给足空间） ── */}
       <div
-        className="card"
+        className={landing ? 'card search-panel landing' : 'card search-panel'}
         style={{
           padding: '22px 24px', marginBottom: 16,
           background: 'linear-gradient(135deg,#faf9ff 0%,#ffffff 55%)',
           border: '1px solid #e8e4ff',
         }}
       >
+        {!landing && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <Play size={16} color="#7d6bf5" />
           <strong style={{ fontSize: 15.5 }}>发起一次搜索</strong>
           <span style={{ fontSize: 12, color: '#9a9bab' }}>选平台 → 输关键词 → 回车或点按钮</span>
         </div>
+        )}
 
         {/* 第一行：关键词（最大） + 主按钮 */}
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+        <div className="search-bar" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+          {landing && <Search className="search-bar-icon" size={19} aria-hidden="true" />}
           <input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleFetch()}
-            placeholder="输入商品关键词，例如：饮水机抽水器 / 保温杯 / 冲锋衣"
-            className="input"
+            placeholder={landing ? '例如：饮水机抽水器 / 保温杯 / 冲锋衣' : '输入商品关键词，例如：饮水机抽水器 / 保温杯 / 冲锋衣'}
+            aria-label="商品关键词"
+            className="input search-bar-input"
             style={{
               flex: 1, minWidth: 280, padding: '13px 16px', borderRadius: 10,
               border: '1.5px solid #dcd6ff', fontSize: 15, background: '#fff',
@@ -1072,7 +1092,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             }}
           />
           <button
-            className="button primary"
+            className="button primary search-bar-go"
             onClick={() => void handleFetch('all')}
             disabled={running}
             style={{ padding: '12px 26px', fontSize: 14.5, borderRadius: 10, whiteSpace: 'nowrap' }}
@@ -1085,7 +1105,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
               : '开始搜索'}
           </button>
           <button
-            className="button secondary"
+            className="button secondary search-bar-low"
             onClick={() => void handleFetch('lowest')}
             disabled={running}
             title="只保留带历史新低信号的商品（30/60/180天低价、再降价、历史最低）"
@@ -1096,14 +1116,15 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </div>
 
         {/* 第二行：平台勾选 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12.5, color: '#6b6c80' }}>平台</span>
+        <div className="search-platforms" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {!landing && <span style={{ fontSize: 12.5, color: '#6b6c80' }}>平台</span>}
           {FETCHABLE_PLATFORMS.map((id) => {
             const on = selected.includes(id);
             const meta = platformsList.find((p) => p.id === id);
             return (
               <label
                 key={id}
+                className={on ? 'platform-chip on' : 'platform-chip'}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 6,
                   padding: '7px 14px', borderRadius: 999, cursor: 'pointer',
@@ -1121,21 +1142,39 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           })}
           <button
             type="button"
-            className="button ghost small"
+            className="button ghost small platform-all"
             onClick={() => setSelected(selected.length === FETCHABLE_PLATFORMS.length ? [] : [...FETCHABLE_PLATFORMS])}
           >
             {selected.length === FETCHABLE_PLATFORMS.length ? '全不选' : '全选'}
           </button>
+          {!landing && (
           <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>
             已选 {selected.length} 个 · 不同平台并发，同平台自动排队
           </span>
+          )}
         </div>
+
+        {/* 落地态：「只看历史新低」放在平台下面一行（仍是原来的按钮，点了就按历史新低搜） */}
+        {landing && (
+          <div className="search-low-row">
+            <button
+              type="button"
+              className="search-low-link"
+              onClick={() => void handleFetch('lowest')}
+              disabled={running}
+              title="只保留带历史新低信号的商品（30/60/180天低价、再降价、历史最低）"
+            >
+              <ArrowDownRight size={14} /> 只看历史新低
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── 搜索历史 ── */}
-      <div className="card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
+      <div className={landing ? 'card search-history landing' : 'card search-history'} style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
         <button
           type="button"
+          className="search-history-toggle"
           onClick={() => setHistoryOpen((v) => !v)}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -2007,7 +2046,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </>
       )}
 
-      {!batch && (
+      {!batch && !landing && (
         <Notice tone="info">
           勾选平台后输入关键词即可并发搜索。不同平台各有独立会话，互不影响；
           <strong>同一平台若还没过最小间隔，会自动排队等待（最多 45 秒），无需你再点一次</strong>。
