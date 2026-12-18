@@ -1035,7 +1035,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
   return (
     <div
-      className={landing ? 'search-page is-landing' : 'search-page'}
+      className={landing ? (historyOpen ? 'search-page is-landing history-expanded' : 'search-page is-landing') : 'search-page'}
       style={landing ? { padding: '12px 28px 8px' } : { padding: '24px 32px' }}
     >
       {!landing && (

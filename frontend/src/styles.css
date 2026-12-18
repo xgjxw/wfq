@@ -1338,3 +1338,19 @@ main.main-search:has(> .search-page.is-landing) { overflow: hidden; }
   .search-page.is-landing { min-height: min-content; overflow: visible; justify-content: safe center; }
   .search-page.is-landing .search-history-list { min-height: 150px; }
 }
+
+/* ── 2026-12 查价首页展开「最近搜索」时收紧上方区域，让列表完整露出 4 条（用户选定的 4 条效果图）──
+   只在展开时生效；收起时仍是原来的居中首页。列表文字与行高不变。 */
+.search-page.is-landing.history-expanded { padding-bottom: 8px !important; }
+.search-page.is-landing.history-expanded .search-hero-mark {
+  width: 40px; height: 40px; font-size: 18px; margin-bottom: 6px; border-radius: 13px;
+}
+.search-page.is-landing.history-expanded .search-hero-title { font-size: 28px; margin-bottom: 2px; }
+.search-page.is-landing.history-expanded .search-hero-sub { font-size: 13px; margin-bottom: 12px; }
+.search-page.is-landing.history-expanded .search-bar { height: 52px; }
+.search-page.is-landing.history-expanded .search-bar-go { height: 40px; }
+.search-page.is-landing.history-expanded .search-platforms { margin-top: 10px; }
+.search-page.is-landing.history-expanded .search-low-row { margin-top: 6px; }
+.search-page.is-landing.history-expanded .search-history.landing { margin-top: 10px; }
+/* 4 条 = 4 × 60px 行高 + 3 × 6px 间距；窗口够高时正好 4 条，不多露半条 */
+.search-page.is-landing.history-expanded .search-history-list { max-height: 258px !important; }
