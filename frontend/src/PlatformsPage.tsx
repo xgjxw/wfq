@@ -1210,7 +1210,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                 跑一次搜索就会自动记录，之后可以在这里回看或重搜。
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
+              <div className="search-history-list" style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
                 {history.map((h) => (
                   <div
                     key={h.id}
