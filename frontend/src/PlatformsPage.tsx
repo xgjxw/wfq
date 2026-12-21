@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import {
   ArrowRight, ArrowUpRight, ImageOff,
 Play, RefreshCw, ShieldAlert, SlidersHorizontal, ArrowDownRight, Copy,
-  History, Trash2, RotateCw, Star, StarOff, ExternalLink, Search,
+  History, Trash2, RotateCw, ExternalLink, Search,
 } from 'lucide-react';
 import { Badge, Btn, IconBtn, MenuButton, Notice, PageHeading, Platform } from './components';
 import { takePendingSource, takePendingQuery, type SourceAnchor } from './pendingQuery';
@@ -117,8 +117,6 @@ const THUMB = 96;
 function ItemRow({
   item,
   index,
-  watched,
-  onToggleWatch,
   onOpenInApp,
   onCopy,
   onZoom,
@@ -129,9 +127,6 @@ function ItemRow({
   index: number;
   /** 同款组内可比价中位数：用来判异常价（跨组不比较） */
   groupMedian?: number | null;
-  /** 是否已加入关注清单（V2 迭代 1） */
-  watched: boolean;
-  onToggleWatch: (item: ShapedItem) => void;
   onOpenInApp: (item: ShapedItem) => void;
   onCopy: (item: ShapedItem) => void;
   onZoom: (src: string) => void;
@@ -288,18 +283,6 @@ function ItemRow({
           </div>
         )}
         <div className="row-actions" style={{ marginTop: 6 }}>
-          {window.electronAPI?.watch && (
-            <button
-              type="button"
-              className={`btn icon ${watched ? 'is-watched' : ''}`.trim()}
-              onClick={() => onToggleWatch(item)}
-              title={watched ? '已关注（点击取消）' : '加入关注清单'}
-              aria-label={watched ? '已关注，点击取消' : '加入关注清单'}
-              style={watched ? { color: '#eab308' } : undefined}
-            >
-              {watched ? <Star size={14} fill="#eab308" color="#eab308" /> : <StarOff size={14} />}
-            </button>
-          )}
           <MenuButton
             label="更多操作"
             actions={[
@@ -436,82 +419,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
       return next;
     });
   }, []);
-
-  // ── 关注清单（V2 迭代 1）：结果行直接加关注，顶部一条汇总 ──
-  const [watchKeys, setWatchKeys] = useState<Set<string>>(new Set());
-  const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(() => localStorage.getItem('wfq.watch.lastRefresh'));
-
-  const reloadWatch = useCallback(async () => {
-    const api = window.electronAPI?.watch;
-    if (!api) return;
-    try {
-      const list = await api.list();
-      setWatchKeys(new Set(list.items.map((it) => `${it.platform}:${it.itemId}`)));
-    } catch {
-      /* 关注功能不可用时不打断主流程 */
-    }
-  }, []);
-
-  useEffect(() => {
-    void reloadWatch();
-  }, [reloadWatch]);
-
-  const handleToggleWatch = useCallback(
-    async (item: ShapedItem) => {
-      const api = window.electronAPI?.watch;
-      if (!api) {
-        notify('关注需要在桌面客户端里用');
-        return;
-      }
-      const key = `${item.platform}:${item.itemId}`;
-      try {
-        if (watchKeys.has(key)) {
-          await api.remove(key);
-          notify('已取消关注');
-        } else {
-          await api.add({
-            platform: item.platform,
-            itemId: item.itemId,
-            title: item.title,
-            url: item.url || '',
-            image: item.image || '',
-            imageHash: item.imageHash || null,
-            keyword,
-          });
-          notify('已关注：' + item.title.slice(0, 18));
-        }
-        await reloadWatch();
-      } catch (e) {
-        notify(errorLine(e));
-      }
-    },
-    [watchKeys, keyword, notify, reloadWatch]
-  );
-
-  /**
-   * 去比价：把这次查价的上下文整包带过去。
-   * 组头按钮、页头按钮都走这一个函数 —— 之前只更新了页头那个，组头只带关键词，
-   * 所以从历史快照点「去比价」还是退化成了重新搜。
-   */
-  const goCompare = useCallback(() => {
-    try {
-      if (keyword.trim()) localStorage.setItem('wfq.compare.keyword', keyword.trim());
-      localStorage.setItem(
-        'wfq.compare.carry',
-        JSON.stringify({
-          keyword: keyword.trim(),
-          platforms: selected,
-          historyId: batch?.historyId || null,
-          fromSnapshot: Boolean(batch?.historyId),
-          at: Date.now(),
-        })
-      );
-    } catch {
-      /* 忽略 */
-    }
-    window.location.hash = 'compare';
-  }, [keyword, selected, batch]);
-
 
 
   // 放大图支持 Esc 关闭
@@ -1652,68 +1559,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           solo: g.solo,
                         }}
                         collapsed={collapsed.has(g.key)}
-                        onToggle={() => toggleGroup(g.key)}
-                        onCompare={goCompare}
-                        onInspect={() => setInspect({ title: g.title, items })}
-                        onCost={(() => {
-                          const picked = pickSourceAndRetail(items);
-                          // 有 1688 → 一件代发；没有供货渠道但有零售价 → 按自备货带过去，件数留空让人填
-                          const fallbackRetail = items
-                            .filter((x) => typeof x.comparablePrice === 'number' && x.platform !== '1688')
-                            .sort((a, b) => (a.comparablePrice as number) - (b.comparablePrice as number))[0];
-                          if (!picked.source && !fallbackRetail) return undefined;
-                          return () => {
-                            const useDropship = Boolean(picked.source);
-                            const source = useDropship ? picked.source! : fallbackRetail!;
-                            try {
-                              localStorage.setItem(
-                                'wfq.cost.carry',
-                                JSON.stringify({
-                                  title: g.title,
-                                  // 平台跟着售价参考那条走，不再写死淘宝
-                                  platform: picked.medianItem?.platform || 'taobao',
-                                  source: {
-                                    price: source.comparablePrice ?? null,
-                                    platform: source.platform,
-                                    channel: useDropship ? '1688' : 'retail',
-                                    mode: useDropship ? 'dropship' : 'stock',
-                                    shipping:
-                                      source.shipping ? (source.shipping.included ? 0 : source.shipping.value) : undefined,
-                                  },
-                                  mode: useDropship ? 'dropship' : 'stock',
-                                  // 没有供货渠道：测算页要提示「可以切自备货或手填直供价」
-                                  noSupplyChannel: !useDropship,
-                                  // 1688 商品的 offerId：测算页用它读代发口径（代发价/包邮/重量尺寸）
-                                  dropshipOfferId: useDropship ? source.itemId : undefined,
-                                  listPrice: picked.median,
-                                  // 全网最低零售价（竞品），测算页据此判断还有没有空间
-                                  marketLow: (() => {
-                                    const rest = items.filter((x) => typeof x.comparablePrice === 'number' && x !== source);
-                                    if (!rest.length) return null;
-                                    const low = rest.reduce((best, x) => ((x.comparablePrice as number) < (best.comparablePrice as number) ? x : best), rest[0]);
-                                    return { price: low.comparablePrice, platform: low.platform };
-                                  })(),
-                                  itemIds: items.map((x) => `${x.platform}:${x.itemId}`),
-                                  at: Date.now(),
-                                })
-                              );
-                            } catch {
-                              /* 忽略 */
-                            }
-                            window.location.hash = 'costing';
-                          };
-                        })()}
-                        costDisabledReason={undefined}
-                      >
+                        onToggle={() => toggleGroup(g.key)}                        onInspect={() => setInspect({ title: g.title, items })}                      >
                         {items.map((item, i) => (
                           <ItemRow
                             key={`${item.platform}-${item.itemId}`}
                             item={item}
-                            index={i}
-                            groupMedian={comparableMedian(items)}
-                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                            onToggleWatch={handleToggleWatch}
-                            onOpenInApp={handleOpenInApp}
+                            index={i}                            onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
                             onFindSource={handleFindSource}
@@ -1751,18 +1602,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           confidence: 0,
                         }}
                         collapsed={collapsed.has('__ungrouped')}
-                        onToggle={() => toggleGroup('__ungrouped')}
-                        onCompare={goCompare}
-                      >
+                        onToggle={() => toggleGroup('__ungrouped')}                      >
                         {leftovers.map((item, i) => (
                           <ItemRow
                             key={`${item.platform}-${item.itemId}`}
                             item={item}
-                            index={i}
-                            groupMedian={comparableMedian(leftovers)}
-                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                            onToggleWatch={handleToggleWatch}
-                            onOpenInApp={handleOpenInApp}
+                            index={i}                            onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
                             onFindSource={handleFindSource}
@@ -1793,9 +1638,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                         kind: 'platform',
                       }}
                       collapsed={collapsed.has(key)}
-                      onToggle={() => toggleGroup(key)}
-                      onCompare={goCompare}
-                      errorSlot={
+                      onToggle={() => toggleGroup(key)}                      errorSlot={
                         <div style={{ padding: '14px 16px' }}>
                           <p style={{ margin: '0 0 10px', fontSize: 13, color: '#c62828' }}>{row.message}</p>
                           {(row.needsVerification || row.needsLogin || row.guard === 'verification') && (
@@ -1822,11 +1665,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           <ItemRow
                             key={`${item.platform}-${item.itemId}`}
                             item={item}
-                            index={i}
-                            groupMedian={comparableMedian(row.shown)}
-                            watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                            onToggleWatch={handleToggleWatch}
-                            onOpenInApp={handleOpenInApp}
+                            index={i}                            onOpenInApp={handleOpenInApp}
                             onCopy={handleCopy}
                             onZoom={setZoomImage}
                             onFindSource={handleFindSource}
@@ -1893,9 +1732,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                         <div style={{ fontWeight: 600, color: '#1b1b26', marginBottom: 4 }}>这一批里没有「1688 便宜、别的平台能卖」的配对</div>
                         <div>原因通常是：1688 和其它平台卖的不是同一个东西（品类相同但型号不同），或者老快照没有主图指纹只能靠标题。</div>
                         <div style={{ marginTop: 6 }}>
-                          建议：① 搜更具体的型号词（带品牌/容量/尺寸）② 有主图指纹的新数据更容易配对上 ③ 也可以去
-                          <a href="#compare" style={{ color: '#4b3fd0', margin: '0 4px' }}>比价页</a>
-                          手工标一个货源核对。
+                          建议：搜更具体的型号词（带品牌/容量/尺寸），或用有主图指纹的新数据再试一次。
                         </div>
                       </div>
                     );
@@ -1916,39 +1753,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                             价差 {row.lowSpread != null && row.lowSpread !== row.midSpread ? `${row.lowSpread}–${row.midSpread}×` : `${row.midSpread}×`}
                           </span>
                           <span style={{ fontSize: 11, color: '#8a8b9c' }}>可信 {Math.round((row.confidence || 0) * 100)}%</span>
-                          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                            <button
-                              className="btn xs secondary"
-                              onClick={() => {
-                                try {
-                                  localStorage.setItem(
-                                    'wfq.cost.carry',
-                                    JSON.stringify({
-                                      title: row.title,
-                                      // 平台跟着中位数那条走，不再写死淘宝
-                                      platform: row.medianItem.platform,
-                                      source: {
-                                        price: row.source.comparablePrice,
-                                        platform: row.source.platform,
-                                        shipping: row.source.shipping ? (row.source.shipping.included ? 0 : row.source.shipping.value) : undefined,
-                                      },
-                                      // 售价用中位数，不用最贵那条
-                                      listPrice: row.median,
-                                      at: Date.now(),
-                                    })
-                                  );
-                                } catch {
-                                  /* 忽略 */
-                                }
-                                window.location.hash = 'costing';
-                              }}
-                            >
-                              去测算
-                            </button>
-                            <button className="btn xs ghost" onClick={goCompare}>
-                              去比价核对
-                            </button>
-                          </div>
+                          
                         </div>
 
                         <div style={{ display: 'flex', gap: 10, alignItems: 'stretch', flexWrap: 'wrap' }}>
@@ -2031,12 +1836,10 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
                           item={item}
                           index={i}
                           groupMedian={medianByPlatform.get(item.platform) ?? null}
-                          onFindSource={handleFindSource}
-                          watched={watchKeys.has(`${item.platform}:${item.itemId}`)}
-                          onToggleWatch={handleToggleWatch}
                           onOpenInApp={handleOpenInApp}
                           onCopy={handleCopy}
                           onZoom={setZoomImage}
+                          onFindSource={handleFindSource}
                         />
                       ))
                     )}
@@ -2067,8 +1870,6 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           title={inspect.title}
           items={inspect.items}
           onClose={() => setInspect(null)}
-          watchedKeys={watchKeys}
-          onToggleWatch={handleToggleWatch}
           onOpenInApp={handleOpenInApp}
           onJudge={handleJudge}
         />

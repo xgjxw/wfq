@@ -1,31 +1,27 @@
 import { useState } from 'react';
-import { ExternalLink, Star, StarOff } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Modal, Platform } from './components';
 import type { ShapedItem } from './domain';
 import { unitPrice } from './resultFormat';
 
 /**
- * 同款组「看图核对」（docs/32 §5.2「待确认」的出口）
+ * 同款组「看图核对」
  *
- * 为什么必须有这个：实测存在「标题一模一样、主图完全不同」的商品（G19），
- * 标题相同 ≠ 同款。缺主图指纹的老数据只能靠人看图判断，所以这里把大图并排摆出来。
+ * 实测存在「标题一模一样、主图完全不同」的商品；标题相同 ≠ 同款。
+ * 缺主图指纹的老数据只能靠人看图判断，所以这里把大图并排摆出来。
  */
 export function GroupInspect({
   items,
   title,
   onClose,
-  watchedKeys,
-  onToggleWatch,
   onOpenInApp,
   onJudge,
 }: {
   items: ShapedItem[];
   title: string;
   onClose: () => void;
-  watchedKeys: Set<string>;
-  onToggleWatch: (item: ShapedItem) => void;
   onOpenInApp: (item: ShapedItem) => void;
-  /** 直接写 matches.json：是同款 / 不是同款（V3.2 #8），组头据此立刻更新 */
+  /** 直接写 matches.json：是同款 / 不是同款，组头据此立刻更新 */
   onJudge?: (item: ShapedItem, same: boolean) => void;
 }) {
   const [zoom, setZoom] = useState<string | null>(null);
@@ -43,7 +39,6 @@ export function GroupInspect({
         {items.map((item, index) => {
           const unit = unitPrice(item);
           const key = `${item.platform}:${item.itemId}`;
-          const watched = watchedKeys.has(key);
           return (
             <div key={key} style={{ border: '1px solid #eee', borderRadius: 12, padding: 10, background: '#fff' }}>
               <div
@@ -112,10 +107,6 @@ export function GroupInspect({
                     <ExternalLink size={11} /> 打开
                   </button>
                 )}
-                <button className="button ghost small" style={{ fontSize: 11.5 }} onClick={() => onToggleWatch(item)}>
-                  {watched ? <Star size={11} fill="#eab308" color="#eab308" /> : <StarOff size={11} />}
-                  {watched ? '已关注' : '关注'}
-                </button>
               </div>
             </div>
           );

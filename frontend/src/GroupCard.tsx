@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ArrowRight, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Badge, Platform } from './components';
 import type { ShapedItem } from './domain';
 
@@ -49,25 +49,15 @@ export function GroupCard({
   model,
   collapsed,
   onToggle,
-  onCompare,
-  compareDisabled,
   errorSlot,
   onInspect,
-  onCost,
-  costDisabledReason,
   children,
 }: {
   model: GroupCardModel;
-  /** 组头「去测算」：带货源与同款跳到测算页（§4 迭代4 第 1 条） */
-  onCost?: () => void;
-  /** 不能测算时的原因：置灰并说明为什么（例如「这组没有 1688 货源」） */
-  costDisabledReason?: string;
   /** 「待确认」时点开看图核对 */
   onInspect?: () => void;
   collapsed: boolean;
   onToggle: () => void;
-  onCompare?: () => void;
-  compareDisabled?: boolean;
   errorSlot?: ReactNode;
   children?: ReactNode;
 }) {
@@ -193,28 +183,6 @@ export function GroupCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
           {typeof model.durationMs === 'number' && (
             <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>{Math.round(model.durationMs / 1000)}s</span>
-          )}
-          {(onCost || costDisabledReason) && (
-            <button
-              className="button ghost small"
-              style={{ fontSize: 11.5, opacity: onCost ? 1 : 0.5, cursor: onCost ? 'pointer' : 'not-allowed' }}
-              onClick={onCost}
-              disabled={!onCost}
-              title={costDisabledReason || '带货源与同款去测算这件的利润'}
-            >
-              去测算
-            </button>
-          )}
-          {onCompare && (
-            <button
-              className="button ghost small"
-              style={{ fontSize: 11.5, padding: '2px 6px' }}
-              onClick={onCompare}
-              disabled={compareDisabled}
-              title="带着当前关键词去比价页（人工核对）"
-            >
-              <MoreHorizontal size={14} />
-            </button>
           )}
         </div>
       </div>

@@ -29,7 +29,6 @@ const priceHistory = require('./price_history.cjs');
 const watchRefresh = require('./watch_refresh.cjs');
 const migrations = require('./migrations.cjs');
 const settings = require('./settings.cjs');
-const scheduler = require('./scheduler.cjs');
 const grouping = require('./grouping.cjs');
 const assumptions = require('./assumptions.cjs');
 const costing = require('./costing.cjs');
@@ -669,29 +668,8 @@ app.whenReady().then(async () => {
     logger.error('ipc', 'rpc-start-fail', `本机 RPC 启动失败：${err.message}`);
   }
 
-  // 每日刷新调度（§4 迭代2 第 7 条）：只在客户端运行时检查，不注册系统计划任务
-  try {
-    const stopScheduler = scheduler.start({
-      core,
-      busy: () => {
-        try {
-          const q = core.queueState();
-          return Boolean(q && q.active);
-        } catch {
-          return false;
-        }
-      },
-      onDone: (res) => {
-        for (const win of BrowserWindow.getAllWindows()) {
-          win.webContents.send('watch:refreshed', { auto: true, requests: res.requests, updated: res.updated, missing: res.missing });
-        }
-      },
-    });
-    app.on('will-quit', () => stopScheduler());
-    logger.info('app', 'scheduler-started', '每日刷新检查已启动（每 30 分钟看一次开关与时间窗）');
-  } catch (err) {
-    logger.warn('app', 'scheduler-start-fail', `每日刷新调度启动失败：${err.message}`);
-  }
+  // 减法：关注 / 定时刷新已下线，不再启动每日刷新调度
+  logger.info('app', 'scheduler-skipped', '关注清单与定时刷新已下线，跳过调度启动');
 
   createMainWindow();
 

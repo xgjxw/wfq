@@ -1,11 +1,10 @@
 /**
- * 界面一致性自查（V2 打磨的防回归闸门）
+ * 界面一致性自查（减法后仍保留的防回归闸门）
  *
- * 这里的规则都来自 docs/32 §5.0 与打磨方案：
  *   - 不许再手写一堆内联样式的 <button>（统一走 .btn / Btn / MenuButton）
  *   - 同一屏只能有一个主按钮（primary）
  *   - 图标按钮必须有可访问名称
- *   - 行内操作不超过 2 个（§5.2：关注 + 更多）
+ *   - 行内操作不超过 2 个
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -60,13 +59,12 @@ describe('按钮一致性', () => {
 });
 
 describe('行内操作收敛', () => {
-  it('结果行与关注行的操作不超过 2 个', () => {
+  it('结果行操作不超过 2 个', () => {
     const offenders: string[] = [];
-    for (const f of ['PlatformsPage.tsx', 'WatchPage.tsx', 'TodayPage.tsx']) {
+    for (const f of ['PlatformsPage.tsx']) {
       const src = read(f);
       const idx = src.indexOf('className="row-actions"');
       if (idx < 0) continue;
-      // 取该块到闭合（粗略：往后 900 字符）
       const seg = src.slice(idx, idx + 900);
       const btns = (seg.match(/<button|<Btn|<MenuButton|<a /g) || []).length;
       if (btns > 2) offenders.push(`${f}: 行操作 ${btns} 个`);
@@ -75,18 +73,7 @@ describe('行内操作收敛', () => {
   });
 });
 
-describe('数字排版', () => {
-  it('表格里的金额单元格带 .num', () => {
-    for (const f of ['TodayPage.tsx', 'WatchPage.tsx']) {
-      const src = read(f);
-      expect(src.includes('num num-r') || src.includes('className="num')).toBe(true);
-    }
-  });
-});
-
 describe('合规用词', () => {
-  // 「无货源 / 零货源」在平台规则里是违规名词（抖店《商家违规行为管理总则》），
-  // 产品里统一叫「一件代发」。这条闸门防止改代码时把词又带回来。
   it('源码里不出现「零货源」「无货源」', () => {
     const bad = ['零货源', '无货源'];
     const offenders: string[] = [];
@@ -97,5 +84,22 @@ describe('合规用词', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('减法后页面面', () => {
+  it('主导航只留查价和设置', () => {
+    const src = read('App.tsx');
+    expect(src).toContain("name: '查价'");
+    expect(src).toContain("name: '设置'");
+    expect(src).not.toContain("name: '今日'");
+    expect(src).not.toContain("name: '关注'");
+    expect(src).not.toContain("name: '测算'");
+    expect(src).not.toContain("name: '大促'");
+    expect(src).not.toContain('TodayPage');
+    expect(src).not.toContain('WatchPage');
+    expect(src).not.toContain('CostingPage');
+    expect(src).not.toContain('PromoPage');
+    expect(src).not.toContain('ComparePage');
   });
 });

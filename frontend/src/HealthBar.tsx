@@ -15,7 +15,7 @@ import type { ElectronPlatformStatus } from './domain';
  * 五种情况：平台登录失效 / 验证拦截 / 配额用完 / 核心待重启 / 迁移失败
  */
 
-export type HealthKind = 'login' | 'verify' | 'quota' | 'staleCore' | 'migrate' | 'staleWatch' | 'scheduleStopped';
+export type HealthKind = 'login' | 'verify' | 'quota' | 'staleCore' | 'migrate';
 
 export interface HealthItem {
   kind: HealthKind;
@@ -31,8 +31,6 @@ const ICONS: Record<HealthKind, typeof AlertTriangle> = {
   quota: Timer,
   staleCore: Power,
   migrate: Database,
-  staleWatch: Timer,
-  scheduleStopped: ShieldAlert,
 };
 
 const TONE: Record<HealthKind, { bg: string; border: string; color: string }> = {
@@ -41,8 +39,6 @@ const TONE: Record<HealthKind, { bg: string; border: string; color: string }> = 
   quota: { bg: '#eef4ff', border: '#d5e2ff', color: '#1f4bd8' },
   staleCore: { bg: '#fff8e6', border: '#f2e0b0', color: '#8a5a00' },
   migrate: { bg: '#f6f5ff', border: '#e2ddff', color: '#4b3fd0' },
-  staleWatch: { bg: '#eef4ff', border: '#d5e2ff', color: '#1f4bd8' },
-  scheduleStopped: { bg: '#fff1ee', border: '#ffd7cc', color: '#a13a1c' },
 };
 
 export function HealthBar({ items }: { items: HealthItem[] }) {
@@ -120,12 +116,6 @@ export function buildHealthItems(input: {
   verify: Record<string, { needsVerification: boolean; verifyUrl: string | null }>;
   staleCore: boolean;
   migrationFailed: boolean;
-  /** 关注清单多久没刷新（小时）；<=0 或 null 表示不需要提醒 */
-  watchStaleHours?: number | null;
-  onRefreshWatch?: () => void;
-  /** 最近一次（含自动）刷新停在哪个平台 */
-  lastOutcome?: { at: string; stoppedPlatforms: Record<string, { reason: string; text: string }> } | null;
-  onFixStopped?: (platform: string) => void;
   onLogin: (platform: string) => void;
   onVerify: (platform: string, url: string | null) => void;
   onQuota: () => void;
@@ -185,33 +175,7 @@ export function buildHealthItems(input: {
     });
   }
 
-  // 4) 关注清单太久没刷（价格历史会断档）
-  if (input.watchStaleHours != null && input.watchStaleHours >= 24) {
-    const days = Math.round(input.watchStaleHours / 24);
-    items.push({
-      kind: 'staleWatch',
-      text: days >= 2 ? `已经 ${days} 天没刷新关注清单了，价格历史会断档` : '已经超过 24 小时没刷新关注清单了，曲线会缺一段',
-      actionLabel: '立即刷新',
-      onAction: input.onRefreshWatch || (() => {}),
-      severity: 3,
-    });
-  }
-
-  // 5) 上次刷新停在某个平台（自动刷新尤其需要提醒，否则用户以为一直在采数据）
-  const stoppedEntries = Object.entries(input.lastOutcome?.stoppedPlatforms || {});
-  if (stoppedEntries.length) {
-    const [platform, info] = stoppedEntries[0];
-    const when = input.lastOutcome?.at ? new Date(input.lastOutcome.at).toLocaleString() : '';
-    items.push({
-      kind: 'scheduleStopped',
-      text: `上次刷新停在${nameOf(platform)}：${info.text}${when ? `（${when}）` : ''}`,
-      actionLabel: info.reason === 'login' ? '去登录' : info.reason === 'quota' ? '查看配额' : '去处理',
-      onAction: () => (input.onFixStopped ? input.onFixStopped(platform) : input.onLogin(platform)),
-      severity: 2,
-    });
-  }
-
-  // 6) 核心待重启
+  // 4) 核心待重启
   if (input.staleCore) {
     items.push({
       kind: 'staleCore',
