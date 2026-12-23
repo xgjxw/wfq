@@ -134,6 +134,11 @@ export default function App() {
     setPage(next);
   };
 
+  const goSearchHome = () => {
+    if (page === 'search') window.dispatchEvent(new Event('wfq-go-search-home'));
+    go('search');
+  };
+
   const toggleNav = () => {
     setNavCollapsed((v) => {
       try {
@@ -149,7 +154,7 @@ export default function App() {
     <div className="app-shell app-shell-top">
       <div className="main-shell">
         <header className="topbar topbar-nav">
-          <a href="#search" className="top-brand" onClick={() => go('search')} title="回到查价">
+          <a href="#search" className="top-brand" onClick={() => goSearchHome()} title="回到查价首页">
             <span className="top-brand-logo" aria-hidden="true">望</span>
             <span className="top-brand-text">
               <strong>望风起</strong>
@@ -165,7 +170,7 @@ export default function App() {
                     key={n.id}
                     className={`top-nav-item ${page === n.id ? 'active' : ''}`}
                     aria-current={page === n.id ? 'page' : undefined}
-                    onClick={() => go(n.id)}
+                    onClick={() => (n.id === 'search' ? goSearchHome() : go(n.id))}
                   >
                     {n.name}
                   </a>

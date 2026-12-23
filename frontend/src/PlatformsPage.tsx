@@ -937,15 +937,40 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
   const summary = batch?.summary;
 
-  // 2026-12 改版：还没搜出结果时是「搜索引擎式」居中首页；有结果 / 配对视图 / 搜索中时，搜索区收成顶部一条
-  const landing = !batch && !sourceAnchor && !running;
+  // 查完仍留在首页查询：搜索中不跳走；有结果时首页搜索条留在上方，结果出在同一页。
+  // 只有「找货源」配对视图还走原来的工作台布局。
+  const homeSkin = !sourceAnchor;
+  const landing = homeSkin && !batch;
+  const resultsChrome = homeSkin && Boolean(batch);
+
+  const backToHome = useCallback(() => {
+    setSourceAnchor(null);
+    setSourceRank(null);
+    setSourceFail(null);
+    setBatch(null);
+    setSameItemGroups(null);
+    setHistoryOpen(false);
+    setInspect(null);
+  }, []);
+
+  useEffect(() => {
+    const onHome = () => backToHome();
+    window.addEventListener('wfq-go-search-home', onHome);
+    return () => window.removeEventListener('wfq-go-search-home', onHome);
+  }, [backToHome]);
 
   return (
     <div
-      className={landing ? (historyOpen ? 'search-page is-landing history-expanded' : 'search-page is-landing') : 'search-page'}
-      style={landing ? { padding: '12px 28px 8px' } : { padding: '24px 32px' }}
+      className={
+        landing
+          ? (historyOpen ? 'search-page is-landing history-expanded' : 'search-page is-landing')
+          : resultsChrome
+            ? 'search-page is-home-query'
+            : 'search-page'
+      }
+      style={landing ? { padding: '12px 28px 8px' } : resultsChrome ? { padding: '16px 28px 24px' } : { padding: '24px 32px' }}
     >
-      {!landing && (
+      {!homeSkin && (
       <PageHeading
         eyebrow="SEARCH"
         title="查价"
@@ -965,16 +990,27 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </div>
       )}
 
+      {resultsChrome && (
+        <div className="search-hero-head is-compact">
+          <div className="search-hero-mark" aria-hidden="true">望</div>
+          <h1 className="search-hero-title">望风起</h1>
+          <p className="search-hero-sub">
+            查完仍可在本页继续查询
+            <button type="button" className="search-back-home" onClick={backToHome}>回到首页</button>
+          </p>
+        </div>
+      )}
+
       {/* ── 搜索控制（主操作区，给足空间） ── */}
       <div
-        className={landing ? 'card search-panel landing' : 'card search-panel'}
+        className={homeSkin ? 'card search-panel landing' : 'card search-panel'}
         style={{
           padding: '22px 24px', marginBottom: 16,
           background: 'linear-gradient(135deg,#faf9ff 0%,#ffffff 55%)',
           border: '1px solid #e8e4ff',
         }}
       >
-        {!landing && (
+        {!homeSkin && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <Play size={16} color="#7d6bf5" />
           <strong style={{ fontSize: 15.5 }}>发起一次搜索</strong>
@@ -984,12 +1020,12 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
         {/* 第一行：关键词（最大） + 主按钮 */}
         <div className="search-bar" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-          {landing && <Search className="search-bar-icon" size={19} aria-hidden="true" />}
+          {homeSkin && <Search className="search-bar-icon" size={19} aria-hidden="true" />}
           <input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void handleFetch()}
-            placeholder={landing ? '例如：饮水机抽水器 / 保温杯 / 冲锋衣' : '输入商品关键词，例如：饮水机抽水器 / 保温杯 / 冲锋衣'}
+            placeholder={homeSkin ? '例如：饮水机抽水器 / 保温杯 / 冲锋衣' : '输入商品关键词，例如：饮水机抽水器 / 保温杯 / 冲锋衣'}
             aria-label="商品关键词"
             className="input search-bar-input"
             style={{
@@ -1024,7 +1060,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
 
         {/* 第二行：平台勾选 */}
         <div className="search-platforms" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {!landing && <span style={{ fontSize: 12.5, color: '#6b6c80' }}>平台</span>}
+          {!homeSkin && <span style={{ fontSize: 12.5, color: '#6b6c80' }}>平台</span>}
           {FETCHABLE_PLATFORMS.map((id) => {
             const on = selected.includes(id);
             const meta = platformsList.find((p) => p.id === id);
@@ -1054,7 +1090,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
           >
             {selected.length === FETCHABLE_PLATFORMS.length ? '全不选' : '全选'}
           </button>
-          {!landing && (
+          {!homeSkin && (
           <span style={{ fontSize: 11.5, color: '#b8b9c6' }}>
             已选 {selected.length} 个 · 不同平台并发，同平台自动排队
           </span>
@@ -1062,7 +1098,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </div>
 
         {/* 落地态：「只看历史新低」放在平台下面一行（仍是原来的按钮，点了就按历史新低搜） */}
-        {landing && (
+        {homeSkin && (
           <div className="search-low-row">
             <button
               type="button"
@@ -1075,10 +1111,17 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
             </button>
           </div>
         )}
+        {landing && running && (
+          <p className="search-running-hint" role="status">
+            正在搜索「{keyword.trim()}」
+            {queue?.elapsedSeconds != null ? `（${queue.elapsedSeconds}s）` : ''}
+            ，查完仍留在本页，可继续查询
+          </p>
+        )}
       </div>
 
       {/* ── 搜索历史 ── */}
-      <div className={landing ? 'card search-history landing' : 'card search-history'} style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
+      <div className={homeSkin ? 'card search-history landing' : 'card search-history'} style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
         <button
           type="button"
           className="search-history-toggle"
@@ -1849,7 +1892,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </>
       )}
 
-      {!batch && !landing && (
+      {!batch && !homeSkin && (
         <Notice tone="info">
           勾选平台后输入关键词即可并发搜索。不同平台各有独立会话，互不影响；
           <strong>同一平台若还没过最小间隔，会自动排队等待（最多 45 秒），无需你再点一次</strong>。
@@ -1857,7 +1900,7 @@ export function PlatformsPage({ notify }: { notify: (msg: string) => void }) {
         </Notice>
       )}
 
-      {running && (
+      {running && !landing && (
         <Notice tone="amber">
           任务执行中{queue?.keyword ? `：${queue.keyword}` : ''}（已 {queue?.elapsedSeconds ?? 0} 秒）。
           被限流的平台会自动排队，**不需要重复点击**；排队期间提交新查询会被拒绝。

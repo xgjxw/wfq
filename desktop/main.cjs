@@ -119,6 +119,8 @@ async function createMainWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
+    show: false,
+    backgroundColor: '#f6f7fb',
     icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
     title: '望风起 · 电商多源选品工作台',
     webPreferences: {
@@ -129,20 +131,49 @@ async function createMainWindow() {
     },
   });
 
+  const bootAt = Date.now();
+  const win = mainWindow;
+  const reveal = () => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show();
+  };
+  win.once('ready-to-show', reveal);
+  // 首帧迟迟画不出来（加载失败、渲染卡住）也要把窗口亮出来，不能让用户以为没打开
+  setTimeout(reveal, 3000).unref?.();
+
+  win.webContents.on('did-finish-load', () => {
+    logger.info('app', 'ui-ready', `工作台界面已就绪（${Date.now() - bootAt}ms）`);
+  });
+
+  win.on('closed', () => {
+    mainWindow = null;
+    // 主窗口是唯一入口：关掉它就退出。隐藏窗口（图片解码器、平台登录窗）
+    // 不会触发 window-all-closed，不在这里收掉进程会一直残留在后台
+    if (process.platform !== 'darwin') {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.destroy();
+      }
+      app.quit();
+    } else {
+      for (const w of windows.values()) {
+        if (w && !w.isDestroyed()) w.close();
+      }
+    }
+  });
+
   const devUrl = 'http://127.0.0.1:5173';
-  const isDevRunning = await checkDevServer(devUrl);
+  const isDevRunning = !app.isPackaged && (await checkDevServer(devUrl));
   const distPath = DIST_PATH;
   const hash = pageFromArgv();
 
   if (isDevRunning) {
     logger.info('app', 'load-dev', `连接 Vite 开发服务 ${devUrl}`);
-    await mainWindow.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
+    await win.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
   } else if (fs.existsSync(distPath)) {
     logger.info('app', 'load-dist', `加载构建产物 ${distPath}`);
-    await mainWindow.loadFile(distPath, hash ? { hash } : undefined);
+    await win.loadFile(distPath, hash ? { hash } : undefined);
   } else {
     logger.warn('app', 'load-missing', '未找到前端构建产物，显示构建提示页');
-    await mainWindow.loadURL(
+    await win.loadURL(
       'data:text/html;charset=utf-8,' +
         encodeURIComponent(
           `<div style="font-family:sans-serif;padding:40px;line-height:1.6;">
@@ -153,17 +184,6 @@ async function createMainWindow() {
         )
     );
   }
-
-  mainWindow.webContents.on('did-finish-load', () => {
-    logger.info('app', 'ui-ready', '工作台界面已就绪');
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-    for (const win of windows.values()) {
-      if (win && !win.isDestroyed()) win.close();
-    }
-  });
 }
 
 // ---------------- IPC ----------------
@@ -631,7 +651,22 @@ logger.subscribe(pushLogToRenderer);
 // Windows 任务栏把它当成独立应用（否则会归到 electron.exe 默认图标下）
 if (process.platform === 'win32') app.setAppUserModelId('com.wangfengqi.desktop');
 
+// 单实例：两个实例共用同一份 userData 会互相抢 LevelDB / Cookie 锁，
+// 新开的那个首页会白屏卡住。再次打开时只把已有窗口拉到前台。
+const gotInstanceLock = app.requestSingleInstanceLock();
+if (!gotInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!gotInstanceLock) return;
   logger.info('app', 'boot', `望风起桌面客户端启动`, {
     detail: {
       electron: process.versions.electron,
