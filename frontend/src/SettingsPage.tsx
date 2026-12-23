@@ -4,10 +4,11 @@ import { Badge, PageHeading, Platform } from './components';
 import { LogsPage } from './LogsPage';
 import { errorLine } from './errorText';
 import { UpdatePill } from './UpdatePill';
+import { QuotaCard } from './QuotaCard';
 import type { ElectronPlatformStatus } from './domain';
 
 /**
- * 设置页（减法后）：平台账号、数据备份、程序维护、运行日志。
+ * 设置页（减法后）：平台账号、平台配额、数据备份、程序维护、运行日志。
  * 关注清单定时刷新已下线。
  */
 export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
@@ -149,6 +150,8 @@ export function SettingsPage({ notify }: { notify: (msg: string) => void }) {
           </div>
         )}
       </section>
+
+      <QuotaCard notify={notify} />
 
       <section className="card" style={{ padding: 16, marginBottom: 14 }}>
         <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>数据</h3>

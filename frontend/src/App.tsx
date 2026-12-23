@@ -202,7 +202,10 @@ export default function App() {
               void window.electronAPI?.openPlatformWindow?.(platform);
               if (url) void window.electronAPI?.navigatePlatform?.(platform, url);
             },
-            onQuota: () => go('settings'),
+            onQuota: () => {
+              go('settings');
+              window.setTimeout(() => document.getElementById('settings-quota')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+            },
             onRestart: () => void relaunch(),
             onMigrate: () => go('settings'),
           })}

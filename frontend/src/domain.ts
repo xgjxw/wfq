@@ -496,8 +496,22 @@ export type QuotaSnapshot = Record<
 export interface QuotaRow {
   used: number;
   limit: number;
+  baseLimit?: number;
+  degraded?: boolean;
+  degradedForSeconds?: number;
   remaining: number;
   resetInSeconds: number;
+}
+
+export type QuotaKind = 'search' | 'detail';
+
+export interface QuotaLimits {
+  defaults: Record<string, Record<QuotaKind, number>>;
+  overrides: Record<string, Partial<Record<QuotaKind, number>>>;
+  effective: Record<string, Record<QuotaKind, number>>;
+  min: number;
+  max: number;
+  backgroundShare: number;
 }
 
 /** 第二步：只按人工确认的配对核算 */
@@ -966,6 +980,11 @@ declare global {
             >
           >
         >;
+        /** 每小时上限：默认值 / 用户改过的项 / 当前生效值 */
+        limits?: () => Promise<QuotaLimits>;
+        /** null 表示该项恢复默认；校验不过会抛错 */
+        setLimits?: (patch: Record<string, Partial<Record<QuotaKind, number | null>>>) => Promise<QuotaLimits>;
+        resetLimits?: () => Promise<QuotaLimits>;
       };
       watch?: {
         list: () => Promise<WatchList>;

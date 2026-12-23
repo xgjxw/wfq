@@ -20,7 +20,11 @@ const PATHS = require('./paths.cjs');
 const logger = require('./logger.cjs');
 
 const STORE_PATH = path.join(PATHS.DATA, 'quota.json');
+// 用户在设置页调过的上限；只存和默认值不同的项
+const LIMITS_PATH = path.join(PATHS.DATA, 'quota-limits.json');
 const HOUR = 60 * 60 * 1000;
+const LIMIT_MIN = 1;
+const LIMIT_MAX = 200;
 
 /**
  * 每小时上限。依据 docs/27 的实测（2026-10-27 二次修正）：
@@ -114,11 +118,102 @@ function prune(list, now) {
   return (Array.isArray(list) ? list : []).filter((t) => Number.isFinite(t) && now - t < HOUR);
 }
 
+function readOverrides() {
+  try {
+    const data = JSON.parse(fs.readFileSync(LIMITS_PATH, 'utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+    const out = {};
+    for (const [platform, kinds] of Object.entries(data)) {
+      if (!LIMITS[platform] || !kinds || typeof kinds !== 'object') continue;
+      for (const [kind, value] of Object.entries(kinds)) {
+        const n = Number(value);
+        if (!(kind in LIMITS[platform]) || !Number.isInteger(n) || n < LIMIT_MIN || n > LIMIT_MAX) continue;
+        (out[platform] ||= {})[kind] = n;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 function limitOf(platform, kind) {
   const row = LIMITS[platform];
   if (!row) return null;
-  const value = row[kind];
+  const custom = readOverrides()[platform]?.[kind];
+  const value = custom ?? row[kind];
   return Number.isFinite(value) ? value : null;
+}
+
+/** 默认上限、用户改过的项、当前生效值（设置页 / CLI 用） */
+function getLimits() {
+  const overrides = readOverrides();
+  const effective = {};
+  for (const [platform, kinds] of Object.entries(LIMITS)) {
+    effective[platform] = {};
+    for (const kind of Object.keys(kinds)) effective[platform][kind] = overrides[platform]?.[kind] ?? kinds[kind];
+  }
+  return { defaults: LIMITS, overrides, effective, min: LIMIT_MIN, max: LIMIT_MAX, backgroundShare: BACKGROUND_SHARE };
+}
+
+/**
+ * 改每小时上限。patch 形如 { '1688': { search: 20, detail: null } }，null 表示恢复默认。
+ * 校验不过直接抛错，不做「改一半」。
+ */
+function setLimits(patch) {
+  if (!patch || typeof patch !== 'object') throw new Error('参数格式不对');
+  const next = readOverrides();
+  for (const [platform, kinds] of Object.entries(patch)) {
+    if (!LIMITS[platform]) throw new Error(`不认识的平台：${platform}`);
+    for (const [kind, value] of Object.entries(kinds || {})) {
+      if (!(kind in LIMITS[platform])) throw new Error(`不认识的配额类型：${platform}.${kind}`);
+      if (value == null || value === '') {
+        if (next[platform]) delete next[platform][kind];
+        continue;
+      }
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < LIMIT_MIN || n > LIMIT_MAX) {
+        throw new Error(`${platform}.${kind} 要在 ${LIMIT_MIN}~${LIMIT_MAX} 之间的整数`);
+      }
+      if (n === LIMITS[platform][kind]) {
+        if (next[platform]) delete next[platform][kind];
+      } else {
+        (next[platform] ||= {})[kind] = n;
+      }
+    }
+    if (next[platform] && !Object.keys(next[platform]).length) delete next[platform];
+  }
+  fs.mkdirSync(path.dirname(LIMITS_PATH), { recursive: true });
+  fs.writeFileSync(LIMITS_PATH, JSON.stringify(next, null, 2), 'utf8');
+  logger.info('quota', 'limits-set', '每小时配额上限已调整', { detail: next });
+  return getLimits();
+}
+
+function resetLimits() {
+  try {
+    fs.rmSync(LIMITS_PATH, { force: true });
+  } catch {
+    /* ignore */
+  }
+  logger.info('quota', 'limits-reset', '每小时配额上限已恢复默认');
+  return getLimits();
+}
+
+/**
+ * 用完之后还要等多久。两条路取先到的：
+ *  - 窗口里最早的几次过期，数量降到上限以下
+ *  - 被拦后的收紧期结束，上限回到正常值（且正常上限已经够用）
+ */
+function waitSeconds(list, eff, now) {
+  if (eff.limit == null || list.length < eff.limit) return 0;
+  const sorted = [...list].sort((a, b) => a - b);
+  let ms = sorted[list.length - eff.limit] + HOUR - now;
+  if (eff.degraded && eff.degradedForSeconds > 0) {
+    const share = eff.roleShare ?? 1;
+    const normal = share < 1 ? Math.max(1, Math.floor(eff.base * share)) : eff.base;
+    if (list.length < normal) ms = Math.min(ms, eff.degradedForSeconds * 1000);
+  }
+  return Math.max(1, Math.ceil(ms / 1000));
 }
 
 /**
@@ -153,12 +248,12 @@ function check(platform, kind = 'search', opts = {}) {
   const store = read();
   const now = Date.now();
   const list = prune(store[key(platform, kind)], now);
-  const { limit, base, degraded, degradedForSeconds, role } = effectiveLimit(platform, kind, opts.role);
+  const eff = effectiveLimit(platform, kind, opts.role);
+  const { limit, base, degraded, degradedForSeconds, role } = eff;
 
   if (limit == null) return { allowed: true, used: list.length, limit: null, resetInSeconds: 0 };
 
   const allowed = list.length < limit;
-  const oldest = list.length ? Math.min(...list) : now;
   return {
     allowed,
     used: list.length,
@@ -167,7 +262,7 @@ function check(platform, kind = 'search', opts = {}) {
     degraded,
     degradedForSeconds,
     role: role || 'interactive',
-    resetInSeconds: allowed ? 0 : Math.max(1, Math.ceil((oldest + HOUR - now) / 1000)),
+    resetInSeconds: allowed ? 0 : waitSeconds(list, eff, now),
   };
 }
 
@@ -188,11 +283,11 @@ function snapshot() {
   const out = {};
   for (const [platform, kinds] of Object.entries(LIMITS)) {
     out[platform] = {};
-    for (const [kind, limit] of Object.entries(kinds)) {
+    for (const kind of Object.keys(kinds)) {
       const list = prune(store[key(platform, kind)], now);
       // 和 check() 同一套口径：挨过验证时上限要按打折后的算
       const eff = effectiveLimit(platform, kind);
-      const cap = eff.limit == null ? limit : eff.limit;
+      const cap = eff.limit;
       out[platform][kind] = {
         used: list.length,
         limit: cap,
@@ -200,9 +295,7 @@ function snapshot() {
         degraded: eff.degraded,
         degradedForSeconds: eff.degradedForSeconds,
         remaining: Math.max(0, cap - list.length),
-        resetInSeconds: list.length >= cap && list.length
-          ? Math.max(1, Math.ceil((Math.min(...list) + HOUR - now) / 1000))
-          : 0,
+        resetInSeconds: waitSeconds(list, eff, now),
       };
     }
   }
@@ -218,5 +311,9 @@ module.exports = {
   recordBlock,
   budgetFactor,
   effectiveLimit,
+  getLimits,
+  setLimits,
+  resetLimits,
   STORE_PATH,
+  LIMITS_PATH,
 };

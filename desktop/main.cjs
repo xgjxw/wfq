@@ -620,6 +620,9 @@ ipcMain.handle('settings:update', async (_e, patch) => settings.write(patch || {
 
 // ── 配额快照（健康提示条用：哪个平台这一小时已经用完）──
 ipcMain.handle('quota:snapshot', async () => require('./quota.cjs').snapshot());
+ipcMain.handle('quota:limits', async () => require('./quota.cjs').getLimits());
+ipcMain.handle('quota:set-limits', async (_e, patch) => require('./quota.cjs').setLimits(patch));
+ipcMain.handle('quota:reset-limits', async () => require('./quota.cjs').resetLimits());
 
 // ── 价格历史（曲线用）──
 ipcMain.handle('history:series', async (_e, { platform, itemId }) => ({

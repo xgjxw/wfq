@@ -51,7 +51,7 @@ const argv = process.argv.slice(2);
 
 // 注意：不要用 --target —— Chromium 自己认这个开关，命令行里出现 `--target <值>`
 // 之后的所有参数都会被它吃掉，Electron 连脚本都不加载（模块顶层都不执行）。
-const VALUE_FLAGS = new Set(['source', 'tgt', 'item-id', 'note', 'reason', 'mode', 'out-dir', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top']);
+const VALUE_FLAGS = new Set(['source', 'tgt', 'item-id', 'note', 'reason', 'mode', 'out-dir', 'keyword', 'platforms', 'limit', 'level', 'platform', 'format', 'save', 'sort', 'top', 'id', 'detail-top', 'set']);
 
 function flag(name, fallback = null) {
   const i = argv.indexOf('--' + name);
@@ -239,6 +239,8 @@ function usage() {
     '  npx electron cli.cjs history [--limit 30] [--keyword 保温杯]',
     '  npx electron cli.cjs show --id <历史id> [--refetch] [--lowest]',
     '  npx electron cli.cjs quota                 # 各平台本小时剩余配额',
+    '  npx electron cli.cjs quota --set 1688.search=20,jd.detail=default   # 改每小时上限',
+    '  npx electron cli.cjs quota --reset         # 上限全部恢复默认',
     '  npx electron cli.cjs window-diag           # 内置视窗是否可见/被压/最小化',
     '  npx electron cli.cjs state --platform gwdang',
     '  npx electron cli.cjs logs [--level warn] [--platform gwdang] [--limit 50]',
@@ -773,6 +775,28 @@ app.whenReady().then(async () => {
       return;
 
     } else if (cmd === 'quota') {
+      const setArg = flag('set');
+      if (has('reset') || typeof setArg === 'string') {
+        let limits;
+        if (has('reset')) {
+          limits = await call('quota-reset-limits', {});
+        } else {
+          const patch = {};
+          for (const part of setArg.split(',').map((s) => s.trim()).filter(Boolean)) {
+            const m = part.match(/^([\w-]+)\.(search|detail)=(\d+|default)$/);
+            if (!m) throw new Error(`--set 格式不对：${part}（应为 平台.search=次数 或 平台.detail=default）`);
+            (patch[m[1]] ||= {})[m[2]] = m[3] === 'default' ? null : Number(m[3]);
+          }
+          limits = await call('quota-set-limits', { patch });
+        }
+        if (format === 'json') { console.log(JSON.stringify(limits, null, 2)); return; }
+        console.log('每小时上限（* 为自定义）：');
+        for (const [id, row] of Object.entries(limits.effective || {})) {
+          const mark = (k) => (limits.overrides?.[id]?.[k] != null ? '*' : ' ');
+          console.log(`  ${render.platformName(id).padEnd(8)} 搜索 ${String(row.search).padStart(3)}${mark('search')}  详情 ${String(row.detail).padStart(3)}${mark('detail')}`);
+        }
+        return;
+      }
       const snap = await call('quota', {});
       if (format === 'json') { console.log(JSON.stringify(snap, null, 2)); return; }
       console.log('本小时配额（按次数限流，加大间隔无效）：');

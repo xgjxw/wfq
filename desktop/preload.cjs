@@ -143,6 +143,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ── 配额（V2 迭代 2 健康提示条用）──────────
   quota: {
     snapshot: () => ipcRenderer.invoke('quota:snapshot'),
+    limits: () => ipcRenderer.invoke('quota:limits'),
+    setLimits: (patch) => ipcRenderer.invoke('quota:set-limits', patch),
+    resetLimits: () => ipcRenderer.invoke('quota:reset-limits'),
   },
 
   // ── 关注清单（V2 迭代 1）───────────────────

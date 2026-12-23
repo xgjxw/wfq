@@ -63,6 +63,9 @@ function buildHandlers(core, extraHandlers) {
     'compare-progress': async () => core.compareProgressState(),
     'window-diag': async () => core.diagnoseWindowState(),
     quota: async () => quotaLib.snapshot(),
+    'quota-limits': async () => quotaLib.getLimits(),
+    'quota-set-limits': async ({ patch } = {}) => quotaLib.setLimits(patch),
+    'quota-reset-limits': async () => quotaLib.resetLimits(),
     // 找货源：零售标题 → 1688 查询词（品牌+品类+规格改写，和界面同一套规则）
     'source-query': async ({ title } = {}) => {
       const keyword = require('./keyword.cjs');
